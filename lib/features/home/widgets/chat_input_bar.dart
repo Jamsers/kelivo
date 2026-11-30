@@ -3397,6 +3397,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                 );
                 continue;
               }
+              if (MediaAvConverter.isCancelled(src)) continue;
             } finally {
               _removeProcessingDoc(src);
             }
@@ -4677,25 +4678,30 @@ class _ChatInputBarState extends State<ChatInputBar>
                   ComposerAttachmentCard(
                     key: ValueKey('processing-card:${file.path}'),
                     file: file,
-                    // No-op remove while converting (cancel is via ffmpeg session)
-                    onRemove: () {},
+                    removeKey: ValueKey('processing-remove:${file.path}'),
+                    onRemove: () {
+                      unawaited(MediaAvConverter.cancel(file.path));
+                      _removeProcessingDoc(file.path);
+                    },
                   ),
                   Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.scrim.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      alignment: Alignment.center,
-                      child: const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white, // color-gate: ignore (on scrim)
+                    child: IgnorePointer(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.scrim.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white, // color-gate: ignore (on scrim)
+                            ),
                           ),
                         ),
                       ),

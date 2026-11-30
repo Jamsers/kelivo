@@ -143,8 +143,15 @@ class FileUploadService {
               mime,
               dir,
             );
-            savedPath =
-                converted?.path ?? await FileImportHelper.copyXFile(f, dir);
+            if (converted != null) {
+              savedPath = converted.path;
+            } else if (MediaAvConverter.isCancelled(f.path)) {
+              savedPath = null;
+              out.add(savedPath);
+              continue;
+            } else {
+              savedPath = await FileImportHelper.copyXFile(f, dir);
+            }
           } finally {
             if (showPlaceholder) controller.removeProcessingDoc(f.path);
           }

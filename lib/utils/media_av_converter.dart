@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_session.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/return_code.dart';
 import 'package:path/path.dart' as p;
 
@@ -9,8 +10,24 @@ import 'media_spec.dart';
 import 'upload_dedupe.dart';
 
 class MediaAvConverter {
+  static final Map<String, FFmpegSession> _sessions = {};
+  static final Set<String> _cancelled = {};
+
+  /// Cancels any in-flight conversion for [sourcePath].
+  static Future<void> cancel(String sourcePath) async {
+    _cancelled.add(sourcePath);
+    final session = _sessions.remove(sourcePath);
+    if (session != null) {
+      try {
+        await session.cancel();
+      } catch (_) {}
+    }
+  }
+
   /// Returns converted [DocumentAttachment]-ready path/mime/filename,
   /// or null to fall back to the original bytes (verbatim copy).
+  /// Callers must check [isCancelled] to distinguish cancel from failure.
+  static bool isCancelled(String sourcePath) => _cancelled.contains(sourcePath);
   static Future<({String path, String mime, String fileName})?> convert(
     String sourcePath,
     String fileName,
@@ -20,6 +37,7 @@ class MediaAvConverter {
     final isAudio = mime.toLowerCase().startsWith('audio/');
     final isVideo = mime.toLowerCase().startsWith('video/');
     if (!isAudio && !isVideo) return null;
+    _cancelled.remove(sourcePath);
 
     try {
       await uploadDir.create(recursive: true);
@@ -41,7 +59,13 @@ class MediaAvConverter {
                 '-movflags +faststart "$tmpOut"';
 
       final session = await FFmpegKit.execute(cmd);
-      final rc = await session.getReturnCode();
+      ReturnCode? rc;
+      try {
+        _sessions[sourcePath] = session;
+        rc = await session.getReturnCode();
+      } finally {
+        _sessions.remove(sourcePath);
+      }
       if (!ReturnCode.isSuccess(rc)) {
         try {
           await File(tmpOut).delete();
