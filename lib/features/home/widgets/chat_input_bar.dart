@@ -386,6 +386,18 @@ class ChatInputBarController {
   }
 
   void clearImages() => _state?._clearImages();
+  void addProcessingDoc(DocumentAttachment doc) {
+    if (_currentTarget) {
+      _root._state?._addProcessingDoc(doc);
+    } else {
+      _mutate((input) => input.copyWith(documents: [...input.documents, doc]));
+    }
+  }
+
+  void removeProcessingDoc(String path) {
+    _root._state?._removeProcessingDoc(path);
+  }
+
   void addFiles(List<DocumentAttachment> docs) {
     if (_currentTarget) {
       _root._state?._addFiles(docs);
@@ -950,6 +962,8 @@ class _ChatInputBarState extends State<ChatInputBar>
   Future<void> _textPasteWriteTail = Future<void>.value();
   final List<DocumentAttachment> _docs =
       <DocumentAttachment>[]; // files to upload
+  final List<DocumentAttachment> _processingDocs =
+      <DocumentAttachment>[]; // converting audio/video placeholders
   final _documentChecks = <String, _DocumentCheck>{};
   bool _checkingDocuments = false;
   final Map<LogicalKeyboardKey, Timer?> _repeatTimers = {};
@@ -1057,6 +1071,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   bool get _hasUnreadyAttachments =>
       _hasUnreadyImages ||
+      _processingDocs.isNotEmpty ||
       _documentChecks.values.any(
         (check) => check.pending || check.error != null,
       );
@@ -1406,6 +1421,14 @@ class _ChatInputBarState extends State<ChatInputBar>
       _docs.addAll(docs);
       _syncDocumentChecks();
     });
+  }
+
+  void _addProcessingDoc(DocumentAttachment doc) {
+    setState(() => _processingDocs.add(doc));
+  }
+
+  void _removeProcessingDoc(String path) {
+    setState(() => _processingDocs.removeWhere((d) => d.path == path));
   }
 
   void _clearFiles() {
@@ -3350,21 +3373,33 @@ class _ChatInputBarState extends State<ChatInputBar>
         );
         if (autoOn) {
           final mime = _inferMimeByExtension(p.basename(src));
-          final converted = await MediaAvConverter.convert(
-            src,
-            p.basename(src),
-            mime,
-            dir,
-          );
-          if (converted != null) {
-            docs.add(
-              DocumentAttachment(
-                path: converted.path,
-                fileName: converted.fileName,
-                mime: converted.mime,
-              ),
+          if (mime.startsWith('audio/') || mime.startsWith('video/')) {
+            final placeholder = DocumentAttachment(
+              path: src,
+              fileName: p.basename(src),
+              mime: mime,
             );
-            continue;
+            if (mounted) _addProcessingDoc(placeholder);
+            try {
+              final converted = await MediaAvConverter.convert(
+                src,
+                p.basename(src),
+                mime,
+                dir,
+              );
+              if (converted != null) {
+                docs.add(
+                  DocumentAttachment(
+                    path: converted.path,
+                    fileName: converted.fileName,
+                    mime: converted.mime,
+                  ),
+                );
+                continue;
+              }
+            } finally {
+              _removeProcessingDoc(src);
+            }
           }
         }
         final savedPath = await FileImportHelper.copyXFile(XFile(src), dir);
@@ -4606,7 +4641,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         height: ComposerAttachmentCard.heightFor(context),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: _images.length + _docs.length,
+          itemCount: _images.length + _docs.length + _processingDocs.length,
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (context, index) {
             if (index < _images.length) {
@@ -4618,17 +4653,55 @@ class _ChatInputBarState extends State<ChatInputBar>
               );
             }
             final docIndex = index - _images.length;
-            final file = _docs[docIndex];
+            if (docIndex < _docs.length) {
+              final file = _docs[docIndex];
+              return KeyedSubtree(
+                key: docIndex == 0
+                    ? const ValueKey('chat-input-document-previews')
+                    : ValueKey(file.path),
+                child: ComposerAttachmentCard(
+                  key: ValueKey(file.path),
+                  file: file,
+                  notice: _documentNotice(file),
+                  removeKey: ValueKey('chat-input-document-remove:$docIndex'),
+                  onRemove: () => _removeDocumentAt(docIndex),
+                ),
+              );
+            }
+            final procIndex = docIndex - _docs.length;
+            final file = _processingDocs[procIndex];
             return KeyedSubtree(
-              key: docIndex == 0
-                  ? const ValueKey('chat-input-document-previews')
-                  : ValueKey(file.path),
-              child: ComposerAttachmentCard(
-                key: ValueKey(file.path),
-                file: file,
-                notice: _documentNotice(file),
-                removeKey: ValueKey('chat-input-document-remove:$docIndex'),
-                onRemove: () => _removeDocumentAt(docIndex),
+              key: ValueKey('processing:${file.path}'),
+              child: Stack(
+                children: [
+                  ComposerAttachmentCard(
+                    key: ValueKey('processing-card:${file.path}'),
+                    file: file,
+                    // No-op remove while converting (cancel is via ffmpeg session)
+                    onRemove: () {},
+                  ),
+                  Positioned.fill(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.scrim.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white, // color-gate: ignore (on scrim)
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },

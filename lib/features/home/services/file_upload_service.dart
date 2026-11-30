@@ -127,13 +127,30 @@ class FileUploadService {
         ))?.path;
       } else if (autoConvert && f.path.isNotEmpty) {
         final mime = inferMimeByExtension(sourceName);
-        final converted = await MediaAvConverter.convert(
-          f.path,
-          sourceName,
-          mime,
-          dir,
-        );
-        savedPath = converted?.path ?? await FileImportHelper.copyXFile(f, dir);
+        if (mime.startsWith('audio/') || mime.startsWith('video/')) {
+          final controller = target ?? mediaController.capture();
+          final showPlaceholder = controller.isValid;
+          final placeholder = DocumentAttachment(
+            path: f.path,
+            fileName: sourceName,
+            mime: mime,
+          );
+          if (showPlaceholder) controller.addProcessingDoc(placeholder);
+          try {
+            final converted = await MediaAvConverter.convert(
+              f.path,
+              sourceName,
+              mime,
+              dir,
+            );
+            savedPath =
+                converted?.path ?? await FileImportHelper.copyXFile(f, dir);
+          } finally {
+            if (showPlaceholder) controller.removeProcessingDoc(f.path);
+          }
+        } else {
+          savedPath = await FileImportHelper.copyXFile(f, dir);
+        }
       } else {
         savedPath = await FileImportHelper.copyXFile(f, dir);
       }
