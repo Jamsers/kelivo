@@ -255,7 +255,7 @@ void main() {
       mode: AutoCompressionMode.auto,
       keepRecentUserTurns: 9,
     );
-    expect(const CompressionConfig().mode, AutoCompressionMode.off);
+    expect(const CompressionConfig().mode, AutoCompressionMode.auto);
     expect(defaults.withOverrides({}).mode, AutoCompressionMode.auto);
     final overridden = defaults.withOverrides({'mode': 'off'});
     expect(overridden.mode, AutoCompressionMode.off);

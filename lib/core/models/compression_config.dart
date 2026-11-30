@@ -11,7 +11,7 @@ enum AutoCompressionMode { off, notify, auto }
 /// the current global value, including an explicit `off` override.
 class CompressionConfig {
   const CompressionConfig({
-    this.mode = AutoCompressionMode.off,
+    this.mode = AutoCompressionMode.auto,
     this.nativeEnabled = false,
     this.carryOriginals = const CarrySetting(),
     this.nativeCarryOriginals = const CarrySetting(),
