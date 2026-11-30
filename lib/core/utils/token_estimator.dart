@@ -124,6 +124,57 @@ int estimateImageTokens(ProviderKind kind, {int? width, int? height}) {
   };
 }
 
+/// Bounded placeholders when binary size cannot be determined. Prefer probing
+/// (see `media_probe.dart`) so long items still trigger compaction correctly.
+const int _unknownVideoTokens = 17400; // 60s × 290/s
+const int _unknownAudioTokens = 1920; // 60s × 32/s (Google rate)
+const int _unknownPdfTokens = 4500; // 10 pages × ~450/page midpoint
+
+/// Video tokens for a media item, by duration.
+///
+/// Google samples video at 1 FPS (258 tok/frame) and adds the audio track at
+/// 32 tok/s, ~290/s total (media-resolution dependent).
+/// https://ai.google.dev/gemini-api/docs/video-understanding
+/// Other providers forward video to similar frame+audio pipelines, so one
+/// duration rate is a sane conservative estimate; `calibration` corrects it.
+int estimateVideoTokens(ProviderKind kind, {double? durationSec}) {
+  if (durationSec == null || durationSec <= 0 || !durationSec.isFinite) {
+    return _unknownVideoTokens;
+  }
+  const perSecond = 290;
+  return (durationSec * perSecond).ceil();
+}
+
+/// Audio tokens for a media item, by duration.
+///
+/// Google ingests audio at 32 tokens/s; OpenAI counts 1 token per 100ms
+/// (10/s) of user audio. https://ai.google.dev/gemini-api/docs/audio-overview
+int estimateAudioTokens(ProviderKind kind, {double? durationSec}) {
+  if (durationSec == null || durationSec <= 0 || !durationSec.isFinite) {
+    return _unknownAudioTokens;
+  }
+  final perSecond = switch (kind) {
+    ProviderKind.openai => 10,
+    ProviderKind.claude || ProviderKind.google => 32,
+  };
+  return (durationSec * perSecond).ceil();
+}
+
+/// PDF tokens for a media item, by page count.
+///
+/// Providers render each page as an image: Google charges 258/page (2.5) or
+/// 560/page (Gemini 3 defaults), Claude 1,500-3,000 text tokens/page plus
+/// image cost. Use the midpoint per kind and calibrate after first use.
+int estimatePdfTokens(ProviderKind kind, {int? pages}) {
+  if (pages == null || pages <= 0) return _unknownPdfTokens;
+  final perPage = switch (kind) {
+    ProviderKind.google => 560,
+    ProviderKind.openai => 1500,
+    ProviderKind.claude => 3000,
+  };
+  return pages * perPage;
+}
+
 int estimateToolsTokens(List<Map<String, dynamic>> tools) {
   if (tools.isEmpty) return 0;
   return estimateTokens(jsonEncode(tools)) +

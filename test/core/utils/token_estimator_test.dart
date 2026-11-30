@@ -103,6 +103,66 @@ void main() {
     });
   });
 
+  group('estimateVideoTokens', () {
+    test('unknown or non-positive duration falls back', () {
+      for (final kind in ProviderKind.values) {
+        expect(estimateVideoTokens(kind), 17400);
+        expect(estimateVideoTokens(kind, durationSec: 0), 17400);
+        expect(estimateVideoTokens(kind, durationSec: -1), 17400);
+        expect(estimateVideoTokens(kind, durationSec: double.nan), 17400);
+      }
+    });
+
+    test('scales at 290/s (95.5s clip fits far below a 0.8M trigger)', () {
+      const duration = 95.5;
+      for (final kind in ProviderKind.values) {
+        expect(
+          estimateVideoTokens(kind, durationSec: duration),
+          (duration * 290).ceil(),
+        );
+      }
+    });
+  });
+
+  group('estimateAudioTokens', () {
+    test('unknown or non-positive duration falls back', () {
+      for (final kind in ProviderKind.values) {
+        expect(estimateAudioTokens(kind), 1920);
+        expect(estimateAudioTokens(kind, durationSec: 0), 1920);
+      }
+    });
+
+    test('per-kind rates: Google 32/s, OpenAI 10/s', () {
+      expect(
+        estimateAudioTokens(ProviderKind.google, durationSec: 60),
+        60 * 32,
+      );
+      expect(
+        estimateAudioTokens(ProviderKind.openai, durationSec: 60),
+        60 * 10,
+      );
+      expect(
+        estimateAudioTokens(ProviderKind.claude, durationSec: 60),
+        60 * 32,
+      );
+    });
+  });
+
+  group('estimatePdfTokens', () {
+    test('unknown or non-positive pages fall back', () {
+      for (final kind in ProviderKind.values) {
+        expect(estimatePdfTokens(kind), 4500);
+        expect(estimatePdfTokens(kind, pages: 0), 4500);
+      }
+    });
+
+    test('per-kind page rates', () {
+      expect(estimatePdfTokens(ProviderKind.google, pages: 10), 10 * 560);
+      expect(estimatePdfTokens(ProviderKind.openai, pages: 10), 10 * 1500);
+      expect(estimatePdfTokens(ProviderKind.claude, pages: 10), 10 * 3000);
+    });
+  });
+
   group('estimateToolsTokens', () {
     const tool = <String, dynamic>{
       'type': 'function',
