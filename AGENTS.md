@@ -1,4 +1,26 @@
-# AFENTS.md
+# AGENTS.md
+
+## Fork policy (Jamsers/kelivo)
+
+This repository is a **personal fork of [Chevey339/kelivo](https://github.com/Chevey339/kelivo)**, not a contribution vehicle. Otherwise it is stock Kelivo.
+
+- **Purpose:** local-only use on the maintainer's Windows laptop and Android phone (via `adb`). No GitHub releases, no obligation to track upstream master, no CI/PR process.
+- **Branch model:** `master` is a pristine ff-only mirror of `upstream/master` (no personal commits). `fork` (default branch) is the daily driver: latest release tag `v*` + a small set of patches. Weekly sync merges the newest tag into `fork`; `master` stays as the head reference.
+- **Minimal-delta goal:** keep every change as small and focused as possible so weekly merges stay painless. One logical fix per commit; no drive-by refactors, reformats, renames, or generated-code churn; reuse upstream commit subjects (`fix(chat): ...`). The fork delta is `git diff <latest-tag>..fork`.
+- **Upstream wins on overlap:** if upstream ships something we already patched locally, drop our version and adopt upstream's (accept their fix when resolving tag merges; rebase/revert our duplicate patch). Never keep a fork-side reimplementation of an upstream feature.
+- **Weekly sync:**
+  ```bash
+  git fetch upstream --tags
+  git checkout master && git merge --ff-only upstream/master && git push origin master
+  git checkout fork && git merge vX.Y.Z   # latest tag; resolve conflicts on fork
+  git push origin fork
+  ```
+- **Local build (Flutter 3.47.6 stable at `C:/src/flutter`):**
+  ```bash
+  flutter run -d windows    # laptop
+  flutter run -d <device>   # phone via adb (enable USB debugging, flutter devices to confirm)
+  ```
+  Do not rely on `.github/workflows/` for this fork; they are upstream leftovers, intentionally untouched.
 
 ## Project overview
 

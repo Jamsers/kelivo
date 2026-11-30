@@ -8,6 +8,9 @@
 
 Use every major model in one app, give it a workspace to get real work done, and keep your data on your own device.
 
+> [!NOTE]
+> This is a **personal fork** of [Chevey339/kelivo](https://github.com/Chevey339/kelivo) (`Jamsers/kelivo`), maintained for local use only (Windows laptop + Android phone via `adb`). It is stock Kelivo plus a small set of local fixes/changes, with no GitHub releases and no CI. For the canonical upstream, see [Chevey339/kelivo](https://github.com/Chevey339/kelivo). The fork policy lives in [AGENTS.md](AGENTS.md).
+
 <p>
   <a href="https://github.com/Chevey339/kelivo/releases/latest"><img src="https://img.shields.io/github/v/release/Chevey339/kelivo?style=flat-square&amp;label=release" alt="Latest release" /></a>
   <a href="https://github.com/Chevey339/kelivo/releases"><img src="https://img.shields.io/github/downloads/Chevey339/kelivo/total?style=flat-square" alt="Downloads" /></a>
