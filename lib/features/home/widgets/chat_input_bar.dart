@@ -4737,7 +4737,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     );
     final hasText = _controller.text.trim().isNotEmpty;
     final hasImages = _images.isNotEmpty;
-    final hasDocs = _docs.isNotEmpty;
+    final hasDocs = _docs.isNotEmpty || _processingDocs.isNotEmpty;
     final hasInput = hasText || hasImages || hasDocs || _uiContext != null;
     _supportsImagesApiRouting(context);
     final bool isMobileLayout =
