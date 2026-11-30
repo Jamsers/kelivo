@@ -868,6 +868,7 @@ class HomePageController extends ChangeNotifier {
           resolveMediaImageConfig(_context, currentConversation?.id),
       isMediaAutoConvertEnabled: () =>
           isMediaAutoConvertEnabled(_context, currentConversation?.id),
+      getConversationId: () => currentConversation?.id ?? '',
       hasWorkspace: () => hasWorkspace,
     );
     _messageBuilderService = MessageBuilderService(

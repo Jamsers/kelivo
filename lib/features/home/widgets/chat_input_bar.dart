@@ -3386,6 +3386,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                 p.basename(src),
                 mime,
                 dir,
+                conversationId: widget.conversationId ?? '',
               );
               if (converted != null) {
                 docs.add(

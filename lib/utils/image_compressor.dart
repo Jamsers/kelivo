@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import '../core/services/mobile_background.dart';
 import 'media_spec.dart';
 import 'upload_dedupe.dart';
 
@@ -155,6 +156,8 @@ class ImageCompressor {
     );
   }
 
+  static int _backgroundSerial = 0;
+
   /// Returns a smaller WebP/JPEG, or `null` when compression should be skipped.
   static Future<Uint8List?> compressBytes(
     Uint8List bytes,
@@ -164,6 +167,17 @@ class ImageCompressor {
       return null;
     }
 
+    // Long image encodes keep the foreground service held like media
+    // transcodes, so they survive the screen going off.
+    final backgroundId = 'conv:img:${++_backgroundSerial}';
+    try {
+      await MobileBackgroundCoordinator.instance.beginConversion(
+        id: backgroundId,
+        title: 'Image',
+        detail: 'Converting image',
+        cancel: () async {},
+      );
+    } catch (_) {}
     try {
       return await compute(
         _compressTask,
@@ -180,6 +194,10 @@ class ImageCompressor {
       debugPrint('[ImageCompressor] Compression failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       return null;
+    } finally {
+      await MobileBackgroundCoordinator.instance
+          .endConversion(backgroundId)
+          .catchError((Object _) {});
     }
   }
 

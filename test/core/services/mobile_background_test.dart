@@ -182,6 +182,75 @@ void main() {
   );
 
   test(
+    'conversion runs ride the same foreground service without a generation',
+    () async {
+      var cancelled = 0;
+      await coordinator.beginConversion(
+        id: 'conv:video.mp4',
+        title: 'video_auto.mp4',
+        detail: 'Converting media',
+        conversationId: 'chat-1',
+        cancel: () async {
+          cancelled++;
+        },
+      );
+      expect(coordinator.activeConversionIds, {'conv:video.mp4'});
+      var runs = (snapshots().last['conversionRuns'] as List);
+      expect(runs, hasLength(1));
+      expect(runs.single['title'], 'video_auto.mp4');
+      expect(runs.single['detail'], 'Converting media');
+
+      await coordinator.beginConversion(
+        id: 'conv:video.mp4',
+        title: 'video_auto.mp4',
+        detail: 'Converting media',
+        cancel: () async {},
+      );
+      expect(coordinator.activeConversionIds, hasLength(1));
+
+      // Notification "Stop" reaches the conversion cancel callback.
+      final response = Completer<void>();
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall('cancelTasks', {
+                'ids': ['conv:video.mp4'],
+              }),
+            ),
+            (_) => response.complete(),
+          );
+      await response.future;
+      expect(cancelled, 1);
+
+      await coordinator.endConversion('conv:video.mp4');
+      expect(coordinator.activeConversionIds, isEmpty);
+      runs = (snapshots().last['conversionRuns'] as List);
+      expect(runs, isEmpty);
+      // Ending twice is a no-op (sync count must not grow).
+      final count = snapshots().length;
+      await coordinator.endConversion('conv:video.mp4');
+      expect(snapshots(), hasLength(count));
+    },
+  );
+
+  test('privacy redacts conversion titles as well as tasks', () async {
+    await coordinator.configure(
+      const MobileBackgroundSettings(privacyMode: true),
+      l10n,
+    );
+    await coordinator.beginConversion(
+      id: 'conv:secret.mp4',
+      title: 'secret_video.mp4',
+      detail: 'Converting media',
+      cancel: () async {},
+    );
+    final serialized = jsonEncode(snapshots().last);
+    expect(serialized, isNot(contains('secret_video.mp4')));
+    await coordinator.endConversion('conv:secret.mp4');
+  });
+
+  test(
     'burst updates coalesce and terminal payload preserves latest token count',
     () async {
       await start('a');

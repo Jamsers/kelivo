@@ -11,6 +11,7 @@ import 'package:ffmpeg_kit_flutter_new_converter_gpl/return_code.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/stream_information.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/services/mobile_background.dart';
 import 'media_spec.dart';
 
 class MediaAvConverter {
@@ -41,8 +42,9 @@ class MediaAvConverter {
     String sourcePath,
     String fileName,
     String mime,
-    Directory uploadDir,
-  ) async {
+    Directory uploadDir, {
+    String conversationId = '',
+  }) async {
     final isAudio = mime.toLowerCase().startsWith('audio/');
     final isVideo = mime.toLowerCase().startsWith('video/');
     if (!isAudio && !isVideo) return null;
@@ -76,41 +78,60 @@ class MediaAvConverter {
                 '-c:a aac -flags:a +bitexact -b:a $kVideoAudioBitrate -ac 1 -ar $kVideoAudioSampleRate '
                 '-movflags +faststart "$tmpOut"';
 
-      final session = await FFmpegKit.execute(cmd);
-      // Cancel may have arrived before the session was registered.
-      if (_cancelled.contains(sourcePath)) {
-        try {
-          await session.cancel();
-        } catch (_) {}
-      }
-      _cancelled.remove(sourcePath);
-      ReturnCode? rc;
+      // Keep the CPU awake with the screen off (foreground service) for the
+      // whole encode, same as chat generation. Cached/compliant files return
+      // above and never pay for the service.
+      final backgroundId = 'conv:$sourcePath';
       try {
-        _sessions[sourcePath] = session;
-        // A cancel arriving mid-await is honored via the check below.
-        rc = await session.getReturnCode();
-      } finally {
-        _sessions.remove(sourcePath);
-      }
-      if (_cancelled.contains(sourcePath)) {
+        await MobileBackgroundCoordinator.instance.beginConversion(
+          id: backgroundId,
+          title: displayName,
+          detail: 'Converting media',
+          conversationId: conversationId,
+          cancel: () => cancel(sourcePath),
+        );
+      } catch (_) {}
+      try {
+        final session = await FFmpegKit.execute(cmd);
+        // Cancel may have arrived before the session was registered.
+        if (_cancelled.contains(sourcePath)) {
+          try {
+            await session.cancel();
+          } catch (_) {}
+        }
+        _cancelled.remove(sourcePath);
+        ReturnCode? rc;
         try {
-          await File(tmpOut).delete();
-        } catch (_) {}
-        return null;
-      }
-      if (!ReturnCode.isSuccess(rc)) {
-        try {
-          await File(tmpOut).delete();
-        } catch (_) {}
-        return null;
-      }
+          _sessions[sourcePath] = session;
+          // A cancel arriving mid-await is honored via the check below.
+          rc = await session.getReturnCode();
+        } finally {
+          _sessions.remove(sourcePath);
+        }
+        if (_cancelled.contains(sourcePath)) {
+          try {
+            await File(tmpOut).delete();
+          } catch (_) {}
+          return null;
+        }
+        if (!ReturnCode.isSuccess(rc)) {
+          try {
+            await File(tmpOut).delete();
+          } catch (_) {}
+          return null;
+        }
 
-      final tmpFile = File(tmpOut);
-      if (!await tmpFile.exists()) {
-        return null;
+        final tmpFile = File(tmpOut);
+        if (!await tmpFile.exists()) {
+          return null;
+        }
+        await tmpFile.rename(target.path);
+        return (path: target.path, mime: targetMime, fileName: displayName);
+      } finally {
+        await MobileBackgroundCoordinator.instance
+            .endConversion(backgroundId)
+            .catchError((Object _) {});
       }
-      await tmpFile.rename(target.path);
-      return (path: target.path, mime: targetMime, fileName: displayName);
     } catch (_) {
       return null;
     }

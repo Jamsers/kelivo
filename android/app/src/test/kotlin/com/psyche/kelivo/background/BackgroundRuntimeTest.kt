@@ -92,9 +92,40 @@ class BackgroundRuntimeTest {
     }
     private fun task(id: String) = mapOf("id" to id, "conversationId" to "chat-$id", "title" to id,
         "detail" to "Generating", "startedAt" to System.currentTimeMillis(), "tokens" to 7)
-    private fun sync(m: Messenger, revision: Int, ids: List<String>, settings: Map<String, Any> = emptyMap(), terminal: Map<String, Any>? = null) {
+    private fun sync(m: Messenger, revision: Int, ids: List<String>, settings: Map<String, Any> = emptyMap(), terminal: Map<String, Any>? = null, conversions: List<Map<String, Any>> = emptyList()) {
         m.call("sync", mapOf("revision" to revision, "settings" to settings,
-            "tasks" to ids.map(::task), "terminal" to terminal))
+            "tasks" to ids.map(::task), "conversionRuns" to conversions, "terminal" to terminal))
+    }
+
+    @Test fun conversionRunsHoldTheWakeLockEvenWithoutBackgroundGenerationEnabled() {
+        val (runtime, m) = setup()
+        val conversion = task("conv:video.mp4") + mapOf("title" to "video_auto.mp4", "detail" to "Converting media")
+        sync(m, 1, emptyList(), conversions = listOf(conversion))
+        assertTrue(runtime.hasConversionRuns)
+        assertTrue(runtime.shouldRunService())
+        assertEquals(1, runtime.status()["activeConversions"])
+        assertNotNull(shadowOf(app).nextStartedService)
+
+        val controller = Robolectric.buildService(GenerationForegroundService::class.java).create()
+        val service = controller.get()
+        service.onStartCommand(Intent(), 0, 1)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(lock.isHeld)
+        val notification = runtime.buildNotification()
+        assertEquals("video_auto.mp4", notification.extras.getCharSequence("android.title")?.toString())
+        assertEquals("Converting media", notification.extras.getCharSequence("android.text")?.toString())
+
+        // Screen-off removal must not drop the conversion's wake lock.
+        runtime.setForeground(false)
+        assertTrue(runtime.shouldRunService())
+        assertTrue(lock.isHeld)
+
+        // Stopping the service cancels the conversion run too.
+        sync(m, 2, emptyList())
+        assertFalse(runtime.shouldRunService())
+        assertFalse(lock.isHeld)
+        assertEquals(0, runtime.status()["activeConversions"])
+        controller.destroy()
     }
 
     @Test fun defaultsDoNotStartAServiceAndStaleSnapshotsCannotReplaceTasks() {

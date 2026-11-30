@@ -32,6 +32,7 @@ class FileUploadService {
     required this.getImageCompressConfig,
     this.hasWorkspace,
     this.isMediaAutoConvertEnabled,
+    this.getConversationId,
   });
 
   /// 媒体控制器，用于添加图片和文件到输入栏
@@ -43,6 +44,7 @@ class FileUploadService {
   final ImageCompressConfig Function() getImageCompressConfig;
   final bool Function()? hasWorkspace;
   final bool Function()? isMediaAutoConvertEnabled;
+  final String Function()? getConversationId;
 
   static const supportedExtensions = [
     'png',
@@ -142,6 +144,7 @@ class FileUploadService {
               sourceName,
               mime,
               dir,
+              conversationId: getConversationId?.call() ?? '',
             );
             if (converted != null) {
               savedPath = converted.path;

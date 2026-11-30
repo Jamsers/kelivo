@@ -47,6 +47,28 @@ class _BackgroundTask {
   bool interrupted = false;
 }
 
+/// A running local conversion (audio/video transcode, image compression).
+/// Kept separate from [_BackgroundTask]: it has no generation outcome to
+/// report, but still needs the foreground service held while the screen is
+/// off (same protection as chat generation).
+class _ConversionRun {
+  _ConversionRun({
+    required this.id,
+    required this.conversationId,
+    required this.title,
+    required this.detail,
+    required this.cancel,
+    required this.startedAt,
+  });
+
+  final String id;
+  final String conversationId;
+  final String title;
+  final String detail;
+  final Future<void> Function() cancel;
+  final DateTime startedAt;
+}
+
 /// Owns task identities for both platforms. Native code receives whole snapshots
 /// on one serial channel; a late update/finish cannot resurrect a removed run.
 class MobileBackgroundCoordinator extends ChangeNotifier
@@ -65,6 +87,7 @@ class MobileBackgroundCoordinator extends ChangeNotifier
   final MethodChannel _channel;
   final ChatCompletionNotificationSender _notificationSender;
   final Map<String, _BackgroundTask> _tasks = {};
+  final Map<String, _ConversionRun> _conversions = {};
   MobileBackgroundSettings _settings = const MobileBackgroundSettings();
   MobileBackgroundSettings get settings => _settings;
   MobileBackgroundStatus status = const MobileBackgroundStatus();
@@ -85,6 +108,9 @@ class MobileBackgroundCoordinator extends ChangeNotifier
 
   @visibleForTesting
   Set<String> get activeTaskIds => Set.unmodifiable(_tasks.keys);
+
+  @visibleForTesting
+  Set<String> get activeConversionIds => Set.unmodifiable(_conversions.keys);
 
   bool wasInterrupted(String id) => _tasks[id]?.interrupted == true;
 
@@ -166,6 +192,45 @@ class MobileBackgroundCoordinator extends ChangeNotifier
     );
     await initialize();
     await _sync();
+  }
+
+  /// Enrols a local conversion in the foreground service so it keeps
+  /// running while the screen is off. No-op on desktop/web. The
+  /// [cancel] callback is invoked when the user stops the service from
+  /// its notification (same behaviour as generation tasks).
+  Future<void> beginConversion({
+    required String id,
+    required String title,
+    required String detail,
+    required Future<void> Function() cancel,
+    String conversationId = '',
+  }) async {
+    if (!supported || _conversions.containsKey(id)) return;
+    _conversions[id] = _ConversionRun(
+      id: id,
+      conversationId: conversationId,
+      title: title,
+      detail: detail,
+      cancel: cancel,
+      startedAt: DateTime.now(),
+    );
+    try {
+      await initialize();
+      await _sync();
+    } catch (error) {
+      _recordError(error);
+    }
+  }
+
+  /// Removes a conversion started with [beginConversion]. Idempotent.
+  Future<void> endConversion(String id) async {
+    if (_conversions.remove(id) == null) return;
+    if (!supported) return;
+    try {
+      await _sync();
+    } catch (error) {
+      _recordError(error);
+    }
   }
 
   void update(
@@ -270,6 +335,16 @@ class MobileBackgroundCoordinator extends ChangeNotifier
     };
   }
 
+  Map<String, Object?> _conversionMap(_ConversionRun run) {
+    return {
+      'id': run.id,
+      'conversationId': run.conversationId,
+      'title': run.title,
+      'detail': run.detail,
+      'startedAt': run.startedAt.millisecondsSinceEpoch,
+    };
+  }
+
   Future<void> _sync() {
     _cancelUpdateTimer();
     final snapshot = _snapshot();
@@ -284,6 +359,7 @@ class MobileBackgroundCoordinator extends ChangeNotifier
       'overlayProgressColor': _overlayProgressColor,
     },
     'tasks': _tasks.values.map(_taskMap).toList(),
+    'conversionRuns': _conversions.values.map(_conversionMap).toList(),
     'terminal': terminal,
     'labels': {
       'app': 'Kelivo',
@@ -313,6 +389,13 @@ class MobileBackgroundCoordinator extends ChangeNotifier
 
       for (final task in snapshot['tasks'] as List<Map<String, Object?>>) {
         redact(task);
+      }
+      final runs = snapshot['conversionRuns'] as List<Map<String, Object?>>?;
+      if (runs != null) {
+        for (final run in runs) {
+          run['title'] = _l10n?.backgroundTaskTitle ?? 'Kelivo';
+          run['detail'] = _l10n?.backgroundWorking ?? 'Working';
+        }
       }
       final terminal = snapshot['terminal'] as Map<String, Object?>?;
       if (terminal != null) redact(terminal, terminal: true);
@@ -385,6 +468,9 @@ class MobileBackgroundCoordinator extends ChangeNotifier
       final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
       final ids = (args['ids'] as List? ?? []).cast<String>().toSet();
       final tasks = _tasks.values.where((t) => ids.contains(t.id)).toList();
+      final runs = _conversions.values
+          .where((r) => ids.contains(r.id))
+          .toList();
       if (call.method == 'interrupted') {
         _recordError(args['reason'] ?? 'background_interrupted');
         for (final task in tasks) {
@@ -395,6 +481,9 @@ class MobileBackgroundCoordinator extends ChangeNotifier
       // same native sync queue (notably while an iOS assertion is expiring).
       for (final task in tasks) {
         unawaited(task.cancel().catchError(_recordError));
+      }
+      for (final run in runs) {
+        unawaited(run.cancel().catchError(_recordError));
       }
     } else if (call.method == 'pauseSpeech') {
       final pause = pauseSpeech;

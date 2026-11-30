@@ -89,7 +89,10 @@ class BackgroundRuntime(private val context: Context) {
     fun setting(key: String) = settings[key]
     private val scheduledRuns = mutableSetOf<String>()
     val hasScheduledRuns get() = scheduledRuns.isNotEmpty()
-    fun shouldRunService() = ((enabled("androidEnabled") && tasks.isNotEmpty()) || hasScheduledRuns) && !blocked
+    var conversionRuns: List<BackgroundTask> = emptyList()
+        private set
+    val hasConversionRuns get() = conversionRuns.isNotEmpty()
+    fun shouldRunService() = ((enabled("androidEnabled") && tasks.isNotEmpty()) || hasScheduledRuns || hasConversionRuns) && !blocked
 
     fun beginScheduledRun(id: String) {
         scheduledRuns.add(id)
@@ -169,6 +172,7 @@ class BackgroundRuntime(private val context: Context) {
         if (nextRevision <= revision) return
         revision = nextRevision
         val previousIds = tasks.map { it.id }.toSet()
+        val previousConversionIds = conversionRuns.map { it.id }.toSet()
         val wasEnabled = enabled("androidEnabled")
         val wasPrivate = enabled("privacyMode")
         settings = args["settings"] as? Map<*, *> ?: emptyMap<String, Any>()
@@ -176,9 +180,13 @@ class BackgroundRuntime(private val context: Context) {
         tasks = (args["tasks"] as? List<*>)?.mapNotNull {
             (it as? Map<*, *>)?.let(BackgroundTask::fromMap)?.takeIf { task -> task.id.isNotEmpty() }
         } ?: emptyList()
+        conversionRuns = (args["conversionRuns"] as? List<*>)?.mapNotNull {
+            (it as? Map<*, *>)?.let(BackgroundTask::fromMap)?.takeIf { task -> task.id.isNotEmpty() }
+        } ?: emptyList()
         if (tasks.isEmpty()) phoneControlActive = false
         if ((!wasEnabled && enabled("androidEnabled")) ||
-            (foreground && tasks.any { it.id !in previousIds })) blocked = false
+            (foreground && tasks.any { it.id !in previousIds }) ||
+            (foreground && conversionRuns.any { it.id !in previousConversionIds })) blocked = false
         if (!wasPrivate && enabled("privacyMode")) {
             clearCompletionNotifications()
             overlay.clearCompleted()
@@ -227,7 +235,7 @@ class BackgroundRuntime(private val context: Context) {
     }
 
     fun stopTasks(reason: String? = null) {
-        val ids = tasks.map { it.id }
+        val ids = tasks.map { it.id } + conversionRuns.map { it.id }
         blocked = true
         if (reason != null) recordError(reason)
         (context as? KelivoApplication)?.scheduledTasks?.stopAll(reason ?: "cancelled")
@@ -261,9 +269,14 @@ class BackgroundRuntime(private val context: Context) {
     fun buildNotification(): Notification {
         ensureChannel()
         val task = tasks.firstOrNull()
-        val title = if (tasks.size > 1) "${tasks.size} ${label("tasks", "Tasks")}" else task?.title ?: "Kelivo"
-        val content = task?.detail ?: label("working", "Working")
-        val open = PendingIntent.getActivity(context, 7, openIntent(task?.conversationId ?: ""),
+        val run = conversionRuns.firstOrNull()
+        val current = task ?: run
+        val title = if (tasks.size > 1) "${tasks.size} ${label("tasks", "Tasks")}"
+            else if (task != null) task.title
+            else if (run != null && conversionRuns.size > 1) "${conversionRuns.size} ${label("tasks", "Tasks")}"
+            else run?.title ?: "Kelivo"
+        val content = current?.detail ?: label("working", "Working")
+        val open = PendingIntent.getActivity(context, 7, openIntent(current?.conversationId ?: ""),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(context, 8,
             Intent(context, GenerationForegroundService::class.java).setAction(GenerationForegroundService.STOP),
@@ -323,6 +336,7 @@ class BackgroundRuntime(private val context: Context) {
         return mapOf(
             "foregroundServiceActive" to (service != null && shouldRunService()),
             "activeTasks" to tasks.size,
+            "activeConversions" to conversionRuns.size,
             "notificationsAuthorized" to NotificationManagerCompat.from(context).areNotificationsEnabled(),
             "ongoingChannelEnabled" to channelEnabled(CHANNEL_ID),
             "completionChannelEnabled" to channelEnabled("kelivo_bg_chat_v2"),

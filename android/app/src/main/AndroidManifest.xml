@@ -145,7 +145,7 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-        <!-- Foreground service to keep Flutter isolate alive for background generation -->
+        <!-- Foreground service to keep Flutter isolate alive for background generation/conversion -->
         <service
             android:name=".background.GenerationForegroundService"
             android:stopWithTask="false"
