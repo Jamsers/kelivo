@@ -190,6 +190,31 @@ void main() {
     );
   });
 
+  test('skips WebP already at the conversion target', () async {
+    // Small WebP (short side within the target): already compliant.
+    final smallWebp = img.encodeWebP(_noiseImage(1024, 768), quality: 100);
+    expect(
+      smallWebp.lengthInBytes,
+      greaterThanOrEqualTo(ImageCompressor.kMinBytesToCompress),
+    );
+    expect(
+      await ImageCompressor.compressBytes(
+        smallWebp,
+        ImageCompressConfig.autoConvert,
+      ),
+      isNull,
+    );
+
+    // Large WebP (short side beyond the target): still converts.
+    final largeWebp = img.encodeWebP(_noiseImage(1920, 1440), quality: 100);
+    final resized = await ImageCompressor.compressBytes(
+      largeWebp,
+      ImageCompressConfig.autoConvert,
+    );
+    expect(resized, isNotNull);
+    expect(resized!.lengthInBytes, lessThan(largeWebp.lengthInBytes));
+  });
+
   test('reuses stored uploads and keeps differing images apart', () async {
     final temp = await Directory.systemTemp.createTemp(
       'kelivo_image_compressor_test_',

@@ -285,6 +285,18 @@ Uint8List? _compressWebpTask(_CompressTaskParams params) {
     image = img.bakeOrientation(image);
     image.exif.clear();
 
+    // Already at the conversion target (WebP, small): re-encoding would be
+    // lossy for no benefit.
+    if (_isWebp(params.bytes) &&
+        imageCompliant(
+          mime: 'image/webp',
+          width: image.width,
+          height: image.height,
+          shortSide: params.shortSide,
+        )) {
+      return null;
+    }
+
     // Short-side resize, preserving animation frames + alpha.
     final short = image.width < image.height ? image.width : image.height;
     if (short > params.shortSide) {
@@ -309,6 +321,18 @@ Uint8List? _compressWebpTask(_CompressTaskParams params) {
   } catch (_) {
     return null;
   }
+}
+
+bool _isWebp(Uint8List bytes) {
+  return bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50;
 }
 
 _DetectedImageFormat _detectFormat(Uint8List bytes) {

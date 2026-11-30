@@ -1,13 +1,17 @@
 // AV transcoder via ffmpeg_kit (bundled; Android/Windows/Ubuntu).
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_session.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffprobe_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/media_information.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/return_code.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/stream_information.dart';
 import 'package:path/path.dart' as p;
 
 import 'media_spec.dart';
-import 'upload_dedupe.dart';
 
 class MediaAvConverter {
   static final Map<String, FFmpegSession> _sessions = {};
@@ -29,6 +33,10 @@ class MediaAvConverter {
   /// Returns converted [DocumentAttachment]-ready path/mime/filename,
   /// or null to fall back to the original bytes (verbatim copy).
   /// Callers must check [isCancelled] to distinguish cancel from failure.
+  ///
+  /// Sources already at the conversion target are returned verbatim (null).
+  /// Otherwise the source is hashed and the conversion is cached on disk, so
+  /// re-selecting the same file never re-encodes it.
   static Future<({String path, String mime, String fileName})?> convert(
     String sourcePath,
     String fileName,
@@ -42,21 +50,30 @@ class MediaAvConverter {
 
     try {
       await uploadDir.create(recursive: true);
+
+      if (await _isCompliant(isAudio: isAudio, sourcePath: sourcePath)) {
+        return null;
+      }
+      if (_cancelled.contains(sourcePath)) return null;
+
       final stem = p.basenameWithoutExtension(fileName);
       final targetExt = isAudio ? 'mp3' : 'mp4';
       final targetMime = isAudio ? 'audio/mpeg' : 'video/mp4';
+      final displayName = '${stem.isEmpty ? 'media' : stem}_auto.$targetExt';
 
-      // Reserve unique final path; encode to temp then rename if deduped.
-      final reserved = await UploadDedupe.reserveUniqueFile(
-        uploadDir,
-        '${stem.isEmpty ? 'media' : stem}_auto.$targetExt',
-      );
-      final tmpOut = '${reserved.path}.tmp.$targetExt';
+      final cacheDir = _cacheDir(uploadDir);
+      await cacheDir.create(recursive: true);
+      final target = await _cacheFile(cacheDir, sourcePath, stem, targetExt);
+      if (await target.exists()) {
+        return (path: target.path, mime: targetMime, fileName: displayName);
+      }
+
+      final tmpOut = '${target.path}.tmp.$targetExt';
 
       final cmd = isAudio
-          ? '-y -i "$sourcePath" -ac 1 -ar $kAudioSampleRate -b:a $kAudioBitrate -codec:a libmp3lame "$tmpOut"'
-          : '-y -i "$sourcePath" -vf "${videoFilter()}" -c:v libx264 -crf $kVideoCrf -preset $kVideoPreset '
-                '-c:a aac -b:a $kVideoAudioBitrate -ac 1 -ar $kVideoAudioSampleRate '
+          ? '-y -fflags +bitexact -i "$sourcePath" -vn -c:a libmp3lame -flags:a +bitexact -b:a $kAudioBitrate -ar $kAudioSampleRate -ac 1 "$tmpOut"'
+          : '-y -fflags +bitexact -i "$sourcePath" -vf "${videoFilter()}" -c:v libx264 -flags:v +bitexact -crf $kVideoCrf -preset $kVideoPreset '
+                '-c:a aac -flags:a +bitexact -b:a $kVideoAudioBitrate -ac 1 -ar $kVideoAudioSampleRate '
                 '-movflags +faststart "$tmpOut"';
 
       final session = await FFmpegKit.execute(cmd);
@@ -79,56 +96,99 @@ class MediaAvConverter {
         try {
           await File(tmpOut).delete();
         } catch (_) {}
-        try {
-          await reserved.delete();
-        } catch (_) {}
         return null;
       }
       if (!ReturnCode.isSuccess(rc)) {
         try {
           await File(tmpOut).delete();
         } catch (_) {}
-        try {
-          await reserved.delete();
-        } catch (_) {}
         return null;
       }
 
       final tmpFile = File(tmpOut);
       if (!await tmpFile.exists()) {
-        try {
-          await reserved.delete();
-        } catch (_) {}
         return null;
       }
-      final bytes = await tmpFile.readAsBytes();
-      // Dedupe by bytes+name in upload dir.
-      final hit = await UploadDedupe.findIdentical(
-        uploadDir,
-        bytes,
-        p.basename(reserved.path),
-      );
-      if (hit != null) {
-        try {
-          await tmpFile.delete();
-        } catch (_) {}
-        try {
-          await reserved.delete();
-        } catch (_) {}
-        return (path: hit, mime: targetMime, fileName: p.basename(hit));
-      }
-      try {
-        await tmpFile.delete();
-      } catch (_) {}
-      await reserved.writeAsBytes(bytes, flush: true);
-      return (
-        path: reserved.path,
-        mime: targetMime,
-        fileName: p.basename(reserved.path),
-      );
+      await tmpFile.rename(target.path);
+      return (path: target.path, mime: targetMime, fileName: displayName);
     } catch (_) {
       return null;
     }
+  }
+
+  /// Shared conversion cache for one upload directory: a sibling
+  /// `media_cache/` directory so uploads (including `_deleteUploadDirectory`
+  /// and stats) are untouched.
+  static Directory _cacheDir(Directory uploadDir) =>
+      Directory(p.join(p.dirname(uploadDir.path), 'media_cache'));
+
+  /// Cache identity from the source bytes (and the conversion spec), so the
+  /// same file hits the cache regardless of display name or mtime.
+  static Future<File> _cacheFile(
+    Directory cacheDir,
+    String sourcePath,
+    String stem,
+    String targetExt,
+  ) async {
+    final digest = await sha256.bind(File(sourcePath).openRead()).first;
+    final key = sha256
+        .convert(utf8.encode('$kMediaSpecVersion:${digest.toString()}'))
+        .toString()
+        .substring(0, 10);
+    final safeStem = stem.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
+    final trimmed = safeStem.length > 80 ? safeStem.substring(0, 80) : safeStem;
+    return File(
+      p.join(
+        cacheDir.path,
+        '${trimmed.isEmpty ? 'media' : trimmed}-$key.$targetExt',
+      ),
+    );
+  }
+
+  /// True when [sourcePath] already fits the conversion target. Probe
+  /// failures fall through to the encoder.
+  static Future<bool> _isCompliant({
+    required bool isAudio,
+    required String sourcePath,
+  }) async {
+    try {
+      final session = await FFprobeKit.getMediaInformation(sourcePath);
+      final info = session.getMediaInformation();
+      if (info == null) return false;
+      if (!ReturnCode.isSuccess(await session.getReturnCode())) return false;
+
+      if (isAudio) {
+        final stream = _firstStream(info, 'audio');
+        if (stream == null) return false;
+        final codec = (stream.getCodec() ?? '').toLowerCase();
+        final channels = stream.getNumberProperty('channels')?.toInt();
+        if (channels == null) return false;
+        final bitrate = int.tryParse(info.getBitrate() ?? '') ?? 0;
+        return audioCompliant(
+          codec: codec,
+          channels: channels,
+          bitrate: bitrate,
+        );
+      }
+
+      final stream = _firstStream(info, 'video');
+      if (stream == null) return false;
+      final width = stream.getWidth();
+      final height = stream.getHeight();
+      if (width == null || height == null) return false;
+      var fps = frameRate(stream.getRealFrameRate() ?? '');
+      if (fps == 0) fps = frameRate(stream.getAverageFrameRate() ?? '');
+      return videoCompliant(width: width, height: height, fps: fps);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static StreamInformation? _firstStream(MediaInformation info, String type) {
+    for (final stream in info.getStreams()) {
+      if ((stream.getType() ?? '') == type) return stream;
+    }
+    return null;
   }
 
   static bool isVideoExtension(String name) {
