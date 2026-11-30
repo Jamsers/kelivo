@@ -1,6 +1,8 @@
 import '../../../core/models/carried_original.dart';
+import '../../../core/models/model_spec.dart';
 import '../../../core/models/native_compaction.dart';
 import '../../../core/services/api/request_image_context.dart';
+import '../../../core/services/chat/attachment_manifest.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../intelligent_ui/host/ui_user_context_parts.dart';
 import '../../intelligent_ui/models/ui_context_attachment.dart';
@@ -8,6 +10,7 @@ import '../../../utils/utf16_safe_cut.dart';
 import '../../chat/utils/thinking_tag_parser.dart';
 import 'package:Kelivo/core/providers/external_mounts_provider.dart';
 import 'dart:convert';
+import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -50,6 +53,7 @@ import '../../../core/models/assistant_regex.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
+import '../../../utils/sandbox_path_resolver.dart';
 import 'ocr_service.dart';
 import 'assistant_tool_history.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
@@ -1119,6 +1123,9 @@ class MessageBuilderService {
     Set<String> imageFilteredRevisions = const {},
     bool sandboxDataFiles = false,
     bool nativePdfInput = false,
+    bool nativeImageInput = false,
+    bool nativeAudioInput = false,
+    bool nativeVideoInput = false,
     bool previewOnly = false,
     Map<String, AttachmentInfo> workspaceAttachments = const {},
     bool useWorkspaceForDocuments = true,
@@ -1270,6 +1277,7 @@ class MessageBuilderService {
     // block and stripped off their message.
     final snapshotRevisionIds = <String>{};
     final workspaceAttachmentPrompts = <int, String>{};
+    final attachmentManifestPrompts = <int, String>{};
 
     for (int i = 0; i < apiMessages.length; i++) {
       if (!isPersistedUserMessage(apiMessages[i])) continue;
@@ -1296,11 +1304,6 @@ class MessageBuilderService {
         workspaceFiles
           ..writeln('Attached file: ${local.name}')
           ..writeln('Path: ${local.modelPath} (${local.size} bytes)');
-        if (useWorkspaceForDocuments) {
-          workspaceFiles.writeln(
-            'Use workspace file tools to inspect it as needed.',
-          );
-        }
       }
       if (workspaceFiles.isNotEmpty) {
         workspaceAttachmentPrompts[i] = workspaceFiles.toString().trimRight();
@@ -1451,6 +1454,25 @@ class MessageBuilderService {
 
       String wrapOcr(String text) =>
           (ocrTextWrapper ?? OcrService.formatOcrBlock)(text);
+
+      // The manifest states provider-dependent delivery, so it stays out of
+      // the frozen prompt like workspace paths: it is appended after freeze.
+      final manifestText = await _attachmentManifestText(
+        parsedUser: parsedUser,
+        chatMessage: chatMessageForParts,
+        mimeByPath: mimeByPath,
+        nativeImageInput: nativeImageInput,
+        nativeAudioInput: nativeAudioInput,
+        nativeVideoInput: nativeVideoInput,
+        nativePdfInput: nativePdfInput,
+        ocrActive: ocrActive,
+        sandboxDataFiles: sandboxDataFiles,
+        useWorkspaceForDocuments: useWorkspaceForDocuments,
+        workspaceAttachments: workspaceAttachments,
+      );
+      if (manifestText != null) {
+        attachmentManifestPrompts[i] = manifestText;
+      }
 
       // Reuse the frozen text and replace only its OCR for filtered requests.
       final existing = frozenPrompts[revisionId];
@@ -1630,6 +1652,23 @@ class MessageBuilderService {
       message['content'] = body.isEmpty
           ? entry.value
           : '$body\n\n${entry.value}';
+    }
+    // Provider-dependent delivery stays out of frozen prompts too: the same
+    // message describes native input on one model and none on another.
+    for (final entry in attachmentManifestPrompts.entries) {
+      final message = apiMessages[entry.key];
+      final body = (message['content'] ?? '').toString();
+      message['content'] = body.isEmpty
+          ? entry.value
+          : '$body\n\n${entry.value}';
+      final tags = ContextSegmentTags.read(message);
+      if (tags.length == 1) {
+        ContextSegmentTags.replaceWithSingle(
+          message,
+          source: ContextSource.chatHistory,
+          length: message['content'].toString().length,
+        );
+      }
     }
 
     for (final message in apiMessages) {
@@ -2238,6 +2277,186 @@ class MessageBuilderService {
         prompt,
         source: ContextSource.searchPrompt,
       );
+    }
+  }
+
+  /// State the model's direct-input support as facts. No tool mention.
+  void injectInputCapabilitiesPrompt(
+    List<Map<String, dynamic>> apiMessages,
+    ModelSpec spec,
+  ) {
+    final fragment = buildInputCapabilityFragment(spec.input);
+    if (fragment != null) {
+      _appendToSystemMessage(
+        apiMessages,
+        fragment,
+        source: ContextSource.systemPrompt,
+      );
+    }
+  }
+
+  Future<String?> _attachmentManifestText({
+    required ChatInputData parsedUser,
+    required ChatMessage? chatMessage,
+    required Map<String, String> mimeByPath,
+    required bool nativeImageInput,
+    required bool nativeAudioInput,
+    required bool nativeVideoInput,
+    required bool nativePdfInput,
+    required bool ocrActive,
+    required bool sandboxDataFiles,
+    required bool useWorkspaceForDocuments,
+    required Map<String, AttachmentInfo> workspaceAttachments,
+  }) async {
+    final inputs = <({String path, String name, String mime})>[];
+    final seen = <String>{};
+    if (chatMessage != null) {
+      final contextParts = chatMessage.role == 'user'
+          ? UiUserContextParts.read(chatMessage.parts)
+          : null;
+      for (final part in contextParts?.body ?? chatMessage.parts) {
+        if (part is ImagePart) {
+          if (part.unavailable) continue;
+          final path = part.uri.trim();
+          if (path.isEmpty || !seen.add(path)) continue;
+          final mime =
+              mimeByPath[path] ??
+              resolveMediaAttachmentMime(
+                explicitMime: part.mime ?? '',
+                fileName: path.split(RegExp(r'[\\/]')).last,
+                path: path,
+              );
+          final name = path.startsWith('data:')
+              ? 'image'
+              : path.split(RegExp(r'[\\/]')).last;
+          inputs.add((
+            path: path,
+            name: name.isEmpty ? 'image' : name,
+            mime: mime,
+          ));
+        } else if (part is FilePart) {
+          if (part.unavailable) continue;
+          final path = part.uri.trim();
+          if (path.isEmpty || !seen.add(path)) continue;
+          final mime = _effectiveAttachmentMime(
+            DocumentAttachment(
+              path: path,
+              fileName: part.name,
+              mime: part.mime ?? '',
+            ),
+          );
+          inputs.add((path: path, name: part.name, mime: mime));
+        }
+      }
+    } else {
+      for (final document in parsedUser.documents) {
+        final path = document.path.trim();
+        if (path.isEmpty || !seen.add(path)) continue;
+        inputs.add((
+          path: path,
+          name: document.fileName,
+          mime: _effectiveAttachmentMime(document),
+        ));
+      }
+      for (final rawPath in parsedUser.imagePaths) {
+        final path = rawPath.trim();
+        if (path.isEmpty || !seen.add(path)) continue;
+        final mime = mimeByPath[path] ?? inferMediaMimeFromSource(path);
+        final name = path.startsWith('data:')
+            ? 'image'
+            : path.split(RegExp(r'[\\/]')).last;
+        inputs.add((
+          path: path,
+          name: name.isEmpty ? 'image' : name,
+          mime: mime,
+        ));
+      }
+    }
+    if (inputs.isEmpty) return null;
+    // The manifest exists to ground audio/video/PDF opacity. Image-only and
+    // extracted-text-only turns already have established signaling and keep
+    // their byte-identical shape.
+    final hasOpaqueMedia = inputs.any(
+      (input) =>
+          isAudioMime(input.mime) ||
+          isVideoMime(input.mime) ||
+          isPdfMime(input.mime),
+    );
+    if (!hasOpaqueMedia) return null;
+
+    final entries = <AttachmentManifestEntry>[];
+    for (final input in inputs) {
+      final mime = input.mime.trim();
+      final kind = isImageMime(mime)
+          ? 'image'
+          : isAudioMime(mime)
+          ? 'audio'
+          : isVideoMime(mime)
+          ? 'video'
+          : isPdfMime(mime)
+          ? 'pdf'
+          : 'file';
+      final inWorkspace =
+          useWorkspaceForDocuments &&
+          workspaceAttachments.containsKey(input.path);
+      final AttachmentDelivery delivery;
+      if (isImageMime(mime)) {
+        if (ocrActive) {
+          delivery = AttachmentDelivery.ocrText;
+        } else if (nativeImageInput) {
+          delivery = AttachmentDelivery.native;
+        } else {
+          delivery = AttachmentDelivery.unsupported;
+        }
+      } else if (isAudioMime(mime)) {
+        delivery = nativeAudioInput
+            ? AttachmentDelivery.native
+            : AttachmentDelivery.unsupported;
+      } else if (isVideoMime(mime)) {
+        delivery = nativeVideoInput
+            ? AttachmentDelivery.native
+            : AttachmentDelivery.unsupported;
+      } else if (isPdfMime(mime)) {
+        if (nativePdfInput) {
+          delivery = AttachmentDelivery.native;
+        } else if (inWorkspace) {
+          delivery = AttachmentDelivery.workspaceFile;
+        } else if (sandboxDataFiles &&
+            isSandboxDataFile(fileName: input.name, mime: mime)) {
+          delivery = AttachmentDelivery.sandboxFile;
+        } else {
+          delivery = AttachmentDelivery.extractedText;
+        }
+      } else if (inWorkspace) {
+        delivery = AttachmentDelivery.workspaceFile;
+      } else if (sandboxDataFiles &&
+          isSandboxDataFile(fileName: input.name, mime: mime)) {
+        delivery = AttachmentDelivery.sandboxFile;
+      } else {
+        delivery = AttachmentDelivery.extractedText;
+      }
+      entries.add(
+        AttachmentManifestEntry(
+          kind: kind,
+          name: input.name,
+          mime: mime.isEmpty ? 'application/octet-stream' : mime,
+          delivery: delivery,
+          sizeBytes: await _localFileSize(input.path),
+        ),
+      );
+    }
+    return buildAttachmentManifest(entries);
+  }
+
+  Future<int?> _localFileSize(String path) async {
+    if (isRemoteOrDataUri(path)) return null;
+    try {
+      final resolved = SandboxPathResolver.resolveForIo(path);
+      if (resolved == null) return null;
+      final stat = await File(resolved).stat();
+      return stat.type == FileSystemEntityType.file ? stat.size : null;
+    } catch (_) {
+      return null;
     }
   }
 

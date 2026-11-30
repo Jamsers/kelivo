@@ -288,6 +288,8 @@ class MessageGenerationService {
       conversation: promptConversation,
       promptTime: promptTime,
     );
+    final inputSpec = ModelSpecResolver.instance.spec(cfg, modelId);
+    messageBuilderService.injectInputCapabilitiesPrompt(apiMessages, inputSpec);
     await messageBuilderService.injectMemoryAndRecentChats(
       apiMessages,
       assistant,
@@ -575,6 +577,7 @@ class MessageGenerationService {
     );
     // Reuse the send path to include the live memory snapshot and frozen user
     // prompts. Previewing must never freeze a draft, run OCR, or write extras.
+    final previewSpec = ModelSpecResolver.instance.spec(packed.cfg, modelId);
     await messageBuilderService.processUserMessagesForApi(
       packed.apiMessages,
       settings,
@@ -583,9 +586,10 @@ class MessageGenerationService {
       sourceMessages: requestMessages,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       previewOnly: true,
-      nativePdfInput: ModelSpecResolver.instance
-          .spec(packed.cfg, modelId)
-          .supportsPdfInput,
+      nativePdfInput: previewSpec.supportsPdfInput,
+      nativeImageInput: previewSpec.supportsImageInput,
+      nativeAudioInput: previewSpec.supportsAudioInput,
+      nativeVideoInput: previewSpec.supportsVideoInput,
     );
     await RequestImageContext.omitExcludedMarkdownImages(
       packed.apiMessages,
@@ -777,9 +781,8 @@ class MessageGenerationService {
     final workspaceContext = packed.workspaceContext;
     final mcpRouteSnapshot = packed.mcpRouteSnapshot;
     final workspaceAttachments = packed.workspaceAttachments;
-    final nativePdfInput = ModelSpecResolver.instance
-        .spec(cfg, modelId)
-        .supportsPdfInput;
+    final inputSpec = ModelSpecResolver.instance.spec(cfg, modelId);
+    final nativePdfInput = inputSpec.supportsPdfInput;
     final sandboxDataFiles = BuiltInToolsHelper.sendsDataFilesToSandbox(
       cfg: cfg,
       modelId: modelId,
@@ -826,6 +829,9 @@ class MessageGenerationService {
             imageFilteredRevisions: excludedAttachments.affectedRevisions,
             sandboxDataFiles: sandboxDataFiles,
             nativePdfInput: nativePdfInput,
+            nativeImageInput: inputSpec.supportsImageInput,
+            nativeAudioInput: inputSpec.supportsAudioInput,
+            nativeVideoInput: inputSpec.supportsVideoInput,
             workspaceAttachments: localAttachments,
             useWorkspaceForDocuments: hasWorkspaceFileTools,
           );

@@ -738,18 +738,30 @@ void main() {
             ),
           ],
         );
-        expect(
-          await replay(sandboxDataFiles: false, nativePdfInput: true),
-          'analyse PDF',
+        final native = await replay(
+          sandboxDataFiles: false,
+          nativePdfInput: true,
         );
+        expect(native, contains('analyse PDF'));
+        expect(native, contains('<attachments>'));
+        expect(native, contains('report.pdf'));
+        expect(native, isNot(contains('Original PDF text')));
         expect(await repo.getMessagePrompt(stored.id), isNull);
         final extracted = await replay(sandboxDataFiles: false);
         expect(extracted, contains('Original PDF text'));
-        expect(
-          await replay(sandboxDataFiles: false, nativePdfInput: true),
-          'analyse PDF',
+        expect(extracted, contains('<attachments>'));
+        final nativeAgain = await replay(
+          sandboxDataFiles: false,
+          nativePdfInput: true,
         );
-        expect((await repo.getMessagePrompt(stored.id))!.payload, extracted);
+        expect(nativeAgain, contains('analyse PDF'));
+        expect(nativeAgain, contains('<attachments>'));
+        expect(nativeAgain, isNot(contains('Original PDF text')));
+        // The manifest is provider-dependent, so it stays out of the frozen
+        // prompt: the stored payload holds the extracted text alone.
+        final payload = (await repo.getMessagePrompt(stored.id))!.payload;
+        expect(payload, contains('Original PDF text'));
+        expect(payload, isNot(contains('<attachments>')));
         expect(await replay(sandboxDataFiles: false), extracted);
       },
     );

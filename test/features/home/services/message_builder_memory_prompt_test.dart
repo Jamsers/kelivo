@@ -1766,7 +1766,10 @@ void main() {
           nativePdfInput: true,
         );
         expect(apiMessages[0]['content'], '${latestSnapshot.prefix}hi');
-        expect(apiMessages[1]['content'], 'PDF question');
+        final pdfContent = apiMessages[1]['content'] as String;
+        expect(pdfContent, startsWith('PDF question'));
+        expect(pdfContent, contains('<attachments>'));
+        expect(pdfContent, contains('attached as native pdf input'));
         expect(
           (await chatRepository.getMessagePrompt(ordinary.id))!.payload,
           frozenOrdinary,
