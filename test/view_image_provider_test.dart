@@ -669,7 +669,7 @@ void main() {
           final baselineMessages = (jsonDecode(jsonEncode(messages)) as List)
               .cast<Map<String, dynamic>>();
           final imageContext = RequestImageContext(
-            settings: const ImageContextSettings(),
+            settings: const ImageContextSettings(automatic: true),
             images: RequestImageContext.collect([user, old]),
             latestUserId: user.id,
             targetMessageId: 'active',

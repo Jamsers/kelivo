@@ -757,7 +757,7 @@ void main() {
             historyBudget: history,
             budget: sending,
           );
-      final automatic = request(const ImageContextSettings());
+      final automatic = request(const ImageContextSettings(automatic: true));
       expect(await automatic.historyOmissions(), {
         'm0|tool:call0|0',
         'm1|tool:call1|0',
@@ -809,7 +809,7 @@ void main() {
     () async {
       final old = image(0, source: ContextImageSource.user);
       final request = RequestImageContext(
-        settings: const ImageContextSettings(),
+        settings: const ImageContextSettings(automatic: true),
         images: [old],
         latestUserId: 'new-text',
         budget: const RequestBudget(singleImageBytes: 3),
@@ -920,6 +920,7 @@ void main() {
     ];
     final catalog = RequestImageContext.collect(messages);
     final settings = ImageContextSettings(
+      automatic: true,
       pinned: catalog.take(3).map((im) => im.key).toSet(),
     );
     Future<Map<String, dynamic>> project(String user) =>
@@ -1244,7 +1245,7 @@ void main() {
         var loads = 0;
         final images = [for (var i = 0; i < 13; i++) image(i)];
         final request = RequestImageContext(
-          settings: const ImageContextSettings(),
+          settings: const ImageContextSettings(automatic: true),
           images: images,
           loader: (_) async {
             loads++;
@@ -1382,7 +1383,7 @@ void main() {
     () async {
       final originals = [for (var i = 0; i < 12; i++) image(i)];
       final request = RequestImageContext(
-        settings: const ImageContextSettings(),
+        settings: const ImageContextSettings(automatic: true),
         images: originals,
         loader: (_) async => pixels,
         targetMessageId: 'm12',
@@ -1473,7 +1474,7 @@ void main() {
     () async {
       final images = [for (var i = 0; i < 13; i++) image(i)];
       final request = RequestImageContext(
-        settings: const ImageContextSettings(),
+        settings: const ImageContextSettings(automatic: true),
         images: images,
         loader: (_) async => pixels,
       );

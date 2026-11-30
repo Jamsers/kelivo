@@ -144,11 +144,11 @@ void main() {
     final recall = imageSwitch('Allow the model to recall images');
     final automatic = imageSwitch('Manage history images automatically');
     expect(tester.widget<IosSwitch>(recall).value, isFalse);
-    expect(tester.widget<IosSwitch>(automatic).value, isTrue);
+    expect(tester.widget<IosSwitch>(automatic).value, isFalse);
     await tester.tap(recall);
     await settlePanel(tester);
     expect((await chat.imageContextSettings('chat')).allowRecall, isTrue);
-    expect(tester.widget<IosSwitch>(automatic).value, isTrue);
+    expect(tester.widget<IosSwitch>(automatic).value, isFalse);
 
     await tester.scrollUntilVisible(
       find.byTooltip('Pin image').hitTestable(),
@@ -168,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(automatic);
     await settlePanel(tester);
-    expect((await chat.imageContextSettings('chat')).automatic, isFalse);
+    expect((await chat.imageContextSettings('chat')).automatic, isTrue);
     expect((await chat.imageContextSettings('chat')).allowRecall, isTrue);
     expect((await chat.imageContextSettings('chat')).pinned, {image.key});
 
@@ -192,7 +192,7 @@ void main() {
     await tester.tap(recall);
     await settlePanel(tester);
     expect((await chat.imageContextSettings('chat')).allowRecall, isFalse);
-    expect((await chat.imageContextSettings('chat')).automatic, isFalse);
+    expect((await chat.imageContextSettings('chat')).automatic, isTrue);
     expect((await chat.imageContextSettings('chat')).pinned, {image.key});
   });
 
@@ -318,11 +318,11 @@ void main() {
     await tester.tap(recall);
     await settlePanel(tester);
     expect((await chat.imageContextSettings('chat')).allowRecall, isTrue);
-    expect(tester.widget<IosSwitch>(automatic).value, isTrue);
+    expect(tester.widget<IosSwitch>(automatic).value, isFalse);
     expect(find.text('No images yet'), findsOneWidget);
     await tester.tap(automatic);
     await settlePanel(tester);
-    expect((await chat.imageContextSettings('chat')).automatic, isFalse);
+    expect((await chat.imageContextSettings('chat')).automatic, isTrue);
     expect(tester.widget<IosSwitch>(recall).value, isTrue);
   });
 }

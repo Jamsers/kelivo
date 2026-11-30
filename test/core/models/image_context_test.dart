@@ -27,7 +27,7 @@ void main() {
       ImageContextSettings.fromJson(const {'allowRecall': false}).allowRecall,
       isFalse,
     );
-    const settings = ImageContextSettings(allowRecall: true);
+    const settings = ImageContextSettings(automatic: true, allowRecall: true);
     final restored = ImageContextSettings.fromJson(settings.toJson());
     expect(restored.allowRecall, isTrue);
     expect(restored.automatic, isTrue);
