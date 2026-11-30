@@ -123,7 +123,7 @@ class _ReasoningRule {
 /// Central guesser for model-id-derived capability and reasoning defaults.
 class ModelDefaultsGuesser {
   static final RegExp _vision = RegExp(
-    r'(gpt-4o|gpt-4\.1|gpt-5(?!-chat)|gpt-6|o\d|gemini|claude|kimi-k2([-.])(?:5|6|7)|kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|doubao.+(?:1([-.])(?:6|8)|seed-2|seed-evolving)|grok-4|step-3|intern-s1|minimax-m3(?:$|[/_:@])|mimo-v2(?:-omni(?:$|[/_:@])|\.5(?:$|[/_:@])|\.6(?:$|[/_:@.-]))|sensenova-6\.7-flash-lite)',
+    r'(gpt-4o|gpt-4\.1|gpt-5(?!-chat)|gpt-6|o\d|gemini|claude|kimi-k2([-.])(?:5|6|7)|kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|muse-ember(?:$|[/_:@.-])|doubao.+(?:1([-.])(?:6|8)|seed-2|seed-evolving)|grok-4|step-3|intern-s1|minimax-m3(?:$|[/_:@])|mimo-v2(?:-omni(?:$|[/_:@])|\.5(?:$|[/_:@])|\.6(?:$|[/_:@.-]))|sensenova-6\.7-flash-lite)',
     caseSensitive: false,
   );
 
@@ -131,7 +131,7 @@ class ModelDefaultsGuesser {
     (r'(gpt-4o|gpt-4\.1|gpt-oss|gpt-5(?!-chat)|gpt-6|o\d|'
             r'gemini|claude|'
             r'qwen-?3|doubao.+(?:1([-.])(?:6|8)|seed-2|seed-evolving)|grok-4|kimi-k2|'
-            r'kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|'
+            r'kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|muse-ember(?:$|[/_:@.-])|'
             r'step-3|intern-s1|glm-4([-.])(?:5|6|7)|glm-5|minimax-(?:m2|m3)|'
             r'deepseek-(?:r1|v3|chat|v3\.1|v3\.2|v4|flash)|'
             r'deepseek-reasoner|'
@@ -150,7 +150,7 @@ class ModelDefaultsGuesser {
             r'gemma[-_]?4|'
             r'claude|'
             r'qwen-?3|doubao.+(?:1([-.])(?:6|8)|seed-2|seed-evolving)|grok-4|kimi-k2|'
-            r'kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|'
+            r'kimi-k3(?:$|[/_:@.-])|muse-spark-1(?:$|[/_:@.-])|muse-ember(?:$|[/_:@.-])|'
             r'step-3|intern-s1|glm-4([-.])(?:5|6|7)|glm-5|minimax-(?:m2|m3)|'
             r'deepseek-(?:r1|v3\.1|v3\.2|v4|flash)|'
             r'deepseek-reasoner|'
@@ -184,6 +184,10 @@ class ModelDefaultsGuesser {
     _ReasoningRule(
       matches: (id) => _matches(id, r'(^|[/_:@])muse-spark-1(?:$|[-.])'),
       apply: _museSpark1,
+    ),
+    _ReasoningRule(
+      matches: (id) => _matches(id, r'(^|[/_:@])muse-ember(?:$|[-.])'),
+      apply: _museEmber,
     ),
     _ReasoningRule(matches: _isGlm53, apply: _glm53),
     _ReasoningRule(matches: _isGlm52, apply: _glm52),
@@ -831,6 +835,13 @@ _ReasoningHit _museSpark13(String id) {
 _ReasoningHit _museSpark1(String id) {
   return _ladder(
     efforts: const ['low', 'medium', 'high', 'xhigh'],
+    dialect: ReasoningDialect.openaiReasoningEffort,
+  );
+}
+
+_ReasoningHit _museEmber(String id) {
+  return _ladder(
+    efforts: const ['low', 'medium', 'high', 'xhigh', 'max'],
     dialect: ReasoningDialect.openaiReasoningEffort,
   );
 }

@@ -23,10 +23,9 @@ import 'package:provider/provider.dart';
 
 import '../../../support/business_test_harness.dart';
 
-/// The composer force-disables capabilities the current model lacks by writing
-/// to the ASSISTANT. Once a conversation can pin its own model, that write
-/// would reach every other conversation sharing the assistant, so it has to be
-/// scoped to the case where the assistant really is the source of the model.
+/// The composer hides capabilities the current model lacks without writing
+/// to the ASSISTANT, so the stored MCP selection survives a model without
+/// tools and is restored when a tool-capable model is selected again.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -68,7 +67,6 @@ void main() {
   Future<void> pumpComposer(
     WidgetTester tester, {
     required AssistantProvider assistants,
-    required bool isConversationOverride,
     SettingsProvider? settingsOverride,
     McpProvider? mcpOverride,
     bool supportsReasoning = false,
@@ -122,7 +120,6 @@ void main() {
                   reasoningButtonKey: reasoningButtonKey,
                   chatModelProviderKey: providerKey,
                   chatModelId: modelId,
-                  chatModelIsConversationOverride: isConversationOverride,
                   inputFocus: FocusNode(),
                   inputController: TextEditingController(),
                   mediaController: ChatInputBarController(),
@@ -193,7 +190,6 @@ void main() {
         tester,
         settingsOverride: settings,
         assistants: assistants,
-        isConversationOverride: true,
         providerKey: config.id,
         modelId: config.models.single,
         desktopTools: true,
@@ -230,7 +226,6 @@ void main() {
           await pumpComposer(
             tester,
             assistants: assistants,
-            isConversationOverride: false,
             supportsReasoning: true,
             desktopTools: true,
             composerWidth: width,
@@ -259,7 +254,6 @@ void main() {
       await pumpComposer(
         tester,
         assistants: assistants,
-        isConversationOverride: true,
         providerKey: scenario.providerKey,
         modelId: scenario.modelId,
         supportsTools: scenario.supportsTools,
@@ -310,7 +304,6 @@ void main() {
       await pumpComposer(
         tester,
         assistants: assistants,
-        isConversationOverride: true,
         desktopTools: true,
         composerWidth: 220,
         openBrowser: () => opened = true,
@@ -331,11 +324,7 @@ void main() {
   ) async {
     final assistants = await loadAssistantWithMcp(tester);
 
-    await pumpComposer(
-      tester,
-      assistants: assistants,
-      isConversationOverride: true,
-    );
+    await pumpComposer(tester, assistants: assistants);
 
     expect(
       assistants.currentAssistant?.mcpServerIds,
@@ -396,7 +385,6 @@ void main() {
     await pumpComposer(
       tester,
       assistants: assistants,
-      isConversationOverride: true,
       settingsOverride: settings,
       supportsReasoning: true,
     );
@@ -424,18 +412,14 @@ void main() {
     expect(bar().reasoningActive, isFalse);
   });
 
-  testWidgets('the assistant\'s own model still disables what it cannot do', (
+  testWidgets('a model without tools preserves the stored MCP selection', (
     tester,
   ) async {
     final assistants = await loadAssistantWithMcp(tester);
 
-    await pumpComposer(
-      tester,
-      assistants: assistants,
-      isConversationOverride: false,
-    );
+    await pumpComposer(tester, assistants: assistants);
 
-    expect(assistants.currentAssistant?.mcpServerIds, isEmpty);
+    expect(assistants.currentAssistant?.mcpServerIds, ['server-1']);
   });
 
   testWidgets(
@@ -447,11 +431,7 @@ void main() {
           assistants.currentAssistant!.copyWith(allowConversationMcp: true),
         ),
       );
-      await pumpComposer(
-        tester,
-        assistants: assistants,
-        isConversationOverride: false,
-      );
+      await pumpComposer(tester, assistants: assistants);
       expect(assistants.currentAssistant!.mcpServerIds, ['server-1']);
       expect(
         tester.widget<ChatInputBar>(find.byType(ChatInputBar)).toolsActive,
@@ -475,7 +455,6 @@ void main() {
     await pumpComposer(
       tester,
       assistants: assistants,
-      isConversationOverride: true,
       supportsTools: true,
       mcpOverride: mcp,
     );

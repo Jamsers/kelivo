@@ -1651,10 +1651,6 @@ class _HomePageState extends State<HomePage>
       inputBarKey: _inputBarKey,
       chatModelProviderKey: chatModel.providerKey,
       chatModelId: chatModel.modelId,
-      chatModelIsConversationOverride:
-          settings.perChatModelEnabled &&
-          conversation?.chatModelProvider != null &&
-          conversation?.chatModelId != null,
       inputFocus: _inputFocus,
       inputController: _inputController,
       mediaController: _mediaController,
