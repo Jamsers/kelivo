@@ -1,3 +1,4 @@
+import '../../../utils/media_config_resolver.dart';
 import '../../../shared/utils/attachment_read_labels.dart';
 import '../../../core/models/context_compression_task.dart'
     show CompressionRequestPreview;
@@ -864,7 +865,9 @@ class HomePageController extends ChangeNotifier {
       isImageCropperEnabled: () =>
           _context.read<SettingsProvider>().imageCropperEnabled,
       getImageCompressConfig: () =>
-          _context.read<SettingsProvider>().resolveImageCompressConfig(),
+          resolveMediaImageConfig(_context, currentConversation?.id),
+      isMediaAutoConvertEnabled: () =>
+          isMediaAutoConvertEnabled(_context, currentConversation?.id),
       hasWorkspace: () => hasWorkspace,
     );
     _messageBuilderService = MessageBuilderService(
@@ -3696,7 +3699,7 @@ class HomePageController extends ChangeNotifier {
     );
     _mediaController.enqueueImages(
       input.imagePaths,
-      _context.read<SettingsProvider>().resolveImageCompressConfig(),
+      resolveMediaImageConfig(_context, currentConversation?.id),
       deleteSourcesAfterProcessing: true,
     );
     _mediaController.sharedDraftAction.value = () =>

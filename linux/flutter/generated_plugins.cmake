@@ -7,6 +7,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   bitsdojo_window_linux
   desktop_drop
   dynamic_color
+  ffmpeg_kit_flutter_new_converter_gpl
   file_selector_linux
   flutter_secure_storage_linux
   hotkey_manager_linux

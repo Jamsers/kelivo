@@ -1275,6 +1275,7 @@
   "bottomToolsSheetResetDefault": "Reset to default",
   "bottomToolsSheetSave": "Save",
   "bottomToolsSheetOcr": "Image OCR",
+  "bottomToolsSheetMediaConvert": "Auto-convert media",
   "messageMoreSheetTitle": "More Actions",
   "messageMoreSheetSelectCopy": "Select & Copy",
   "messageMoreSheetRenderWebView": "Render Web View",
@@ -3607,6 +3608,7 @@
   "messageWebViewRefreshTooltip": "Refresh",
   "messageWebViewForwardTooltip": "Forward",
   "chatInputBarOcrTooltip": "Image OCR",
+  "chatInputBarMediaConvertTooltip": "Auto-convert media",
   "providerDetailPageMultiSelectButton": "Multi-select",
   "providerDetailPageBatchDetectButton": "Detect",
   "providerDetailPageBatchDetecting": "Detecting...",
@@ -10921,6 +10923,9 @@
   "@bottomToolsSheetOcr": {
     "description": "Toggle row label in the bottom tools sheet enabling image OCR text recognition."
   },
+  "@bottomToolsSheetMediaConvert": {
+    "description": "Toggle row label in the bottom tools sheet for per-chat auto media conversion to WebP, MP3 and MP4."
+  },
   "@messageMoreSheetTitle": {
     "description": "Title and tooltip for the 'more actions' menu on a message or scheduled task tile."
   },
@@ -15032,6 +15037,9 @@
   },
   "@chatInputBarOcrTooltip": {
     "description": "Tooltip and context-menu label for the chat input bar button that toggles image OCR text recognition."
+  },
+  "@chatInputBarMediaConvertTooltip": {
+    "description": "Tooltip and context-menu label for the chat input bar button that toggles per-chat auto media conversion to WebP, MP3 and MP4."
   },
   "@providerDetailPageMultiSelectButton": {
     "description": "Tooltip for the icon button that enters multi-select mode for models on the provider detail page."

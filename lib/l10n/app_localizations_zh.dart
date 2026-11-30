@@ -2560,6 +2560,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bottomToolsSheetOcr => 'OCR 文字识别';
 
   @override
+  String get bottomToolsSheetMediaConvert => '媒体自动转换';
+
+  @override
   String get messageMoreSheetTitle => '更多操作';
 
   @override
@@ -7324,6 +7327,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatInputBarOcrTooltip => 'OCR 文字识别';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => '媒体自动转换';
 
   @override
   String get providerDetailPageMultiSelectButton => '多选';
@@ -19292,6 +19298,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get bottomToolsSheetOcr => 'OCR 文字识别';
 
   @override
+  String get bottomToolsSheetMediaConvert => '媒体自动转换';
+
+  @override
   String get messageMoreSheetTitle => '更多操作';
 
   @override
@@ -24056,6 +24065,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatInputBarOcrTooltip => 'OCR 文字识别';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => '媒体自动转换';
 
   @override
   String get providerDetailPageMultiSelectButton => '多选';
@@ -36034,6 +36046,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get bottomToolsSheetOcr => 'OCR 文字辨識';
 
   @override
+  String get bottomToolsSheetMediaConvert => '媒體自動轉換';
+
+  @override
   String get messageMoreSheetTitle => '更多操作';
 
   @override
@@ -40804,6 +40819,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatInputBarOcrTooltip => 'OCR 文字辨識';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => '媒體自動轉換';
 
   @override
   String get providerDetailPageMultiSelectButton => '多選';

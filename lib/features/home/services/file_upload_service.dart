@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/file_import_helper.dart';
 import '../../../utils/image_compressor.dart';
+import '../../../utils/media_av_converter.dart';
 import '../../../utils/platform_utils.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../core/models/chat_input_data.dart';
@@ -30,6 +31,7 @@ class FileUploadService {
     required this.isImageCropperEnabled,
     required this.getImageCompressConfig,
     this.hasWorkspace,
+    this.isMediaAutoConvertEnabled,
   });
 
   /// 媒体控制器，用于添加图片和文件到输入栏
@@ -40,6 +42,7 @@ class FileUploadService {
   final bool Function() isImageCropperEnabled;
   final ImageCompressConfig Function() getImageCompressConfig;
   final bool Function()? hasWorkspace;
+  final bool Function()? isMediaAutoConvertEnabled;
 
   static const supportedExtensions = [
     'png',
@@ -111,15 +114,29 @@ class FileUploadService {
     final context = getContext();
     if (!context.mounted) return out;
     final compressConfig = getImageCompressConfig();
+    final autoConvert =
+        isMediaAutoConvertEnabled?.call() ?? compressConfig.enabled;
     for (final f in files) {
       final sourceName = f.name.isNotEmpty ? f.name : f.path;
-      final savedPath = isImageExtension(sourceName) && f.path.isNotEmpty
-          ? (await ImageCompressor.compressToUploadDir(
-              f.path,
-              dir,
-              compressConfig,
-            ))?.path
-          : await FileImportHelper.copyXFile(f, dir);
+      String? savedPath;
+      if (isImageExtension(sourceName) && f.path.isNotEmpty) {
+        savedPath = (await ImageCompressor.compressToUploadDir(
+          f.path,
+          dir,
+          compressConfig,
+        ))?.path;
+      } else if (autoConvert && f.path.isNotEmpty) {
+        final mime = inferMimeByExtension(sourceName);
+        final converted = await MediaAvConverter.convert(
+          f.path,
+          sourceName,
+          mime,
+          dir,
+        );
+        savedPath = converted?.path ?? await FileImportHelper.copyXFile(f, dir);
+      } else {
+        savedPath = await FileImportHelper.copyXFile(f, dir);
+      }
       out.add(savedPath);
     }
     return out;

@@ -2696,6 +2696,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get bottomToolsSheetOcr => 'Görsel OCR';
 
   @override
+  String get bottomToolsSheetMediaConvert => 'Medyayı otomatik dönüştür';
+
+  @override
   String get messageMoreSheetTitle => 'Daha Fazla İşlem';
 
   @override
@@ -7724,6 +7727,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get chatInputBarOcrTooltip => 'Görsel OCR';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => 'Medyayı otomatik dönüştür';
 
   @override
   String get providerDetailPageMultiSelectButton => 'Çoklu seçim';

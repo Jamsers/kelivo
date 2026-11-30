@@ -129,6 +129,7 @@ dependencies:
     path: ./dependencies/flutter_tts
   flutter_local_notifications: ^17.2.3
   image: ^4.13.0
+  ffmpeg_kit_flutter_new_converter_gpl: ^2.0.0-beta.1
   downsize:
     path: ./dependencies/downsize
   petitparser: ^6.1.0

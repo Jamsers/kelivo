@@ -14,6 +14,7 @@ import '../../../core/services/api/reasoning/reasoning_selection.dart';
 import '../../../core/services/api/response_speed.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../core/models/workspace_binding.dart';
+import '../../../core/models/media_binding.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/asr_provider.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -83,6 +84,7 @@ class ChatInputSection extends StatelessWidget {
     this.onQuickPhrase,
     this.onLongPressQuickPhrase,
     this.onToggleOcr,
+    this.onToggleMediaAutoConvert,
     this.onOpenMiniMap,
     this.onPickCamera,
     this.onPickPhotos,
@@ -136,6 +138,7 @@ class ChatInputSection extends StatelessWidget {
   final VoidCallback? onQuickPhrase;
   final VoidCallback? onLongPressQuickPhrase;
   final VoidCallback? onToggleOcr;
+  final VoidCallback? onToggleMediaAutoConvert;
   final VoidCallback? onOpenMiniMap;
   final VoidCallback? onPickCamera;
   final VoidCallback? onPickPhotos;
@@ -266,6 +269,9 @@ class ChatInputSection extends StatelessWidget {
                 settings.ocrModelId != null),
       ocrActive: settings.ocrEnabled,
       onToggleOcr: onToggleOcr,
+      showMediaConvertButton: isTablet || isDesktop,
+      mediaAutoConvertActive: _mediaAutoConvertActive(context),
+      onToggleMediaAutoConvert: onToggleMediaAutoConvert,
       // Tablet-specific parameters
       showMiniMapButton: isTablet,
       onOpenMiniMap: isTablet ? onOpenMiniMap : null,
@@ -317,6 +323,19 @@ class ChatInputSection extends StatelessWidget {
         Flexible(child: bar),
       ],
     );
+  }
+
+  bool _mediaAutoConvertActive(BuildContext context) {
+    try {
+      final id = conversationId;
+      if (id == null) return true;
+      final chat = context.select<ChatService?, Map<String, dynamic>>(
+        (c) => c?.getConversation(id)?.extras ?? const {},
+      );
+      return MediaAutoConvertBinding.fromExtras(chat).autoConvert;
+    } catch (_) {
+      return true;
+    }
   }
 
   bool _isPromptSelectionActive(

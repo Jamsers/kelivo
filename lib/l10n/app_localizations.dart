@@ -4924,6 +4924,12 @@ abstract class AppLocalizations {
   /// **'Image OCR'**
   String get bottomToolsSheetOcr;
 
+  /// Toggle row label in the bottom tools sheet for per-chat auto media conversion to WebP, MP3 and MP4.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-convert media'**
+  String get bottomToolsSheetMediaConvert;
+
   /// Title and tooltip for the 'more actions' menu on a message or scheduled task tile.
   ///
   /// In en, this message translates to:
@@ -13824,6 +13830,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Image OCR'**
   String get chatInputBarOcrTooltip;
+
+  /// Tooltip and context-menu label for the chat input bar button that toggles per-chat auto media conversion to WebP, MP3 and MP4.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-convert media'**
+  String get chatInputBarMediaConvertTooltip;
 
   /// Tooltip for the icon button that enters multi-select mode for models on the provider detail page.
   ///

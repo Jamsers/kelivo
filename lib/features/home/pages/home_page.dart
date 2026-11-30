@@ -21,6 +21,7 @@ import 'package:Kelivo/shared/text_input/message_editing_controller.dart';
 import '../../chat/controllers/quote_editing_controller.dart';
 import '../../chat/widgets/quote_interaction_scope.dart';
 import '../../../core/models/quote_ref.dart';
+import '../../../core/models/media_binding.dart';
 import '../../../core/services/chat/chat_service.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -1779,6 +1780,18 @@ class _HomePageState extends State<HomePage>
       onToggleOcr: () async {
         final sp = context.read<SettingsProvider>();
         await sp.setOcrEnabled(!sp.ocrEnabled);
+      },
+      onToggleMediaAutoConvert: () async {
+        final id = _controller.currentConversation?.id;
+        if (id == null) return;
+        final chat = context.read<ChatService>();
+        final current = MediaAutoConvertBinding.fromExtras(
+          chat.getConversation(id)?.extras ?? const {},
+        ).autoConvert;
+        await chat.updateConversationExtras(
+          id,
+          MediaAutoConvertBinding(autoConvert: !current).applyTo,
+        );
       },
       onOpenMiniMap: _openMiniMap,
       onPickCamera: _controller.onPickCamera,

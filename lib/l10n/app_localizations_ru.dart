@@ -2719,6 +2719,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get bottomToolsSheetOcr => 'OCR изображений';
 
   @override
+  String get bottomToolsSheetMediaConvert => 'Автоконвертация медиа';
+
+  @override
   String get messageMoreSheetTitle => 'Другие действия';
 
   @override
@@ -7776,6 +7779,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatInputBarOcrTooltip => 'Распознавание текста (OCR)';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => 'Автоконвертация медиа';
 
   @override
   String get providerDetailPageMultiSelectButton => 'Множественный выбор';

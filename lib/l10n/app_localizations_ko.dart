@@ -2620,6 +2620,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get bottomToolsSheetOcr => '이미지 OCR';
 
   @override
+  String get bottomToolsSheetMediaConvert => '미디어 자동 변환';
+
+  @override
   String get messageMoreSheetTitle => '추가 작업';
 
   @override
@@ -7454,6 +7457,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get chatInputBarOcrTooltip => '이미지 OCR';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => '미디어 자동 변환';
 
   @override
   String get providerDetailPageMultiSelectButton => '다중 선택';

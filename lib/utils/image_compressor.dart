@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:downsize/downsize.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import 'media_spec.dart';
 import 'upload_dedupe.dart';
 
 class ImageCompressConfig {
@@ -12,12 +14,26 @@ class ImageCompressConfig {
     required this.quality,
     required this.maxLongEdge,
     required this.includeTransparent,
+    this.webpMode = false,
+    this.shortSide = kImageShortSide,
   });
 
   final bool enabled;
   final int quality;
   final int maxLongEdge;
   final bool includeTransparent;
+  final bool webpMode;
+  final int shortSide;
+
+  /// Fixed auto-convert spec (fixed q80 / short-side 1080 / WebP).
+  static const ImageCompressConfig autoConvert = ImageCompressConfig(
+    enabled: true,
+    quality: kImageQuality,
+    maxLongEdge: kImageShortSide,
+    includeTransparent: true,
+    webpMode: true,
+    shortSide: kImageShortSide,
+  );
 }
 
 class ImageCompressor {
@@ -55,7 +71,8 @@ class ImageCompressor {
           sourcePath,
           directory,
           compressed,
-          asJpeg: true,
+          asJpeg: !config.webpMode,
+          asWebp: config.webpMode,
         );
         return (source: source, image: image);
       } catch (error) {
@@ -87,7 +104,13 @@ class ImageCompressor {
       if (reuseSourceInPlace && _inDirectory(srcPath, dir)) {
         final compressed = await compressBytes(originalBytes, config);
         if (compressed == null) return UploadWrite(srcPath, reused: true);
-        return await _writeToUploadDir(srcPath, dir, compressed, asJpeg: true);
+        return await _writeToUploadDir(
+          srcPath,
+          dir,
+          compressed,
+          asJpeg: !config.webpMode,
+          asWebp: config.webpMode,
+        );
       }
       return await storeEncodedImage(srcPath, dir, originalBytes, config);
     } catch (error, stackTrace) {
@@ -127,11 +150,12 @@ class ImageCompressor {
       name,
       directory,
       compressed ?? bytes,
-      asJpeg: compressed != null,
+      asJpeg: compressed != null && !config.webpMode,
+      asWebp: compressed != null && config.webpMode,
     );
   }
 
-  /// Returns a smaller JPEG, or `null` when compression should be skipped.
+  /// Returns a smaller WebP/JPEG, or `null` when compression should be skipped.
   static Future<Uint8List?> compressBytes(
     Uint8List bytes,
     ImageCompressConfig config,
@@ -148,6 +172,8 @@ class ImageCompressor {
           quality: config.quality,
           maxLongEdge: config.maxLongEdge,
           includeTransparent: config.includeTransparent,
+          webpMode: config.webpMode,
+          shortSide: config.shortSide,
         ),
       );
     } catch (error, stackTrace) {
@@ -162,6 +188,7 @@ class ImageCompressor {
     Directory dir,
     Uint8List bytes, {
     required bool asJpeg,
+    bool asWebp = false,
   }) async {
     if (!await dir.exists()) {
       await dir.create(recursive: true);
@@ -169,9 +196,14 @@ class ImageCompressor {
 
     final originalName = p.basename(srcPath);
     final baseName = p.basenameWithoutExtension(originalName);
-    final outputName = asJpeg
-        ? '${baseName.isEmpty ? 'image' : baseName}.jpg'
-        : (originalName.isEmpty ? 'image' : originalName);
+    final String outputName;
+    if (asWebp) {
+      outputName = '${baseName.isEmpty ? 'image' : baseName}.webp';
+    } else if (asJpeg) {
+      outputName = '${baseName.isEmpty ? 'image' : baseName}.jpg';
+    } else {
+      outputName = originalName.isEmpty ? 'image' : originalName;
+    }
 
     // Reuse an already stored image with the same name and bytes instead of
     // piling up copies; this also covers re-importing a file from [dir].
@@ -199,15 +231,21 @@ class _CompressTaskParams {
     required this.quality,
     required this.maxLongEdge,
     required this.includeTransparent,
+    this.webpMode = false,
+    this.shortSide = kImageShortSide,
   });
 
   final Uint8List bytes;
   final int quality;
   final int maxLongEdge;
   final bool includeTransparent;
+  final bool webpMode;
+  final int shortSide;
 }
 
 Uint8List? _compressTask(_CompressTaskParams params) {
+  if (params.webpMode) return _compressWebpTask(params);
+
   final format = _detectFormat(params.bytes);
 
   switch (format) {
@@ -238,6 +276,39 @@ Uint8List? _compressTask(_CompressTaskParams params) {
     return null;
   }
   return compressed;
+}
+
+Uint8List? _compressWebpTask(_CompressTaskParams params) {
+  try {
+    var image = img.decodeImage(params.bytes);
+    if (image == null) return null;
+    image = img.bakeOrientation(image);
+    image.exif.clear();
+
+    // Short-side resize, preserving animation frames + alpha.
+    final short = image.width < image.height ? image.width : image.height;
+    if (short > params.shortSide) {
+      final scale = params.shortSide / short;
+      final w = (image.width * scale).round().clamp(1, image.width);
+      final h = (image.height * scale).round().clamp(1, image.height);
+      image = img.copyResize(
+        image,
+        width: w,
+        height: h,
+        interpolation: img.Interpolation.average,
+      );
+    }
+
+    final out = img.encodeWebP(
+      image,
+      lossless: false,
+      quality: params.quality.clamp(0, 100),
+    );
+    if (out.lengthInBytes >= params.bytes.lengthInBytes) return null;
+    return out;
+  } catch (_) {
+    return null;
+  }
 }
 
 _DetectedImageFormat _detectFormat(Uint8List bytes) {

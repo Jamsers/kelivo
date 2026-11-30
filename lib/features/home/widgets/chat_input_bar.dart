@@ -31,6 +31,8 @@ import '../../../l10n/app_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../utils/file_import_helper.dart';
 import '../../../utils/image_compressor.dart';
+import '../../../utils/media_av_converter.dart';
+import '../../../utils/media_config_resolver.dart';
 import '../../../utils/upload_dedupe.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -771,6 +773,9 @@ class ChatInputBar extends StatefulWidget {
     this.showOcrButton = false,
     this.ocrActive = false,
     this.onToggleOcr,
+    this.showMediaConvertButton = false,
+    this.mediaAutoConvertActive = false,
+    this.onToggleMediaAutoConvert,
     this.conversationId,
     this.sendButtonTooltip,
     this.backgroundImageActive = false,
@@ -843,6 +848,9 @@ class ChatInputBar extends StatefulWidget {
   final bool showOcrButton;
   final bool ocrActive;
   final VoidCallback? onToggleOcr;
+  final bool showMediaConvertButton;
+  final bool mediaAutoConvertActive;
+  final VoidCallback? onToggleMediaAutoConvert;
   final String? conversationId;
 
   /// The model this conversation sends with, already resolved through
@@ -1079,7 +1087,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       _nativeOwner = owner;
       owner.addListener(_onNativeOwnerChanged);
     }
-    owner.config = settings.resolveImageCompressConfig();
+    owner.config = resolveMediaImageConfig(context, widget.conversationId);
     owner.longPasteAsFile = settings.longPasteAsFile;
     owner.longPasteThreshold = settings.longPasteAsFileThreshold;
     owner.submit = (snapshot) {
@@ -1496,9 +1504,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       );
     }
     if (resetHistory) _resetInputHistory();
-    final config = context
-        .read<SettingsProvider>()
-        .resolveImageCompressConfig();
+    final config = resolveMediaImageConfig(context, widget.conversationId);
     final documents = [
       for (final doc in input.documents)
         DocumentAttachment(
@@ -2955,7 +2961,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         format,
         bytes,
         widget.mediaController?.capture(),
-        context.read<SettingsProvider>().resolveImageCompressConfig(),
+        resolveMediaImageConfig(context, widget.conversationId),
       ),
     );
   }
@@ -3000,9 +3006,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       return;
     }
     final target = widget.mediaController?.capture();
-    final compressConfig = context
-        .read<SettingsProvider>()
-        .resolveImageCompressConfig();
+    final compressConfig = resolveMediaImageConfig(
+      context,
+      widget.conversationId,
+    );
 
     // 1) Prefer reading via super_clipboard for better Windows support
     try {
@@ -3335,6 +3342,30 @@ class _ChatInputBarState extends State<ChatInputBar>
         if (_isImageExtension(p.basename(src))) {
           images.add(src);
           continue;
+        }
+        // Auto-convert audio/video when per-chat toggle is ON.
+        final autoOn = isMediaAutoConvertEnabled(
+          context,
+          widget.conversationId,
+        );
+        if (autoOn) {
+          final mime = _inferMimeByExtension(p.basename(src));
+          final converted = await MediaAvConverter.convert(
+            src,
+            p.basename(src),
+            mime,
+            dir,
+          );
+          if (converted != null) {
+            docs.add(
+              DocumentAttachment(
+                path: converted.path,
+                fileName: converted.fileName,
+                mime: converted.mime,
+              ),
+            );
+            continue;
+          }
         }
         final savedPath = await FileImportHelper.copyXFile(XFile(src), dir);
         if (savedPath != null) {
@@ -3916,6 +3947,26 @@ class _ChatInputBarState extends State<ChatInputBar>
           );
         }
 
+        if (widget.showMediaConvertButton &&
+            widget.onToggleMediaAutoConvert != null) {
+          actions.add(
+            _OverflowAction(
+              width: normalButtonW,
+              builder: () => _CompactIconButton(
+                tooltip: l10n.chatInputBarMediaConvertTooltip,
+                icon: Lucide.Shuffle,
+                active: widget.mediaAutoConvertActive,
+                onTap: lockTap(widget.onToggleMediaAutoConvert),
+              ),
+              menu: DesktopContextMenuItem(
+                icon: Lucide.Shuffle,
+                label: l10n.chatInputBarMediaConvertTooltip,
+                onTap: lockTap(widget.onToggleMediaAutoConvert),
+              ),
+            ),
+          );
+        }
+
         // Compute total width with spacing to see if overflow is needed
         double full = 0;
         for (var i = 0; i < actions.length; i++) {
@@ -4033,9 +4084,10 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Future<void> _enqueueClipboardImages(List<String> srcPaths) async {
     try {
-      final compressConfig = context
-          .read<SettingsProvider>()
-          .resolveImageCompressConfig();
+      final compressConfig = resolveMediaImageConfig(
+        context,
+        widget.conversationId,
+      );
       final ready = <String>[];
       final temporary = <String>[];
       for (var raw in srcPaths) {

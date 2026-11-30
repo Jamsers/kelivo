@@ -2676,6 +2676,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bottomToolsSheetOcr => 'Image OCR';
 
   @override
+  String get bottomToolsSheetMediaConvert => 'Auto-convert media';
+
+  @override
   String get messageMoreSheetTitle => 'More Actions';
 
   @override
@@ -7657,6 +7660,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatInputBarOcrTooltip => 'Image OCR';
+
+  @override
+  String get chatInputBarMediaConvertTooltip => 'Auto-convert media';
 
   @override
   String get providerDetailPageMultiSelectButton => 'Multi-select';

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/models/assistant.dart';
+import '../../../core/models/media_binding.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/instruction_injection_provider.dart';
@@ -455,7 +456,56 @@ class _LearningAndClearSectionState extends State<_LearningAndClearSection> {
           },
           trailing: chevron,
         ),
+        const SizedBox(height: 8),
+        ToolsSheetRow(
+          icon: Lucide.Shuffle,
+          label: l10n.bottomToolsSheetMediaConvert,
+          selected: _mediaAutoConvert(context),
+          onTap: () async {
+            Haptics.light();
+            final id = await _mediaScopeId();
+            if (!context.mounted || id == null) return;
+            final chat = context.read<ChatService>();
+            final current = MediaAutoConvertBinding.fromExtras(
+              chat.getConversation(id)?.extras ?? const {},
+            ).autoConvert;
+            await chat.updateConversationExtras(
+              id,
+              MediaAutoConvertBinding(autoConvert: !current).applyTo,
+            );
+            if (!context.mounted) return;
+            Navigator.of(context).maybePop();
+          },
+        ),
       ],
     );
+  }
+
+  bool _mediaAutoConvert(BuildContext context) {
+    try {
+      final chat = context.watch<ChatService>();
+      final id = _promptConversationId ?? widget.conversationId;
+      if (id == null) return true;
+      return MediaAutoConvertBinding.fromExtras(
+        chat.getConversation(id)?.extras ?? const {},
+      ).autoConvert;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<String?> _mediaScopeId() => _promptScopeIdOrCreate(allowCreate: true);
+
+  Future<String?> _promptScopeIdOrCreate({bool allowCreate = false}) async {
+    if (widget.conversationId != null) return widget.conversationId;
+    if (_promptConversationId != null) return _promptConversationId;
+    final id = await ensureConversationId(
+      context,
+      conversationId: widget.conversationId,
+      assistantId: widget.assistantId,
+    );
+    if (!context.mounted) return null;
+    _promptConversationId = id;
+    return id;
   }
 }
