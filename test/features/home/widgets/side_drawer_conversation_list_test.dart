@@ -371,6 +371,12 @@ void main() {
             desktopAssistantsOnly: !useTabs,
             useDesktopTabs: useTabs,
           );
+          if (useTabs) {
+            // The sidebar defaults to the Topics tab; switch to Assistants
+            // so the assistant-indicator assertions exercise that list.
+            await tester.tap(find.text('Assistants'));
+            await tester.pumpAndSettle();
+          }
           expect(assistantLoadingDots('First'), findsNothing);
           expect(assistantLoadingDots('Second'), findsNothing);
 
