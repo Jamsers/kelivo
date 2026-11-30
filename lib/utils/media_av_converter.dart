@@ -24,10 +24,11 @@ class MediaAvConverter {
     }
   }
 
+  static bool isCancelled(String sourcePath) => _cancelled.contains(sourcePath);
+
   /// Returns converted [DocumentAttachment]-ready path/mime/filename,
   /// or null to fall back to the original bytes (verbatim copy).
   /// Callers must check [isCancelled] to distinguish cancel from failure.
-  static bool isCancelled(String sourcePath) => _cancelled.contains(sourcePath);
   static Future<({String path, String mime, String fileName})?> convert(
     String sourcePath,
     String fileName,
@@ -59,12 +60,29 @@ class MediaAvConverter {
                 '-movflags +faststart "$tmpOut"';
 
       final session = await FFmpegKit.execute(cmd);
+      // Cancel may have arrived before the session was registered.
+      if (_cancelled.contains(sourcePath)) {
+        try {
+          await session.cancel();
+        } catch (_) {}
+      }
+      _cancelled.remove(sourcePath);
       ReturnCode? rc;
       try {
         _sessions[sourcePath] = session;
+        // A cancel arriving mid-await is honored via the check below.
         rc = await session.getReturnCode();
       } finally {
         _sessions.remove(sourcePath);
+      }
+      if (_cancelled.contains(sourcePath)) {
+        try {
+          await File(tmpOut).delete();
+        } catch (_) {}
+        try {
+          await reserved.delete();
+        } catch (_) {}
+        return null;
       }
       if (!ReturnCode.isSuccess(rc)) {
         try {
