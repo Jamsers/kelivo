@@ -585,6 +585,13 @@ void main() {
           scrollDelta: Offset(0, wheelDelta),
         ),
       );
+      // Wheel scrolling now animates instead of jumping, so let it settle
+      // before image resolution. The anchor is verified from that target.
+      // Bounded pumps: some variants keep an infinite animation alive, so
+      // pumpAndSettle would time out while waiting for it.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       if (!simultaneous) {
         await tester.pump(const Duration(milliseconds: 16));
         expect(

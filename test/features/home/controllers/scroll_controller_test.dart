@@ -1,6 +1,7 @@
 import 'package:Kelivo/features/chat/widgets/viewport_block_list.dart';
 import 'package:Kelivo/features/home/controllers/scroll_controller.dart';
 import 'package:Kelivo/shared/widgets/scroll_layout_anchor.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
@@ -1532,6 +1533,57 @@ void main() {
       expect(tester.takeException(), isNull);
       chatScrollController.dispose();
       scrollController.dispose();
+    });
+  });
+
+  group('wheel smoothing', () {
+    Future<void> wheel(WidgetTester tester, double delta) =>
+        tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: const Offset(400, 300),
+            scrollDelta: Offset(0, delta),
+          ),
+        );
+
+    testWidgets('eases instead of jumping and accumulates', (tester) async {
+      final scrollController = ChatAutoFollowScrollController();
+      addTearDown(scrollController.dispose);
+      await tester.pumpWidget(
+        _ScrollHarness(scrollController: scrollController, itemCount: 40),
+      );
+      await tester.pump();
+
+      await wheel(tester, 80);
+      expect(scrollController.offset, 0);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(scrollController.offset, greaterThan(0));
+      expect(scrollController.offset, lessThan(80));
+      await tester.pumpAndSettle();
+      expect(scrollController.offset, closeTo(80, 0.5));
+
+      await wheel(tester, 80);
+      await wheel(tester, 80);
+      await tester.pumpAndSettle();
+      expect(scrollController.offset, closeTo(240, 1));
+    });
+
+    testWidgets('wheel clamps at the end', (tester) async {
+      final scrollController = ChatAutoFollowScrollController();
+      addTearDown(scrollController.dispose);
+      await tester.pumpWidget(
+        _ScrollHarness(scrollController: scrollController, itemCount: 40),
+      );
+      await tester.pump();
+      scrollController.jumpTo(scrollController.position.maxScrollExtent);
+      await tester.pump();
+
+      await wheel(tester, 500);
+      await tester.pumpAndSettle();
+      expect(
+        scrollController.offset,
+        scrollController.position.maxScrollExtent,
+      );
     });
   });
 }

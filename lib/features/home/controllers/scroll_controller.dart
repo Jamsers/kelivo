@@ -174,6 +174,40 @@ class _AutoFollowScrollPosition extends ScrollPositionWithSingleContext
     super.jumpTo(value);
   }
 
+  // Smoothed wheel/trackpad scrolling. The default [pointerScroll] jumps
+  // instantly, which feels steppy with a Windows mouse wheel. A relative
+  // activity preserves layout-anchor corrections that land mid-animation,
+  // unlike an absolute driven animation that would overwrite them.
+  @override
+  void pointerScroll(double delta) {
+    if (delta == 0 || !hasPixels || !hasContentDimensions) {
+      super.pointerScroll(delta);
+      return;
+    }
+    final current = activity;
+    final remaining = current is _SmoothWheelActivity ? current.remaining : 0.0;
+    final total = (remaining + delta).clamp(
+      minScrollExtent - pixels,
+      maxScrollExtent - pixels,
+    );
+    if (total == 0) return;
+    updateUserScrollDirection(
+      -delta > 0 ? ScrollDirection.forward : ScrollDirection.reverse,
+    );
+    controller._releaseOpeningBottom();
+    final distance = total.abs();
+    final ms = (60 + distance * 0.9).clamp(60, 240).round();
+    beginActivity(
+      _SmoothWheelActivity(
+        this,
+        totalDelta: total,
+        duration: Duration(milliseconds: ms),
+        curve: Curves.easeOutCubic,
+        vsync: context.vsync,
+      ),
+    );
+  }
+
   @override
   Future<void> animateTo(
     double to, {
@@ -268,6 +302,67 @@ class _IndexedScrollActivity extends ScrollActivity {
   void dispose() {
     _disposed = true;
     if (!_finishing) _onCanceled();
+    super.dispose();
+  }
+}
+
+/// Relative wheel smoothing: eases [totalDelta] onto the position one tick
+/// at a time so a layout-anchor correction that lands mid-animation is
+/// kept instead of being overwritten by an absolute target.
+class _SmoothWheelActivity extends ScrollActivity {
+  _SmoothWheelActivity(
+    super.delegate, {
+    required double totalDelta,
+    required Duration duration,
+    required this.curve,
+    required TickerProvider vsync,
+  }) : _total = totalDelta {
+    _controller = AnimationController(vsync: vsync, duration: duration);
+    _controller.addListener(_tick);
+    _controller.forward().whenComplete(_end);
+  }
+
+  final double _total;
+  final Curve curve;
+  late final AnimationController _controller;
+  double _applied = 0;
+  bool _disposed = false;
+
+  double get remaining => _total - _applied;
+
+  void _tick() {
+    if (_disposed || _controller.value == 0) return;
+    final position = delegate as ScrollPositionWithSingleContext;
+    if (!position.hasPixels || !position.hasContentDimensions) return;
+    final desired = _total * curve.transform(_controller.value);
+    final step = desired - _applied;
+    if (step == 0) return;
+    final current = position.pixels;
+    final next = (current + step).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    delegate.setPixels(next);
+    _applied += next - current;
+  }
+
+  void _end() {
+    if (!_disposed) delegate.goBallistic(velocity);
+  }
+
+  @override
+  bool get shouldIgnorePointer => true;
+
+  @override
+  bool get isScrolling => true;
+
+  @override
+  double get velocity => _controller.velocity * _total;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _controller.dispose();
     super.dispose();
   }
 }

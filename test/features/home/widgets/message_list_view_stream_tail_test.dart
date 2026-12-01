@@ -263,6 +263,9 @@ void main() {
         scrollDelta: const Offset(0, -12),
       ),
     );
+    // Wheel scrolling animates now; settle before the reading offset is
+    // measured and the pin must stay cancelled.
+    await tester.pumpAndSettle();
     final readingOffset = position.pixels;
     expect(position.extentAfter, greaterThan(1));
     await tester.pump(const Duration(milliseconds: 16));

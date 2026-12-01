@@ -34,7 +34,8 @@ void main() {
         preserveScrollLayoutAnchor(imageKey.currentContext!);
         height.value += 400;
         if (!wheelFirst) await wheel();
-        await tester.pump();
+        // Wheel scrolling now animates; settle before checking the anchor.
+        await tester.pumpAndSettle();
         expect(
           tester.getCenter(find.text('Reading 40')).dy,
           closeTo(before - delta, .5),
