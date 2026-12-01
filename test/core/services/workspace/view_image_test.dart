@@ -211,11 +211,13 @@ void main() {
               response.statusCode = HttpStatus.found;
               response.headers.set(HttpHeaders.locationHeader, '/loop');
             case '/declared-large':
-              response.contentLength = ToolImage.maxFileBytes + 1;
+              response.contentLength = ToolImage.maxTransportBytes + 1;
               response.add([0]);
               await response.flush();
               return;
             case '/streamed-large':
+              // Oversize but decodable transport no longer fails at the cap:
+              // the decoder rejects these zero bytes instead.
               final chunk = Uint8List(1024 * 1024);
               for (var i = 0; i < 21; i++) {
                 response.add(chunk);
@@ -295,8 +297,8 @@ void main() {
       await withFixtureSocket(() async {
         for (final (path, message) in [
           ('/missing', 'HTTP 404'),
-          ('/declared-large', '20 MiB'),
-          ('/streamed-large', '20 MiB'),
+          ('/declared-large', '512 MiB'),
+          ('/streamed-large', 'Unsupported image'),
           ('/loop', 'redirected too many times'),
         ]) {
           final result = await view('$origin$path');

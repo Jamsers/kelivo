@@ -18,6 +18,11 @@ class ToolImage {
   final int height;
 
   static const maxFileBytes = 20 * 1024 * 1024;
+
+  /// Transport-only bound for streamed inputs before normalization. The
+  /// stored snapshot stays under [maxEncodedBytes]; only decoder memory
+  /// grows with oversize downloads, guarded by [maxPixels].
+  static const maxTransportBytes = 512 * 1024 * 1024;
   static const maxPixels = 40 * 1000 * 1000;
   // Also fits Claude's stricter limit when history contains many images.
   static const maxLongEdge = 2000;
@@ -27,7 +32,10 @@ class ToolImage {
   static Future<ToolImage> read(String hostPath) async =>
       fromBytes(await readBytes(hostPath));
 
-  static Future<Uint8List> readBytes(String hostPath) async {
+  static Future<Uint8List> readBytes(
+    String hostPath, {
+    int maxBytes = maxFileBytes,
+  }) async {
     if (await FileSystemEntity.type(hostPath) != FileSystemEntityType.file) {
       throw const ToolImageException(
         'Image path must refer to an existing file',
@@ -36,11 +44,11 @@ class ToolImage {
     final handle = await File(hostPath).open();
     late Uint8List bytes;
     try {
-      if (await handle.length() > maxFileBytes) {
+      if (await handle.length() > maxBytes) {
         throw const ToolImageException('Image exceeds the 20 MiB file limit');
       }
-      bytes = await handle.read(maxFileBytes + 1);
-      if (bytes.length > maxFileBytes) {
+      bytes = await handle.read(maxBytes + 1);
+      if (bytes.length > maxBytes) {
         throw const ToolImageException('Image exceeds the 20 MiB file limit');
       }
     } finally {
@@ -50,8 +58,11 @@ class ToolImage {
   }
 
   /// Sniff the encoding; filenames and remote MIME declarations are not proof.
-  static Future<ToolImage> fromBytes(Uint8List bytes) {
-    _checkByteLength(bytes);
+  static Future<ToolImage> fromBytes(
+    Uint8List bytes, {
+    int maxInputBytes = maxFileBytes,
+  }) {
+    _checkByteLength(bytes, maxInputBytes);
     return compute(_prepare, bytes);
   }
 
@@ -60,8 +71,11 @@ class ToolImage {
   );
   static const _decodeError = ToolImageException('Image could not be decoded');
 
-  static Future<ToolImage> fromNetworkBytes(Uint8List bytes) async {
-    _checkByteLength(bytes);
+  static Future<ToolImage> fromNetworkBytes(
+    Uint8List bytes, {
+    int maxInputBytes = maxFileBytes,
+  }) async {
+    _checkByteLength(bytes, maxInputBytes);
     if (!_hasSupportedSignature(bytes)) throw _unsupportedFormat;
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
@@ -196,8 +210,8 @@ class ToolImage {
     }
   }
 
-  static void _checkByteLength(Uint8List bytes) {
-    if (bytes.length > maxFileBytes) {
+  static void _checkByteLength(Uint8List bytes, int maxInputBytes) {
+    if (bytes.length > maxInputBytes) {
       throw const ToolImageException('Image exceeds the 20 MiB file limit');
     }
   }

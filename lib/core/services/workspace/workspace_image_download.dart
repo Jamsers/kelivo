@@ -69,6 +69,56 @@ Future<Uint8List> downloadWorkspaceImage(
   }
 }
 
+/// Stream an image to a temp file (512 MiB transport bound) so the decoder
+/// can normalize it before the 20 MiB snapshot limit.
+Future<File> downloadWorkspaceImageToFile(
+  Uri uri, {
+  required void Function() checkAccess,
+  required Directory destDir,
+}) async {
+  checkAccess();
+  final client = HttpClient()
+    ..userAgent = KelivoFetcher.userAgent
+    ..autoUncompress = false
+    ..findProxy = (_) => 'DIRECT';
+  var closed = false;
+
+  void checkRequestAccess(Uri url) {
+    checkAccess();
+    if (closed) throw const SocketException('Image download stopped');
+    if (SettingsProvider.routesThroughGlobalProxy(url) ||
+        HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
+      throw const ToolImageException(
+        'Image download requires a direct connection under the current proxy settings',
+      );
+    }
+  }
+
+  client.connectionFactory = (url, _, _) =>
+      _connectToPublicAddress(url, () => checkRequestAccess(url));
+  final stopped = Completer<File>();
+  final unregister = ToolCallCancellation.current?.onCancel(
+    () => stopped.completeError(StateError('tool_call_cancelled')),
+  );
+  try {
+    return await Future.any([
+      _downloadMediaToFile(client, uri, destDir, checkRequestAccess, ''),
+      stopped.future,
+    ]).timeout(_mediaDownloadTimeout);
+  } on TimeoutException {
+    throw const ToolImageException('Image download timed out');
+  } on FormatException {
+    throw const ToolImageException('Invalid image URL or redirect');
+  } on IOException {
+    checkAccess();
+    throw const ToolImageException('Could not download the image');
+  } finally {
+    unregister?.call();
+    closed = true;
+    client.close(force: true);
+  }
+}
+
 /// Download media to a temp file under [destDir] with the same protected
 /// direct-connection / public-address rules as [downloadWorkspaceImage].
 /// The file is large (possibly hundreds of MiB); it exists for transcoding

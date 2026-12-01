@@ -179,8 +179,13 @@ class McpMediaSnapshot {
     }
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
-    final cacheDir = await AppDirectories.getCacheDirectory();
-    final dlDir = Directory(p.join(cacheDir.path, 'media_dl'));
+    Directory dlDir;
+    try {
+      final cacheDir = await AppDirectories.getCacheDirectory();
+      dlDir = Directory(p.join(cacheDir.path, 'media_dl'));
+    } catch (_) {
+      dlDir = Directory(p.join(Directory.systemTemp.path, 'media_dl'));
+    }
     await dlDir.create(recursive: true);
     final file = File(p.join(dlDir.path, 'dl_${const Uuid().v4()}.$ext'));
     final client = http.Client();

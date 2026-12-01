@@ -1219,11 +1219,28 @@ class WorkspaceToolsService {
       if (url != null &&
           url.hasAuthority &&
           (url.isScheme('http') || url.isScheme('https'))) {
-        final bytes = await downloadWorkspaceImage(
+        // Stream to disk so the decoder can normalize (resize) oversize
+        // images before the 20 MiB snapshot limit, like local files.
+        final download = await downloadWorkspaceImageToFile(
           url,
           checkAccess: access.permission.check,
+          destDir: await AppDirectories.getCacheDirectory(),
         );
-        image = await ToolImage.fromNetworkBytes(bytes);
+        try {
+          final bytes = await ToolImage.readBytes(
+            download.path,
+            maxBytes: ToolImage.maxTransportBytes,
+          );
+          ToolCallCancellation.current?.throwIfCancelled();
+          image = await ToolImage.fromBytes(
+            bytes,
+            maxInputBytes: ToolImage.maxTransportBytes,
+          );
+        } finally {
+          try {
+            await download.delete();
+          } catch (_) {}
+        }
         access.permission.check();
       } else {
         resolved = await access.resolve(path, ctx.cwd);
@@ -1231,7 +1248,17 @@ class WorkspaceToolsService {
         if (ctx.paths.sandboxed && resolved.zone == WorkspaceZone.outside) {
           throw const PathResolutionException('Path is outside sandbox zones');
         }
-        image = await ToolImage.read(resolved.hostPath);
+        // Normalize before enforcing the snapshot limit: oversize images
+        // shrink to the provider target instead of failing up front.
+        final raw = await ToolImage.readBytes(
+          resolved.hostPath,
+          maxBytes: ToolImage.maxTransportBytes,
+        );
+        ToolCallCancellation.current?.throwIfCancelled();
+        image = await ToolImage.fromBytes(
+          raw,
+          maxInputBytes: ToolImage.maxTransportBytes,
+        );
       }
       ToolCallCancellation.current?.throwIfCancelled();
       final uri = await _snapshotImage(image);
