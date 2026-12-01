@@ -55,7 +55,14 @@ class McpMediaSnapshot {
     cancellation?.throwIfCancelled();
     try {
       final cleaned = data.replaceAll(RegExp(r'\s'), '');
-      if (cleaned.length > ((ToolImage.maxFileBytes + 2) ~/ 3) * 4) {
+      final normalized = mime.split(';').first.trim().toLowerCase();
+      // Transcodgeable AV is converted before the snapshot cap, so its
+      // pre-conversion payload is not subject to the verbatim 20 MiB bound
+      // (the converted/store bound still applies in saveBytes).
+      final convertible =
+          autoConvert && (isAudioMime(normalized) || isVideoMime(normalized));
+      if (!convertible &&
+          cleaned.length > ((ToolImage.maxFileBytes + 2) ~/ 3) * 4) {
         return null;
       }
       final bytes = cleaned.contains('-') || cleaned.contains('_')
@@ -123,8 +130,8 @@ class McpMediaSnapshot {
     }
   }
 
-  /// Materialize a remote URL once. The caller-supplied [mime] names the
-  /// expected category; download aborts when the payload exceeds the cap.
+  /// Materialize a remote URL once, streaming to disk so oversize media can
+  /// be transcoded before the 20 MiB snapshot cap (mirrors local files).
   static Future<String?> download(
     String url,
     String mime, {
@@ -132,18 +139,108 @@ class McpMediaSnapshot {
     String conversationId = '',
   }) async {
     final cancellation = ToolCallCancellation.current;
+    final normalized = mime.split(';').first.trim().toLowerCase();
+    final ext = _extensionForMime(normalized);
+    if (ext == null) return null;
+    final hostPath = await _downloadToFile(url, ext);
+    if (hostPath == null) return null;
+    final temp = File(hostPath);
     try {
-      final bytes = await _fetch(url);
-      if (bytes == null) return null;
-      return await saveBytes(
-        bytes,
-        mime,
+      final kind = isAudioMime(normalized)
+          ? ToolMediaKind.audio
+          : isVideoMime(normalized)
+          ? ToolMediaKind.video
+          : ToolMediaKind.document;
+      cancellation?.throwIfCancelled();
+      final read = await ToolMedia.readAndConvertFile(
+        hostPath: temp.path,
+        kind: kind,
         autoConvert: autoConvert,
         conversationId: conversationId,
       );
+      return await saveBytes(read.bytes, read.mime);
     } catch (_) {
       cancellation?.throwIfCancelled();
       return null;
+    } finally {
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Stream [url] to a temp file (512 MiB download bound, 5 min timeout).
+  static Future<String?> _downloadToFile(String url, String ext) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        !(uri.isScheme('http') || uri.isScheme('https'))) {
+      return null;
+    }
+    final cancellation = ToolCallCancellation.current;
+    cancellation?.throwIfCancelled();
+    final cacheDir = await AppDirectories.getCacheDirectory();
+    final dlDir = Directory(p.join(cacheDir.path, 'media_dl'));
+    await dlDir.create(recursive: true);
+    final file = File(p.join(dlDir.path, 'dl_${const Uuid().v4()}.$ext'));
+    final client = http.Client();
+    // Temporary transport bound only; the snapshot cap applies after transcode.
+    const downloadCap = 512 * 1024 * 1024;
+    try {
+      final bytes = await client
+          .send(
+            http.AbortableRequest(
+              'GET',
+              uri,
+              abortTrigger: cancellation?.cancelled,
+            ),
+          )
+          .then((response) async {
+            if (response.statusCode < 200 ||
+                response.statusCode >= 300 ||
+                (response.contentLength ?? 0) > downloadCap) {
+              return null;
+            }
+            final sink = file.openWrite(mode: FileMode.write);
+            var written = 0;
+            try {
+              await for (final chunk in response.stream) {
+                cancellation?.throwIfCancelled();
+                if (written + chunk.length > downloadCap) {
+                  await sink.close();
+                  if (await file.exists()) await file.delete();
+                  return null;
+                }
+                sink.add(chunk);
+                written += chunk.length;
+              }
+              await sink.flush();
+              await sink.close();
+            } catch (_) {
+              try {
+                await sink.close();
+              } catch (_) {}
+              rethrow;
+            }
+            return written == 0 ? null : written;
+          })
+          .timeout(const Duration(minutes: 5));
+      cancellation?.throwIfCancelled();
+      if (bytes == null) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+        return null;
+      }
+      return file.path;
+    } catch (_) {
+      cancellation?.throwIfCancelled();
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+      return null;
+    } finally {
+      client.close();
     }
   }
 

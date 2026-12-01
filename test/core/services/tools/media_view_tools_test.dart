@@ -11,6 +11,7 @@ import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/mcp_provider.dart';
 import 'package:Kelivo/core/services/api/tool_result_content.dart';
+import 'package:Kelivo/core/services/mcp/mcp_media_snapshot.dart';
 import 'package:Kelivo/core/services/mcp/mcp_tool_service.dart';
 import 'package:Kelivo/core/services/tools/media_view_tools.dart';
 import 'package:Kelivo/core/services/tool_media.dart';
@@ -348,6 +349,26 @@ void main() {
       'data:application/pdf;base64,${base64Encode(pdfBytes)}',
     ]);
     expect(media.googleMediaParts, hasLength(2));
+  });
+
+  test('MCP media URL downloads stream to disk and snapshot', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final bytes = Uint8List.fromList([0xff, 0xfb, 0x90, 0x00]);
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType('audio', 'mpeg');
+      request.response.add(bytes);
+      await request.response.close();
+    });
+    final uri = await McpMediaSnapshot.download(
+      'http://127.0.0.1:${server.port}/voice.mp3',
+      'audio/mpeg',
+    );
+    expect(uri, isNotNull);
+    expect(uri, contains('mcp_audio_'));
+    expect(uri, endsWith('.mp3'));
+    final dataUrl = await McpMediaSnapshot.readDataUrl(uri!);
+    expect(dataUrl, 'data:audio/mpeg;base64,${base64Encode(bytes)}');
   });
 }
 

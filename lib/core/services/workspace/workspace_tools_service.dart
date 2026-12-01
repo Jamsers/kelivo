@@ -1116,29 +1116,29 @@ class WorkspaceToolsService {
       if (url != null &&
           url.hasAuthority &&
           (url.isScheme('http') || url.isScheme('https'))) {
-        final downloaded = await downloadWorkspaceImage(
+        // Stream the download to disk so oversize media can be transcoded
+        // before the snapshot cap, mirroring local files.
+        final download = await downloadWorkspaceMediaToFile(
           url,
           checkAccess: access.permission.check,
+          destDir: await AppDirectories.getCacheDirectory(),
+          fileExtension: p.extension(url.path),
         );
-        final source = url.toString();
-        access.permission.check();
-        // URL downloads cannot be converted from the source path, so decode
-        // them first and convert from memory.
-        final validated = ToolMedia.validate(
-          bytes: downloaded,
-          kind: kind,
-          source: source,
-        );
-        final converted = await ToolMedia.maybeConvert(
-          bytes: downloaded,
-          mime: validated,
-          sourceName: p.basename(url.path),
-          autoConvert: ctx.autoConvert,
-          conversationId: ctx.conversationId ?? '',
-        );
-        ToolCallCancellation.current?.throwIfCancelled();
-        bytes = converted.bytes;
-        mime = converted.mime;
+        try {
+          final converted = await ToolMedia.readAndConvertFile(
+            hostPath: download.path,
+            kind: kind,
+            autoConvert: ctx.autoConvert,
+            conversationId: ctx.conversationId ?? '',
+          );
+          ToolCallCancellation.current?.throwIfCancelled();
+          bytes = converted.bytes;
+          mime = converted.mime;
+        } finally {
+          try {
+            await download.delete();
+          } catch (_) {}
+        }
       } else {
         resolved = await access.resolve(path, ctx.cwd);
         ToolCallCancellation.current?.throwIfCancelled();
