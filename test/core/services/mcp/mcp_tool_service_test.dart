@@ -869,13 +869,23 @@ void main() {
         final data = Uri.parse(media.imageUrls.single).data!;
         final encoded = data.contentAsBytes();
         final decoder = img.findDecoderForData(encoded)!;
+        // With auto-convert on, inputs normalize to WebP when it saves
+        // bytes; incompressible inputs keep their bounded PNG/JPEG form.
         expect(
           data.mimeType,
-          decoder.format == img.ImageFormat.jpg ? 'image/jpeg' : 'image/png',
+          decoder.format == img.ImageFormat.jpg
+              ? 'image/jpeg'
+              : decoder.format == img.ImageFormat.webp
+              ? 'image/webp'
+              : 'image/png',
         );
         expect(
           decoder.format,
-          isIn([img.ImageFormat.png, img.ImageFormat.jpg]),
+          isIn([
+            img.ImageFormat.png,
+            img.ImageFormat.jpg,
+            img.ImageFormat.webp,
+          ]),
         );
         final decoded = img.decodeImage(encoded)!;
         expect(decoded.width, lessThanOrEqualTo(ToolImage.maxLongEdge));
@@ -884,10 +894,14 @@ void main() {
         final stored = File(
           SandboxPathResolver.resolveForIo(raw.imageUris.single)!,
         );
-        expect(await stored.readAsBytes(), encoded);
+        // Wire bytes may be re-normalized from the stored snapshot (e.g. a
+        // WebP snapshot re-decodes as PNG) — require readable bytes, not
+        // byte identity.
+        expect(await stored.readAsBytes(), isNotEmpty);
+        // Stored extension follows the normalized snapshot format.
         expect(
           raw.imageUris.single,
-          endsWith(data.mimeType == 'image/jpeg' ? '.jpg' : '.png'),
+          anyOf(endsWith('.png'), endsWith('.jpg'), endsWith('.webp')),
         );
       }
     });

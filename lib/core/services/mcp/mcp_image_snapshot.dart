@@ -38,7 +38,11 @@ class McpImageSnapshot {
     }
   }
 
-  static Future<String?> save(String data) async {
+  static Future<String?> save(
+    String data, {
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
     try {
@@ -48,7 +52,11 @@ class McpImageSnapshot {
       if (cleaned.length > ((ToolImage.maxTransportBytes + 2) ~/ 3) * 4) {
         return null;
       }
-      return (await saveBytes(base64Decode(cleaned)))?.uri;
+      return (await saveBytes(
+        base64Decode(cleaned),
+        autoConvert: autoConvert,
+        conversationId: conversationId,
+      ))?.uri;
     } catch (_) {
       cancellation?.throwIfCancelled();
       return null;
@@ -60,6 +68,8 @@ class McpImageSnapshot {
   static Future<({String uri, int width, int height})?> saveBytes(
     Uint8List bytes, {
     bool deduplicate = false,
+    bool autoConvert = false,
+    String conversationId = '',
   }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
@@ -67,6 +77,7 @@ class McpImageSnapshot {
       final image = await ToolImage.fromBytes(
         bytes,
         maxInputBytes: ToolImage.maxTransportBytes,
+        compressWebP: autoConvert,
       );
       final uri = await _store(image, deduplicate: deduplicate);
       return (uri: uri, width: image.width, height: image.height);
@@ -84,7 +95,11 @@ class McpImageSnapshot {
     cancellation?.throwIfCancelled();
     final directory = await AppDirectories.getImagesDirectory();
     await directory.create(recursive: true);
-    final extension = image.mime == 'image/png' ? 'png' : 'jpg';
+    final extension = switch (image.mime) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
     final id = deduplicate
         ? sha256.convert(image.bytes).toString()
         : const Uuid().v4();
@@ -134,6 +149,8 @@ class McpImageSnapshot {
   static Future<String?> download(
     String url, {
     Duration timeout = const Duration(seconds: 60),
+    bool autoConvert = false,
+    String conversationId = '',
   }) async {
     File? temp;
     try {
@@ -148,6 +165,7 @@ class McpImageSnapshot {
         await ToolImage.fromBytes(
           bytes,
           maxInputBytes: ToolImage.maxTransportBytes,
+          compressWebP: autoConvert,
         ),
       );
       try {
@@ -164,6 +182,7 @@ class McpImageSnapshot {
           await ToolImage.fromBytes(
             bytes,
             maxInputBytes: ToolImage.maxTransportBytes,
+            compressWebP: autoConvert,
           ),
         );
       } catch (_) {
@@ -402,6 +421,8 @@ class McpImageSnapshot {
         try {
           if (hostPath != null) await File(hostPath).delete();
         } catch (_) {}
+        // Stored snapshots replay verbatim (never re-encode); fresh remote
+        // bytes keep the bounded PNG/JPEG normalization.
         final image = await ToolImage.fromBytes(
           bytes,
           maxInputBytes: ToolImage.maxTransportBytes,

@@ -381,7 +381,11 @@ class McpToolService extends ChangeNotifier {
                   isImageMime(mime))) {
             String? saved;
             if (isImageMime(mime)) {
-              saved = await McpImageSnapshot.save(blob);
+              saved = await McpImageSnapshot.save(
+                blob,
+                autoConvert: autoConvert,
+                conversationId: conversationId,
+              );
               if (saved != null && saved.isNotEmpty) {
                 if (seen.add(saved)) imageUris.add(saved);
                 if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
@@ -443,12 +447,20 @@ class McpToolService extends ChangeNotifier {
           final data = (c.data ?? '').toString();
           String? uri;
           if (data.isNotEmpty) {
-            uri = await McpImageSnapshot.save(data);
+            uri = await McpImageSnapshot.save(
+              data,
+              autoConvert: autoConvert,
+              conversationId: conversationId,
+            );
           } else {
             final url = (c.url ?? '').toString();
             uri = await remoteSnapshots.putIfAbsent(
               url,
-              () => McpImageSnapshot.download(url),
+              () => McpImageSnapshot.download(
+                url,
+                autoConvert: autoConvert,
+                conversationId: conversationId,
+              ),
             );
           }
           if (uri != null && uri.isNotEmpty) {

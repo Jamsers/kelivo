@@ -1067,7 +1067,11 @@ class WorkspaceToolsService {
     ToolCallCancellation.current?.throwIfCancelled();
     final imagesDir = await AppDirectories.getImagesDirectory();
     await imagesDir.create(recursive: true);
-    final extension = image.mime == 'image/png' ? 'png' : 'jpg';
+    final extension = switch (image.mime) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
     final snapshot = File(
       p.join(imagesDir.path, 'view_image_${const Uuid().v4()}.$extension'),
     );
@@ -1235,6 +1239,7 @@ class WorkspaceToolsService {
           image = await ToolImage.fromBytes(
             bytes,
             maxInputBytes: ToolImage.maxTransportBytes,
+            compressWebP: ctx.autoConvert,
           );
         } finally {
           try {
@@ -1258,6 +1263,7 @@ class WorkspaceToolsService {
         image = await ToolImage.fromBytes(
           raw,
           maxInputBytes: ToolImage.maxTransportBytes,
+          compressWebP: ctx.autoConvert,
         );
       }
       ToolCallCancellation.current?.throwIfCancelled();
@@ -1395,6 +1401,7 @@ class WorkspaceToolsService {
           await ToolImage.fromBytes(
             result.imageBytes!,
             maxInputBytes: ToolImage.maxTransportBytes,
+            compressWebP: ctx.autoConvert,
           ),
         );
         await _maybeNoteSkillRead(ctx, resolved);

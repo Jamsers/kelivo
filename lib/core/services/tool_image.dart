@@ -29,8 +29,15 @@ class ToolImage {
   // Base64 stays below the 5 MB image limit used by hosted providers.
   static const maxEncodedBytes = 3 * 1024 * 1024;
 
-  static Future<ToolImage> read(String hostPath) async =>
-      fromBytes(await readBytes(hostPath));
+  static Future<ToolImage> read(
+    String hostPath, {
+    int maxBytes = maxFileBytes,
+    bool compressWebP = false,
+  }) async => fromBytes(
+    await readBytes(hostPath, maxBytes: maxBytes),
+    maxInputBytes: maxBytes,
+    compressWebP: compressWebP,
+  );
 
   static Future<Uint8List> readBytes(
     String hostPath, {
@@ -61,9 +68,10 @@ class ToolImage {
   static Future<ToolImage> fromBytes(
     Uint8List bytes, {
     int maxInputBytes = maxFileBytes,
+    bool compressWebP = false,
   }) {
     _checkByteLength(bytes, maxInputBytes);
-    return compute(_prepare, bytes);
+    return compute(_prepare, (bytes: bytes, compressWebP: compressWebP));
   }
 
   static const _unsupportedFormat = ToolImageException(
@@ -74,6 +82,7 @@ class ToolImage {
   static Future<ToolImage> fromNetworkBytes(
     Uint8List bytes, {
     int maxInputBytes = maxFileBytes,
+    bool compressWebP = false,
   }) async {
     _checkByteLength(bytes, maxInputBytes);
     if (!_hasSupportedSignature(bytes)) throw _unsupportedFormat;
@@ -93,7 +102,12 @@ class ToolImage {
 
     try {
       return await Future.any([
-        _decodeNetworkImage(bytes, checkActive),
+        _decodeNetworkImage(
+          bytes,
+          checkActive,
+          maxInputBytes: maxInputBytes,
+          compressWebP: compressWebP,
+        ),
         stopped.future,
       ]).timeout(const Duration(seconds: 10));
     } on TimeoutException {
@@ -138,8 +152,10 @@ class ToolImage {
 
   static Future<ToolImage> _decodeNetworkImage(
     Uint8List bytes,
-    void Function() checkActive,
-  ) async {
+    void Function() checkActive, {
+    required int maxInputBytes,
+    required bool compressWebP,
+  }) async {
     ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
@@ -197,10 +213,14 @@ class ToolImage {
         png.offsetInBytes,
         png.lengthInBytes,
       );
-      if (encoded.length <= maxEncodedBytes) {
+      if (encoded.length <= maxEncodedBytes && !compressWebP) {
         return ToolImage(encoded, 'image/png', snapshot.width, snapshot.height);
       }
-      return await fromBytes(encoded);
+      return await fromBytes(
+        encoded,
+        maxInputBytes: maxInputBytes,
+        compressWebP: compressWebP,
+      );
     } finally {
       resized?.dispose();
       frame?.dispose();
@@ -250,7 +270,14 @@ class ToolImage {
     return decoder;
   }
 
-  static ToolImage _prepare(Uint8List bytes) {
+  /// Parity with the composer's auto-convert spec ([ImageCompressConfig.autoConvert]:
+  /// WebP q80, short side ≤ 1080): used when the chat toggle is on.
+  static const webpQuality = 80;
+  static const webpShortSide = 1080;
+
+  static ToolImage _prepare(({Uint8List bytes, bool compressWebP}) input) {
+    final bytes = input.bytes;
+    final compressWebP = input.compressWebP;
     try {
       final decoder = _supportedDecoder(bytes);
       final info = decoder.startDecode(bytes);
@@ -269,7 +296,8 @@ class ToolImage {
       }
       // Already suitable snapshots retain their bytes on every history replay.
       if ((decoder.format == img.ImageFormat.png ||
-              decoder.format == img.ImageFormat.jpg) &&
+              decoder.format == img.ImageFormat.jpg ||
+              (!compressWebP && decoder.format == img.ImageFormat.webp)) &&
           info.numFrames == 1 &&
           frame.width <= maxLongEdge &&
           frame.height <= maxLongEdge &&
@@ -279,12 +307,68 @@ class ToolImage {
               frame.exif.imageIfd.orientation == 1)) {
         return ToolImage(
           bytes,
-          decoder.format == img.ImageFormat.png ? 'image/png' : 'image/jpeg',
+          switch (decoder.format) {
+            img.ImageFormat.png => 'image/png',
+            img.ImageFormat.webp => 'image/webp',
+            _ => 'image/jpeg',
+          },
           frame.width,
           frame.height,
         );
       }
       var image = img.bakeOrientation(frame);
+      image.exif.clear();
+      // Already at the converter's WebP target: keep bytes verbatim.
+      if (compressWebP &&
+          decoder.format == img.ImageFormat.webp &&
+          info.numFrames == 1) {
+        final short = image.width < image.height ? image.width : image.height;
+        if (short <= webpShortSide) {
+          return ToolImage(bytes, 'image/webp', image.width, image.height);
+        }
+      }
+      if (compressWebP) {
+        // Composer target: short-side WebP q80. Cap the stored size to the
+        // provider comfort bound, trying lower qualities if needed.
+        final shortSide = image.width < image.height
+            ? image.width
+            : image.height;
+        if (shortSide > webpShortSide) {
+          final scale = webpShortSide / shortSide;
+          final w = (image.width * scale).round().clamp(1, image.width);
+          final h = (image.height * scale).round().clamp(1, image.height);
+          // The long edge must also stay snapshot-bounded for providers.
+          final longEdge = w > h ? w : h;
+          if (longEdge > maxLongEdge) {
+            final longScale = maxLongEdge / longEdge;
+            image = img.copyResize(
+              image,
+              width: (w * longScale).round().clamp(1, w),
+              height: (h * longScale).round().clamp(1, h),
+              interpolation: img.Interpolation.average,
+            );
+          } else {
+            image = img.copyResize(
+              image,
+              width: w,
+              height: h,
+              interpolation: img.Interpolation.average,
+            );
+          }
+        }
+        for (final quality in [webpQuality, 70, 55, 40]) {
+          final webp = img.encodeWebP(
+            image,
+            lossless: false,
+            quality: quality.clamp(0, 100),
+          );
+          if (webp.length <= maxEncodedBytes && webp.length < bytes.length) {
+            return ToolImage(webp, 'image/webp', image.width, image.height);
+          }
+        }
+        // Fall through to the PNG/JPEG path if WebP cannot beat the size
+        // bound; a decoded image is never silently discarded.
+      }
       final (width, height) = _snapshotSize(image.width, image.height);
       if (width != image.width || height != image.height) {
         image = img.copyResize(
