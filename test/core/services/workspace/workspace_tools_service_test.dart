@@ -159,6 +159,7 @@ void main() {
     Directory? workspaceOverride,
     Directory? sessionOverride,
     String conversationId = 'conv-1',
+    bool autoConvert = true,
   }) {
     final root = workspaceOverride ?? workspaceDir;
     final session = sessionOverride ?? sessionDir;
@@ -187,6 +188,7 @@ void main() {
       sessionDir: session,
       outputsDir: Directory(p.join(session.path, 'outputs')),
       conversationId: conversationId,
+      autoConvert: autoConvert,
       runtimeStatus:
           status ??
           RuntimeStatus(ready: true, engine: 'fake', sandboxed: sandboxed),
@@ -1201,6 +1203,22 @@ void main() {
       );
       expect(result.content, contains('![]('));
       expect(result.metadata, contains(kMcpResultMetadataKey));
+    });
+
+    test('read_file video returns a structured video result', () async {
+      File(
+        p.join(workspaceDir.path, 'clip.mp4'),
+      ).writeAsBytesSync([0, 0, 0, 24, 102, 116, 121, 112]);
+      final result = client(
+        await service().handle(ctx(autoConvert: false), 'read_file', {
+          'path': p.join(workspaceDir.path, 'clip.mp4'),
+        }, toolCallId: 'read-vid'),
+      );
+      expect(result.content, contains('[video]('));
+      expect(
+        mcpResultVideoUris(readMcpResultMetadata(result.metadata)),
+        hasLength(1),
+      );
     });
 
     test('write_file and edit_file content shapes', () async {

@@ -13,6 +13,7 @@ import '../../../utils/sandbox_path_resolver.dart';
 import '../api/tool_call_cancellation.dart';
 import '../tool_image.dart';
 import '../tool_media.dart';
+import '../../utils/multimodal_input_utils.dart';
 import '../../models/media_binding.dart';
 import '../../models/workspace_binding.dart';
 import '../../models/external_mount.dart';
@@ -308,7 +309,7 @@ class WorkspaceToolsService {
         [
           'Listen to a local audio file or a direct public HTTP(S) audio URL.',
           'Local paths: ${vocab.join(', ')}. Supports WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, AIFF, and PCM.',
-          'Returns audio content to inspect. Audio over 20 MiB is auto-converted (mono MP3) when auto-convert is enabled, so it is kept under the snapshot limit; do not pre-convert with shell.',
+          'Returns audio content to inspect. With auto-convert on, audio is transcoded to mono MP3 before delivery (unless already compliant); do not pre-convert with shell.',
         ],
         {
           'path': {
@@ -323,7 +324,7 @@ class WorkspaceToolsService {
         [
           'Watch a local video file or a direct public HTTP(S) video URL.',
           'Local paths: ${vocab.join(', ')}. Supports MP4, MPG, MOV, AVI, MKV, WEBM, and 3GP.',
-          'Returns video content to inspect. Video over 20 MiB is auto-converted (540p MP4) when auto-convert is enabled, so it is kept under the snapshot limit; do not pre-convert with shell.',
+          'Returns video content to inspect. With auto-convert on, video is transcoded to 540p MP4 before delivery (unless already compliant); do not pre-convert with shell.',
         ],
         {
           'path': {
@@ -1283,6 +1284,71 @@ class WorkspaceToolsService {
           tool: tool,
           error: 'path_outside_skills',
           message: 'read_file is limited to /skills in skills-only mode',
+        );
+      }
+      // Audio/video/PDF files are media, not text: route them through the
+      // typed media path (with auto-convert, before any size cap) so
+      // read_file reaches parity with listen_audio/watch_video/read_pdf.
+      final mediaMime = inferMediaMimeFromSource(path);
+      final mediaKind = isAudioMime(mediaMime)
+          ? ToolMediaKind.audio
+          : isVideoMime(mediaMime)
+          ? ToolMediaKind.video
+          : isPdfMime(mediaMime)
+          ? ToolMediaKind.document
+          : null;
+      if (mediaKind != null) {
+        final read = await ToolMedia.readAndConvertFile(
+          hostPath: resolved.hostPath,
+          kind: mediaKind,
+          autoConvert: ctx.autoConvert,
+          conversationId: ctx.conversationId ?? '',
+        );
+        ToolCallCancellation.current?.throwIfCancelled();
+        final mediaUri = await _snapshotMedia(
+          bytes: read.bytes,
+          mime: read.mime,
+          prefix: switch (mediaKind) {
+            ToolMediaKind.audio => 'listen_audio',
+            ToolMediaKind.video => 'watch_video',
+            ToolMediaKind.document => 'read_pdf',
+          },
+        );
+        await _maybeNoteSkillRead(ctx, resolved);
+        await _markToolsUsed(
+          ctx,
+          conversationId: ctx.conversationId,
+          status: 'ok',
+        );
+        return ClientToolResult(
+          switch (mediaKind) {
+            ToolMediaKind.audio =>
+              '[audio](${encodeMarkdownImageDestination(mediaUri)})',
+            ToolMediaKind.video =>
+              '[video](${encodeMarkdownImageDestination(mediaUri)})',
+            ToolMediaKind.document =>
+              '[pdf](${encodeMarkdownImageDestination(mediaUri)})',
+          },
+          metadata: <String, dynamic>{
+            ...WorkspaceToolMetadata(
+              tool: tool,
+              status: 'ok',
+              path: resolved.modelPath,
+              files: [_fileFor(ctx, resolved)],
+            ).toJson(),
+            kMcpResultMetadataKey: mcpResultMetadata(
+              const [],
+              audioUris: mediaKind == ToolMediaKind.audio
+                  ? [mediaUri]
+                  : const [],
+              videoUris: mediaKind == ToolMediaKind.video
+                  ? [mediaUri]
+                  : const [],
+              documentUris: mediaKind == ToolMediaKind.document
+                  ? [mediaUri]
+                  : const [],
+            ),
+          },
         );
       }
       final result = await HostFileTools(ctx.paths, access: access).readFile(
