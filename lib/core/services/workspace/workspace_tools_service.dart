@@ -1392,7 +1392,10 @@ class WorkspaceToolsService {
       );
       if (result.imageBytes != null) {
         final uri = await _snapshotImage(
-          await ToolImage.fromBytes(result.imageBytes!),
+          await ToolImage.fromBytes(
+            result.imageBytes!,
+            maxInputBytes: ToolImage.maxTransportBytes,
+          ),
         );
         await _maybeNoteSkillRead(ctx, resolved);
         await _markToolsUsed(

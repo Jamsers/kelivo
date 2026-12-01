@@ -154,8 +154,13 @@ class HostFileTools {
 
     final mime = _imageMime(resolved.hostPath);
     if (mime != null) {
+      // Resize-first parity with view_image: transport up to 512 MiB, the
+      // snapshot stays bounded by ToolImage pixel/encoded limits.
       return ReadFileResult(
-        imageBytes: await ToolImage.readBytes(resolved.hostPath),
+        imageBytes: await ToolImage.readBytes(
+          resolved.hostPath,
+          maxBytes: ToolImage.maxTransportBytes,
+        ),
         imageMime: mime,
       );
     }
