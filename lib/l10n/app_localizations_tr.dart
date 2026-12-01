@@ -10613,13 +10613,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get workspaceToolTitleViewImage => 'Görseli görüntüle';
 
   @override
-  String get workspaceToolTitleListenAudio => 'Listen audio';
+  String get workspaceToolTitleListenAudio => 'Sesi dinle';
 
   @override
-  String get workspaceToolTitleWatchVideo => 'Watch video';
+  String get workspaceToolTitleWatchVideo => 'Videoyu izle';
 
   @override
-  String get workspaceToolTitleReadPdf => 'Read PDF';
+  String get workspaceToolTitleReadPdf => 'PDF\'yi oku';
 
   @override
   String get workspaceToolTitleWriteFile => 'Dosyaya yaz';
@@ -11956,15 +11956,15 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get workspaceToolHelpListenAudio =>
-      'Let the model listen to workspace audio or audio at public URLs.';
+      'Modelin çalışma alanındaki sesi veya genel URL\'lerdeki sesi dinlemesine izin verin.';
 
   @override
   String get workspaceToolHelpWatchVideo =>
-      'Let the model watch workspace video or video at public URLs.';
+      'Modelin çalışma alanındaki videoyu veya genel URL\'lerdeki videoyu izlemesine izin verin.';
 
   @override
   String get workspaceToolHelpReadPdf =>
-      'Let the model read workspace PDFs or PDFs at public URLs.';
+      'Modelin çalışma alanındaki PDF\'yi veya genel URL\'lerdeki PDF\'yi okumasına izin verin.';
 
   @override
   String get workspaceToolHelpWrite =>

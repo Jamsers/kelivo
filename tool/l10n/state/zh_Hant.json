@@ -5138,5 +5138,13 @@
   "worldBookGroupSelectBooks": "f55f8a169e666d1bdca6fd4641e44b09641767a5ef82bf906d23c93b00c5010a",
   "worldBookGroupSaveFailed": "c42aa169bd4c321ab0a36676355f0060440d1c5e62a43c0cfa47d954ae625882",
   "worldBookGroupSelectAll": "03685ef675aca607b038341d068adfbf3e395ddbeb7e399e26234ab1fa9bdcb3",
-  "worldBookGroupClearSelection": "a167753c0889bd1fb352511b921d02ab679e7637de6c46c23119c5d33a080c12"
+  "worldBookGroupClearSelection": "a167753c0889bd1fb352511b921d02ab679e7637de6c46c23119c5d33a080c12",
+  "workspaceToolTitleListenAudio": "251964be6135e3b7240b3e66f0aebf4e9a896a8cdc1bb0db2d39c5c092613b65",
+  "workspaceToolTitleWatchVideo": "0dda2c5c446e42a5c52a2bc723a81d8530cecf9a5199bbf3c80a64c44827ea4e",
+  "workspaceToolTitleReadPdf": "3efe589be3f027d8985ad261c61abd30413d4c39b7f3f737de88746b55865180",
+  "workspaceToolHelpListenAudio": "d4c41fb23e3d2ec9108b405e9c7f15ef780b3d395100843c2c864833fd35831e",
+  "workspaceToolHelpWatchVideo": "57b2ebbe285e33b2e737909fc44016b656c3f65f86c1d3bc6b6fff55dc63c3fe",
+  "workspaceToolHelpReadPdf": "2c746c97155ec8d9215a45b064d415bed12a3f436e1b18897b18e21e4db80b33",
+  "bottomToolsSheetMediaConvert": "753ce37f651bd888ec3b5dd47192f2d8182063b792e512bfb2b47cd5d5a80d7b",
+  "chatInputBarMediaConvertTooltip": "6b5e166e458414f925461ae372f9ec93d22b6b4502b53526664a957b1322ae7e"
 }

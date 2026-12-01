@@ -10233,13 +10233,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get workspaceToolTitleViewImage => '이미지 보기';
 
   @override
-  String get workspaceToolTitleListenAudio => 'Listen audio';
+  String get workspaceToolTitleListenAudio => '오디오 듣기';
 
   @override
-  String get workspaceToolTitleWatchVideo => 'Watch video';
+  String get workspaceToolTitleWatchVideo => '비디오 보기';
 
   @override
-  String get workspaceToolTitleReadPdf => 'Read PDF';
+  String get workspaceToolTitleReadPdf => 'PDF 읽기';
 
   @override
   String get workspaceToolTitleWriteFile => '파일 쓰기';
@@ -11537,15 +11537,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get workspaceToolHelpListenAudio =>
-      'Let the model listen to workspace audio or audio at public URLs.';
+      '모델이 작업 공간 오디오나 공개 URL의 오디오를 들을 수 있도록 합니다.';
 
   @override
   String get workspaceToolHelpWatchVideo =>
-      'Let the model watch workspace video or video at public URLs.';
+      '모델이 작업 공간 비디오나 공개 URL의 비디오를 볼 수 있도록 합니다.';
 
   @override
   String get workspaceToolHelpReadPdf =>
-      'Let the model read workspace PDFs or PDFs at public URLs.';
+      '모델이 작업 공간 PDF나 공개 URL의 PDF를 읽을 수 있도록 합니다.';
 
   @override
   String get workspaceToolHelpWrite => '파일을 생성하거나 내용을 덮어씁니다.';
