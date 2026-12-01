@@ -5135,6 +5135,9 @@
   "workspaceToolTitleShell": "Run command",
   "workspaceToolTitleReadFile": "Read file",
   "workspaceToolTitleViewImage": "View image",
+  "workspaceToolTitleListenAudio": "Listen audio",
+  "workspaceToolTitleWatchVideo": "Watch video",
+  "workspaceToolTitleReadPdf": "Read PDF",
   "workspaceToolTitleWriteFile": "Write file",
   "workspaceToolTitleEditFile": "Edit file",
   "workspaceToolTitleListDir": "List directory",
@@ -5905,6 +5908,9 @@
   "workspaceToolHelpShell": "Run commands in the workspace environment.",
   "workspaceToolHelpRead": "Read files with line numbers and paging.",
   "workspaceToolHelpViewImage": "Let the model inspect workspace images or images at public URLs.",
+  "workspaceToolHelpListenAudio": "Let the model listen to workspace audio or audio at public URLs.",
+  "workspaceToolHelpWatchVideo": "Let the model watch workspace video or video at public URLs.",
+  "workspaceToolHelpReadPdf": "Let the model read workspace PDFs or PDFs at public URLs.",
   "workspaceToolHelpWrite": "Create files or overwrite their contents.",
   "workspaceToolHelpEdit": "Replace specific text in an existing file.",
   "workspaceToolHelpList": "Browse directories and their entries.",
@@ -17270,6 +17276,15 @@
   "@workspaceToolTitleViewImage": {
     "description": "Title for the view_image tool card and the image viewing entry in mobile and desktop chat tool menus."
   },
+  "@workspaceToolTitleListenAudio": {
+    "description": "Title for the listen_audio tool card."
+  },
+  "@workspaceToolTitleWatchVideo": {
+    "description": "Title for the watch_video tool card."
+  },
+  "@workspaceToolTitleReadPdf": {
+    "description": "Title for the read_pdf tool card."
+  },
   "@workspaceToolTitleWriteFile": {
     "description": "Title for the write_file tool card."
   },
@@ -18292,6 +18307,15 @@
   },
   "@workspaceToolHelpViewImage": {
     "description": "Text in the workspace Tools pane explaining that the view_image tool lets the model inspect workspace images and download images from public HTTP or HTTPS URLs."
+  },
+  "@workspaceToolHelpListenAudio": {
+    "description": "Text in the workspace Tools pane explaining that the listen_audio tool lets the model listen to workspace audio and download audio from public HTTP or HTTPS URLs."
+  },
+  "@workspaceToolHelpWatchVideo": {
+    "description": "Text in the workspace Tools pane explaining that the watch_video tool lets the model watch workspace video and download video from public HTTP or HTTPS URLs."
+  },
+  "@workspaceToolHelpReadPdf": {
+    "description": "Text in the workspace Tools pane explaining that the read_pdf tool lets the model read workspace PDFs and download PDFs from public HTTP or HTTPS URLs."
   },
   "@workspaceToolHelpWrite": {
     "description": "Description for the 'write_file' tool: creates files or overwrites their contents."

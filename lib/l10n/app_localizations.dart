@@ -18793,6 +18793,24 @@ abstract class AppLocalizations {
   /// **'View image'**
   String get workspaceToolTitleViewImage;
 
+  /// Title for the listen_audio tool card.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen audio'**
+  String get workspaceToolTitleListenAudio;
+
+  /// Title for the watch_video tool card.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch video'**
+  String get workspaceToolTitleWatchVideo;
+
+  /// Title for the read_pdf tool card.
+  ///
+  /// In en, this message translates to:
+  /// **'Read PDF'**
+  String get workspaceToolTitleReadPdf;
+
   /// Title for the write_file tool card.
   ///
   /// In en, this message translates to:
@@ -21116,6 +21134,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Let the model inspect workspace images or images at public URLs.'**
   String get workspaceToolHelpViewImage;
+
+  /// Text in the workspace Tools pane explaining that the listen_audio tool lets the model listen to workspace audio and download audio from public HTTP or HTTPS URLs.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the model listen to workspace audio or audio at public URLs.'**
+  String get workspaceToolHelpListenAudio;
+
+  /// Text in the workspace Tools pane explaining that the watch_video tool lets the model watch workspace video and download video from public HTTP or HTTPS URLs.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the model watch workspace video or video at public URLs.'**
+  String get workspaceToolHelpWatchVideo;
+
+  /// Text in the workspace Tools pane explaining that the read_pdf tool lets the model read workspace PDFs and download PDFs from public HTTP or HTTPS URLs.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the model read workspace PDFs or PDFs at public URLs.'**
+  String get workspaceToolHelpReadPdf;
 
   /// Description for the 'write_file' tool: creates files or overwrites their contents.
   ///

@@ -29,6 +29,8 @@ import '../../../core/services/memory/memory_tools.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/search/web_fetch_service.dart';
 import '../../../core/services/search/web_fetch_tool_service.dart';
+import '../../../core/services/api/native_input_attachments.dart';
+import '../../../core/services/tools/media_view_tools.dart';
 import '../../../core/services/tools/tool_schema_overrides.dart';
 import '../../../core/services/tools/view_image_tool.dart';
 import '../../../core/services/skills/skills_service.dart';
@@ -309,11 +311,12 @@ class ToolHandlerService {
   }) {
     final List<Map<String, dynamic>> toolDefs = <Map<String, dynamic>>[];
     final supportsTools = isToolModel(providerKey, modelId);
-    final model = ModelSpecResolver.instance.resolve(
-      settings.getProviderConfig(providerKey),
-      modelId,
-    );
+    final providerConfig = settings.getProviderConfig(providerKey);
+    final model = ModelSpecResolver.instance.resolve(providerConfig, modelId);
     final canImageInput = model.spec.supportsImageInput;
+    final canAudioInput = acceptsNativeAudioInput(providerConfig, modelId);
+    final canVideoInput = acceptsNativeVideoInput(providerConfig, modelId);
+    final canPdfInput = model.spec.supportsPdfInput;
 
     // Search tool (skip when Gemini built-in search is active)
     if (assistant?.searchEnabled == true &&
@@ -375,13 +378,18 @@ class ToolHandlerService {
 
     if (supportsTools && workspaceContext != null) {
       toolDefs.addAll(
-        _workspaceTools()
-            .buildToolDefinitions(workspaceContext)
-            .where(
-              (definition) =>
-                  canImageInput ||
-                  (definition['function'] as Map)['name'] != 'view_image',
-            ),
+        _workspaceTools().buildToolDefinitions(workspaceContext).where((
+          definition,
+        ) {
+          final defName = (definition['function'] as Map)['name'] as String;
+          return switch (defName) {
+            'view_image' => canImageInput,
+            'listen_audio' => canAudioInput,
+            'watch_video' => canVideoInput,
+            'read_pdf' => canPdfInput,
+            _ => true,
+          };
+        }),
       );
     }
 
@@ -395,6 +403,36 @@ class ToolHandlerService {
         toolDefs.add(ViewImageTool.withHistory());
       } else {
         toolDefs[index] = ViewImageTool.withHistory(toolDefs[index]);
+      }
+    }
+    if (supportsTools && canAudioInput && conversationId != null) {
+      final index = toolDefs.indexWhere(
+        (tool) => (tool['function'] as Map?)?['name'] == ListenAudioTool.name,
+      );
+      if (index < 0) {
+        toolDefs.add(ListenAudioTool.withHistory());
+      } else {
+        toolDefs[index] = ListenAudioTool.withHistory(toolDefs[index]);
+      }
+    }
+    if (supportsTools && canVideoInput && conversationId != null) {
+      final index = toolDefs.indexWhere(
+        (tool) => (tool['function'] as Map?)?['name'] == WatchVideoTool.name,
+      );
+      if (index < 0) {
+        toolDefs.add(WatchVideoTool.withHistory());
+      } else {
+        toolDefs[index] = WatchVideoTool.withHistory(toolDefs[index]);
+      }
+    }
+    if (supportsTools && canPdfInput && conversationId != null) {
+      final index = toolDefs.indexWhere(
+        (tool) => (tool['function'] as Map?)?['name'] == ReadPdfTool.name,
+      );
+      if (index < 0) {
+        toolDefs.add(ReadPdfTool.withHistory());
+      } else {
+        toolDefs[index] = ReadPdfTool.withHistory(toolDefs[index]);
       }
     }
 
@@ -639,11 +677,128 @@ class ToolHandlerService {
               offset: args['offset'] is int ? args['offset'] as int : 0,
             );
           }
+          if ((name == ListenAudioTool.name ||
+                  name == WatchVideoTool.name ||
+                  name == ReadPdfTool.name) &&
+              (args[ListenAudioTool.idParam] != null ||
+                  args[WatchVideoTool.idParam] != null ||
+                  args[ReadPdfTool.idParam] != null ||
+                  args['path'] == null)) {
+            final isAudio = name == ListenAudioTool.name;
+            final isVideo = name == WatchVideoTool.name;
+            final idParam = isAudio
+                ? ListenAudioTool.idParam
+                : isVideo
+                ? WatchVideoTool.idParam
+                : ReadPdfTool.idParam;
+            final kind = isAudio
+                ? 'audio'
+                : isVideo
+                ? 'video'
+                : 'document';
+            final kindLabel = isAudio
+                ? 'Audio'
+                : isVideo
+                ? 'Video'
+                : 'PDF';
+            final listKey = isAudio
+                ? 'audios'
+                : isVideo
+                ? 'videos'
+                : 'pdfs';
+            final link = isAudio
+                ? 'audio'
+                : isVideo
+                ? 'video'
+                : 'pdf';
+            if (args['path'] != null && args[idParam] != null) {
+              return _toolError(
+                error: 'invalid_arguments',
+                message: 'Supply either $idParam or path, never both.',
+                tool: name,
+              );
+            }
+            final chat = permissionChat;
+            if (conversationId == null || chat == null) {
+              return ClientToolResult(
+                '$kindLabel is unavailable in the current conversation context.',
+              );
+            }
+            final imageSettings = await chat.imageContextSettings(
+              conversationId,
+            );
+            if (!imageSettings.allowRecall) {
+              return ClientToolResult(
+                '$kindLabel recall is disabled for this conversation. Ask the user to attach it again if needed.',
+              );
+            }
+            final history = await chat.imageContextHistory(
+              conversationId,
+              throughMessageId: RequestImageContext.current?.targetMessageId,
+            );
+            final items = collectMediaRecallItems(history, kind);
+            final requested = (args[idParam] ?? '').toString();
+            if (requested.isEmpty) {
+              final offset = args['offset'] is int
+                  ? (args['offset'] as int).clamp(0, items.length)
+                  : 0;
+              final page = items.skip(offset).take(30).toList();
+              return ClientToolResult(
+                jsonEncode({
+                  listKey: [
+                    for (final item in page)
+                      {
+                        idParam: item.id,
+                        'source': item.source,
+                        'label': item.label,
+                      },
+                  ],
+                  if (offset + page.length < items.length)
+                    'next_offset': offset + page.length,
+                }),
+              );
+            }
+            MediaRecallItem? match;
+            for (final item in items) {
+              if (item.id == requested) match = item;
+              if (match != null) break;
+            }
+            if (match == null) {
+              return ClientToolResult(
+                '$kindLabel is unavailable in the current conversation context. '
+                '${items.isNotEmpty ? 'Call $name without $idParam to list available items.' : 'Ask the user to attach it again.'}',
+              );
+            }
+            final uri = match.uri;
+            return ClientToolResult(
+              '$kindLabel $requested\n'
+              '[$link](${encodeMarkdownImageDestination(uri)})',
+              metadata: {
+                kMcpResultMetadataKey: mcpResultMetadata(
+                  const [],
+                  audioUris: isAudio ? [uri] : const [],
+                  videoUris: isVideo ? [uri] : const [],
+                  documentUris: kind == 'document' ? [uri] : const [],
+                ),
+              },
+            );
+          }
           if (name == ViewImageTool.name && workspaceContext == null) {
             return _toolError(
               error: 'tool_disabled',
               message:
                   'File viewing requires an enabled workspace image viewer.',
+              tool: name,
+            );
+          }
+          if ((name == ListenAudioTool.name ||
+                  name == WatchVideoTool.name ||
+                  name == ReadPdfTool.name) &&
+              workspaceContext == null) {
+            return _toolError(
+              error: 'tool_disabled',
+              message:
+                  'File viewing requires an enabled workspace media viewer.',
               tool: name,
             );
           }

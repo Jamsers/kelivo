@@ -10538,6 +10538,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workspaceToolTitleViewImage => 'View image';
 
   @override
+  String get workspaceToolTitleListenAudio => 'Listen audio';
+
+  @override
+  String get workspaceToolTitleWatchVideo => 'Watch video';
+
+  @override
+  String get workspaceToolTitleReadPdf => 'Read PDF';
+
+  @override
   String get workspaceToolTitleWriteFile => 'Write file';
 
   @override
@@ -11868,6 +11877,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get workspaceToolHelpViewImage =>
       'Let the model inspect workspace images or images at public URLs.';
+
+  @override
+  String get workspaceToolHelpListenAudio =>
+      'Let the model listen to workspace audio or audio at public URLs.';
+
+  @override
+  String get workspaceToolHelpWatchVideo =>
+      'Let the model watch workspace video or video at public URLs.';
+
+  @override
+  String get workspaceToolHelpReadPdf =>
+      'Let the model read workspace PDFs or PDFs at public URLs.';
 
   @override
   String get workspaceToolHelpWrite =>

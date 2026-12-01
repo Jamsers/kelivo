@@ -153,6 +153,9 @@ void _ensureGeminiFunctionCallThoughtSig(List<Map<String, dynamic>> parts) {
 Future<List<Map<String, dynamic>>> _googleFunctionResponsePartsFromToolMessage(
   Map<String, dynamic> message, {
   required bool canImageInput,
+  required bool canAudioInput,
+  required bool canVideoInput,
+  required bool canPdfInput,
 }) async {
   final google = _googleToolMetadata(message);
   final rawPart = google?['part'];
@@ -162,6 +165,9 @@ Future<List<Map<String, dynamic>>> _googleFunctionResponsePartsFromToolMessage(
     (message['content'] ?? '').toString(),
     metadata: (message['metadata'] as Map?)?.cast<String, dynamic>(),
     canImageInput: canImageInput,
+    canAudioInput: canAudioInput,
+    canVideoInput: canVideoInput,
+    canPdfInput: canPdfInput,
     id: rawFunctionCall is Map ? rawFunctionCall['id']?.toString() : null,
     toolCallId: message['tool_call_id']?.toString(),
   );
@@ -184,12 +190,15 @@ void _addGoogleFunctionResponseParts(
   contents.add({'role': 'user', 'parts': parts});
 }
 
-/// The `functionResponse` part answering call [id], then the result's images.
+/// The `functionResponse` part answering call [id], then the result's media.
 Future<List<Map<String, dynamic>>> _googleFunctionResponseParts(
   String name,
   String content, {
   Map<String, dynamic>? metadata,
   required bool canImageInput,
+  required bool canAudioInput,
+  required bool canVideoInput,
+  required bool canPdfInput,
   String? id,
   String? toolCallId,
 }) async {
@@ -199,6 +208,9 @@ Future<List<Map<String, dynamic>>> _googleFunctionResponseParts(
     metadata: metadata,
     toolCallId: toolCallId ?? id,
     canImageInput: canImageInput,
+    canAudioInput: canAudioInput,
+    canVideoInput: canVideoInput,
+    canPdfInput: canPdfInput,
   );
   Map<String, dynamic> response;
   try {
@@ -215,7 +227,7 @@ Future<List<Map<String, dynamic>>> _googleFunctionResponseParts(
         if (id != null && id.isNotEmpty) 'id': id,
       },
     },
-    ...result.googleImageParts,
+    ...result.googleMediaParts,
   ];
 }
 
@@ -403,7 +415,10 @@ Stream<StreamChunk> sendGoogleStream(
             contents,
             await _googleFunctionResponsePartsFromToolMessage(
               msg,
-              canImageInput: effective.input.contains(Modality.image),
+              canImageInput: effective.supportsImageInput,
+              canAudioInput: effective.supportsAudioInput,
+              canVideoInput: effective.supportsVideoInput,
+              canPdfInput: effective.supportsPdfInput,
             ),
           );
           continue;
@@ -816,7 +831,10 @@ Stream<StreamChunk> sendGoogleStream(
               metadata: item.metadata,
               toolCallId: item.call.id,
               id: call['id']?.toString(),
-              canImageInput: effective.input.contains(Modality.image),
+              canImageInput: effective.supportsImageInput,
+              canAudioInput: effective.supportsAudioInput,
+              canVideoInput: effective.supportsVideoInput,
+              canPdfInput: effective.supportsPdfInput,
             ),
           );
         }
@@ -869,7 +887,10 @@ Stream<StreamChunk> sendGoogleStream(
           contents,
           await _googleFunctionResponsePartsFromToolMessage(
             msg,
-            canImageInput: effective.input.contains(Modality.image),
+            canImageInput: effective.supportsImageInput,
+            canAudioInput: effective.supportsAudioInput,
+            canVideoInput: effective.supportsVideoInput,
+            canPdfInput: effective.supportsPdfInput,
           ),
         );
         continue;
@@ -1365,7 +1386,10 @@ Stream<StreamChunk> sendGoogleStream(
             call.name,
             call.result?.content ?? '',
             metadata: call.result?.metadata,
-            canImageInput: effective.input.contains(Modality.image),
+            canImageInput: effective.supportsImageInput,
+            canAudioInput: effective.supportsAudioInput,
+            canVideoInput: effective.supportsVideoInput,
+            canPdfInput: effective.supportsPdfInput,
             id: call.apiId,
             toolCallId: call.id,
           ),

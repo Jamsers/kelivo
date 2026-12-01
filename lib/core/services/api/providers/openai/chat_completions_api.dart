@@ -138,6 +138,19 @@ List<Map<String, dynamic>> copyChatCompletionTools(
   }).toList();
 }
 
+String? _toolAudioFormat(String mime) => switch (mime.toLowerCase()) {
+  'audio/wav' || 'audio/x-wav' || 'audio/wave' => 'wav',
+  'audio/mpeg' || 'audio/mp3' => 'mp3',
+  'audio/mp4' || 'audio/x-m4a' => 'm4a',
+  'audio/aac' => 'aac',
+  'audio/flac' || 'audio/x-flac' => 'flac',
+  'audio/ogg' => 'ogg',
+  'audio/opus' => 'opus',
+  'audio/aiff' || 'audio/x-aiff' => 'aiff',
+  'audio/pcm' || 'audio/pcm16' => 'pcm16',
+  _ => null,
+};
+
 bool _isRemoteImageContentPart(dynamic part) {
   if (part is! Map) return false;
   final type = (part['type'] ?? '').toString().trim().toLowerCase();
@@ -649,6 +662,9 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
         metadata: (m['metadata'] as Map?)?.cast<String, dynamic>(),
         toolCallId: m['tool_call_id']?.toString(),
         canImageInput: canImageInput,
+        canAudioInput: nativeInputs.spec.supportsAudioInput,
+        canVideoInput: nativeInputs.spec.supportsVideoInput,
+        canPdfInput: nativeInputs.spec.supportsPdfInput,
       );
       outMsg['content'] = result.text;
       addMessage(outMsg);
@@ -663,6 +679,64 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
             {
               'type': 'image_url',
               'image_url': {'url': url, 'detail': 'high'},
+            },
+        ]);
+      }
+      if (result.audioUrls.isNotEmpty) {
+        pendingToolOwner = m[historySourceKey];
+        pendingToolImageParts.add({
+          'type': 'text',
+          'text': 'Audio returned by ${m['name']} (${m['tool_call_id']}):',
+        });
+        for (final url in result.audioUrls) {
+          final mime = mimeFromDataUrl(url);
+          final format = _toolAudioFormat(mime);
+          if (format == null) continue;
+          final host = Uri.tryParse(
+            nativeInputs.config.baseUrl,
+          )?.host.toLowerCase();
+          if (host == 'api.openai.com' && format != 'wav' && format != 'mp3') {
+            continue;
+          }
+          pendingToolImageParts.add({
+            'type': 'input_audio',
+            'input_audio': {
+              'data': url.substring(url.indexOf(',') + 1),
+              'format': format,
+            },
+          });
+        }
+      }
+      if (result.videoUrls.isNotEmpty) {
+        pendingToolOwner = m[historySourceKey];
+        pendingToolImageParts.add({
+          'type': 'text',
+          'text': 'Video returned by ${m['name']} (${m['tool_call_id']}):',
+        });
+        final host = Uri.tryParse(
+          nativeInputs.config.baseUrl,
+        )?.host.toLowerCase();
+        if (host != 'api.openai.com') {
+          pendingToolImageParts.addAll([
+            for (final url in result.videoUrls)
+              {
+                'type': 'video_url',
+                'video_url': {'url': url},
+              },
+          ]);
+        }
+      }
+      if (result.documentUrls.isNotEmpty) {
+        pendingToolOwner = m[historySourceKey];
+        pendingToolImageParts.add({
+          'type': 'text',
+          'text': 'PDF returned by ${m['name']} (${m['tool_call_id']}):',
+        });
+        pendingToolImageParts.addAll([
+          for (final url in result.documentUrls)
+            {
+              'type': 'file',
+              'file': {'file_data': url},
             },
         ]);
       }

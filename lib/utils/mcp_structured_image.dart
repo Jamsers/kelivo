@@ -12,7 +12,7 @@ const int kMcpStructuredImageClose = 0xE013;
 
 const String kMcpToolResultKind = 'mcp_tool_result';
 const String kMcpResultMetadataKey = 'mcpResult';
-const int kMcpResultVersion = 1;
+const int kMcpResultVersion = 2;
 
 /// Compact prefix written by the previous JSON-in-content iteration.
 ///
@@ -24,6 +24,9 @@ class McpToolResult {
   const McpToolResult({
     this.markdown = '',
     this.imageUris = const [],
+    this.audioUris = const [],
+    this.videoUris = const [],
+    this.documentUris = const [],
     this.legacyBody,
   });
 
@@ -33,20 +36,43 @@ class McpToolResult {
   /// First-seen typed image URIs for display and model input.
   final List<String> imageUris;
 
+  /// First-seen typed audio URIs for display and model input.
+  final List<String> audioUris;
+
+  /// First-seen typed video URIs for display and model input.
+  final List<String> videoUris;
+
+  /// First-seen typed PDF document URIs for display and model input.
+  final List<String> documentUris;
+
   /// Original envelope `text` for old JSON rows. Null for new Markdown writes.
   final String? legacyBody;
 
   bool get hasImages => imageUris.isNotEmpty;
+
+  bool get hasNonTextMedia =>
+      imageUris.isNotEmpty ||
+      audioUris.isNotEmpty ||
+      videoUris.isNotEmpty ||
+      documentUris.isNotEmpty;
 
   String toMarkdown() => markdown;
 }
 
 /// Value stored at `metadata.mcpResult`. Image-less results still include
 /// an empty [imageUris] list so type is never guessed from body text.
-Map<String, dynamic> mcpResultMetadata(Iterable<String> imageUris) {
+Map<String, dynamic> mcpResultMetadata(
+  Iterable<String> imageUris, {
+  Iterable<String> audioUris = const [],
+  Iterable<String> videoUris = const [],
+  Iterable<String> documentUris = const [],
+}) {
   return <String, dynamic>{
     'version': kMcpResultVersion,
     'imageUris': [for (final uri in imageUris) uri],
+    'audioUris': [for (final uri in audioUris) uri],
+    'videoUris': [for (final uri in videoUris) uri],
+    'documentUris': [for (final uri in documentUris) uri],
   };
 }
 
@@ -59,8 +85,24 @@ Map<String, dynamic>? readMcpResultMetadata(Map<String, dynamic>? metadata) {
 }
 
 List<String> mcpResultImageUris(Map<String, dynamic>? mcpResult) {
+  return _mcpResultUris(mcpResult, 'imageUris');
+}
+
+List<String> mcpResultAudioUris(Map<String, dynamic>? mcpResult) {
+  return _mcpResultUris(mcpResult, 'audioUris');
+}
+
+List<String> mcpResultVideoUris(Map<String, dynamic>? mcpResult) {
+  return _mcpResultUris(mcpResult, 'videoUris');
+}
+
+List<String> mcpResultDocumentUris(Map<String, dynamic>? mcpResult) {
+  return _mcpResultUris(mcpResult, 'documentUris');
+}
+
+List<String> _mcpResultUris(Map<String, dynamic>? mcpResult, String key) {
   if (mcpResult == null) return const [];
-  final raw = mcpResult['imageUris'];
+  final raw = mcpResult[key];
   if (raw is! List) return const [];
   return [
     for (final item in raw)
@@ -104,7 +146,12 @@ class ClientToolResult {
       return ClientToolResult(
         raw.markdown,
         metadata: <String, dynamic>{
-          kMcpResultMetadataKey: mcpResultMetadata(raw.imageUris),
+          kMcpResultMetadataKey: mcpResultMetadata(
+            raw.imageUris,
+            audioUris: raw.audioUris,
+            videoUris: raw.videoUris,
+            documentUris: raw.documentUris,
+          ),
         },
       );
     }

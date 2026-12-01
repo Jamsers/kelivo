@@ -260,7 +260,10 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
               item.content,
               metadata: item.metadata,
               toolCallId: item.call.id,
-              canImageInput: spec.input.contains(Modality.image),
+              canImageInput: spec.supportsImageInput,
+              canAudioInput: false,
+              canVideoInput: false,
+              canPdfInput: spec.supportsPdfInput,
             )).responsesOutput,
           },
       ];

@@ -306,6 +306,9 @@ class _UnifiedDetailState extends State<_UnifiedDetail> {
     return switch (widget.part.toolName) {
       'read_file' ||
       'view_image' ||
+      'listen_audio' ||
+      'watch_video' ||
+      'read_pdf' ||
       'write_file' ||
       'edit_file' ||
       'list_dir' => l10n.workspaceToolSectionPath,

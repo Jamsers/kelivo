@@ -305,8 +305,7 @@ class RequestImageContext {
             final name = (event['name'] ?? '').toString();
             final workspace = metadata?['workspace'];
             if (workspace != null &&
-                (name != 'view_image' ||
-                    workspace is! Map ||
+                (workspace is! Map ||
                     workspace['status'] != 'ok' ||
                     workspace['tool'] != name)) {
               continue;
@@ -593,8 +592,7 @@ class RequestImageContext {
         final workspace = metadata?['workspace'];
         final name = (message['name'] ?? '').toString();
         if (workspace == null ||
-            (name == 'view_image' &&
-                workspace is Map &&
+            (workspace is Map &&
                 workspace['tool'] == name &&
                 workspace['status'] == 'ok')) {
           for (final ref in toolReferences(

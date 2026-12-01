@@ -12,6 +12,7 @@ import '../../../utils/mcp_structured_image.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../api/tool_call_cancellation.dart';
 import '../tool_image.dart';
+import '../tool_media.dart';
 import '../../models/workspace_binding.dart';
 import '../../models/external_mount.dart';
 import '../../models/environment_variable.dart';
@@ -66,6 +67,9 @@ class WorkspaceToolsService {
     'shell',
     'read_file',
     'view_image',
+    'listen_audio',
+    'watch_video',
+    'read_pdf',
     'write_file',
     'edit_file',
     'list_dir',
@@ -291,6 +295,51 @@ class WorkspaceToolsService {
           'path': {
             'type': 'string',
             'description': 'Local image file path or public HTTP(S) image URL.',
+          },
+        },
+        ['path'],
+      ),
+      _fn(
+        'listen_audio',
+        [
+          'Listen to a local audio file or a direct public HTTP(S) audio URL.',
+          'Local paths: ${vocab.join(', ')}. Supports WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, AIFF, and PCM.',
+          'Returns audio content to inspect. Files over 20 MiB are rejected.',
+        ],
+        {
+          'path': {
+            'type': 'string',
+            'description': 'Local audio file path or public HTTP(S) audio URL.',
+          },
+        },
+        ['path'],
+      ),
+      _fn(
+        'watch_video',
+        [
+          'Watch a local video file or a direct public HTTP(S) video URL.',
+          'Local paths: ${vocab.join(', ')}. Supports MP4, MPG, MOV, AVI, MKV, WEBM, and 3GP.',
+          'Returns video content to inspect. Files over 20 MiB are rejected.',
+        ],
+        {
+          'path': {
+            'type': 'string',
+            'description': 'Local video file path or public HTTP(S) video URL.',
+          },
+        },
+        ['path'],
+      ),
+      _fn(
+        'read_pdf',
+        [
+          'Read a local PDF file or a direct public HTTP(S) PDF URL as a document.',
+          'Local paths: ${vocab.join(', ')}.',
+          'Returns document content to inspect. Files over 20 MiB are rejected.',
+        ],
+        {
+          'path': {
+            'type': 'string',
+            'description': 'Local PDF file path or public HTTP(S) PDF URL.',
           },
         },
         ['path'],
@@ -564,6 +613,39 @@ class WorkspaceToolsService {
           return await _handleReadFile(ctx, args, access);
         case 'view_image':
           return await _handleViewImage(ctx, args, access);
+        case 'listen_audio':
+          return await _handleMedia(
+            ctx,
+            args,
+            access,
+            tool: 'listen_audio',
+            kind: ToolMediaKind.audio,
+            prefix: 'listen_audio',
+            label: 'Audio',
+            link: 'audio',
+          );
+        case 'watch_video':
+          return await _handleMedia(
+            ctx,
+            args,
+            access,
+            tool: 'watch_video',
+            kind: ToolMediaKind.video,
+            prefix: 'watch_video',
+            label: 'Video',
+            link: 'video',
+          );
+        case 'read_pdf':
+          return await _handleMedia(
+            ctx,
+            args,
+            access,
+            tool: 'read_pdf',
+            kind: ToolMediaKind.document,
+            prefix: 'read_pdf',
+            label: 'PDF',
+            link: 'pdf',
+          );
         case 'write_file':
           return await _handleWriteFile(
             ctx,
@@ -986,6 +1068,104 @@ class WorkspaceToolsService {
     );
     await snapshot.writeAsBytes(image.bytes);
     return SandboxPathResolver.canonicalize(snapshot.path);
+  }
+
+  Future<String> _snapshotMedia({
+    required Uint8List bytes,
+    required String mime,
+    required String prefix,
+  }) async {
+    ToolCallCancellation.current?.throwIfCancelled();
+    final imagesDir = await AppDirectories.getImagesDirectory();
+    await imagesDir.create(recursive: true);
+    final extension = ToolMedia.extensionForMime(mime);
+    final snapshot = File(
+      p.join(imagesDir.path, '${prefix}_${const Uuid().v4()}.$extension'),
+    );
+    await snapshot.writeAsBytes(bytes);
+    return SandboxPathResolver.canonicalize(snapshot.path);
+  }
+
+  Future<Object?> _handleMedia(
+    WorkspaceToolContext ctx,
+    Map<String, dynamic> args,
+    WorkspaceFileAccess access, {
+    required String tool,
+    required ToolMediaKind kind,
+    required String prefix,
+    required String label,
+    required String link,
+  }) async {
+    final path = args['path'];
+    if (path is! String || path.trim().isEmpty) {
+      return _errorResult(
+        tool: tool,
+        error: 'invalid_arguments',
+        message: 'path must be a non-empty string',
+      );
+    }
+    try {
+      final url = Uri.tryParse(path.trim());
+      ResolvedPath? resolved;
+      final Uint8List bytes;
+      final String source;
+      if (url != null &&
+          url.hasAuthority &&
+          (url.isScheme('http') || url.isScheme('https'))) {
+        bytes = await downloadWorkspaceImage(
+          url,
+          checkAccess: access.permission.check,
+        );
+        source = url.toString();
+        access.permission.check();
+      } else {
+        resolved = await access.resolve(path, ctx.cwd);
+        ToolCallCancellation.current?.throwIfCancelled();
+        if (ctx.paths.sandboxed && resolved.zone == WorkspaceZone.outside) {
+          throw const PathResolutionException('Path is outside sandbox zones');
+        }
+        bytes = await ToolMedia.readBytes(resolved.hostPath);
+        source = resolved.hostPath;
+      }
+      ToolCallCancellation.current?.throwIfCancelled();
+      final mime = ToolMedia.validate(bytes: bytes, kind: kind, source: source);
+      final uri = await _snapshotMedia(
+        bytes: bytes,
+        mime: mime,
+        prefix: prefix,
+      );
+      await _markToolsUsed(
+        ctx,
+        conversationId: ctx.conversationId,
+        status: 'ok',
+      );
+      final Iterable<String> mediaUris = [uri];
+      return ClientToolResult(
+        '$label\n[$link](${encodeMarkdownImageDestination(uri)})',
+        metadata: {
+          ...WorkspaceToolMetadata(
+            tool: tool,
+            status: 'ok',
+            path: resolved?.modelPath ?? path.trim(),
+            files: [if (resolved != null) _fileFor(ctx, resolved)],
+          ).toJson(),
+          kMcpResultMetadataKey: mcpResultMetadata(
+            const [],
+            audioUris: kind == ToolMediaKind.audio ? mediaUris : const [],
+            videoUris: kind == ToolMediaKind.video ? mediaUris : const [],
+            documentUris: kind == ToolMediaKind.document ? mediaUris : const [],
+          ),
+        },
+      );
+    } on ToolImageException catch (e) {
+      return _errorResult(
+        tool: tool,
+        error: '${tool}_failed',
+        message: e.message,
+      );
+    } on PathResolutionException catch (e) {
+      return _errorResult(tool: tool, error: 'path_error', message: e.message);
+    }
   }
 
   Future<Object?> _handleViewImage(

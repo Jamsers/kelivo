@@ -7,8 +7,10 @@ import '../../models/conversation_mcp_settings.dart';
 import '../chat/chat_service.dart';
 import '../../providers/assistant_provider.dart';
 import '../../../utils/mcp_structured_image.dart';
+import '../../utils/multimodal_input_utils.dart';
 import '../api/tool_call_cancellation.dart';
 import 'mcp_image_snapshot.dart';
+import 'mcp_media_snapshot.dart';
 
 class _McpToolRoute {
   const _McpToolRoute({
@@ -288,6 +290,9 @@ class McpToolService extends ChangeNotifier {
   Future<McpToolResult> _flattenToolResult(mcp.CallToolResult res) async {
     final buf = StringBuffer();
     final imageUris = <String>[];
+    final audioUris = <String>[];
+    final videoUris = <String>[];
+    final documentUris = <String>[];
     final seen = <String>{};
     final remoteSnapshots = <String, Future<String?>>{};
     for (final c in res.content) {
@@ -296,7 +301,100 @@ class McpToolService extends ChangeNotifier {
           _writeEscapedToolText(buf, c.text);
           continue;
         }
+        if (c is mcp.AudioContent) {
+          final uri = await McpMediaSnapshot.save(c.data, c.mimeType);
+          if (uri != null && uri.isNotEmpty) {
+            if (seen.add(uri)) audioUris.add(uri);
+            if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+            buf.writeln('[audio](${encodeMarkdownImageDestination(uri)})');
+          } else {
+            _writeEscapedToolText(
+              buf,
+              '(Audio omitted: unavailable, invalid, unsupported, or too large.)',
+            );
+          }
+          continue;
+        }
+        if (c is mcp.ResourceLinkContent) {
+          final mime = (c.mimeType ?? '').toLowerCase();
+          final uri = c.uri.toString();
+          String? saved;
+          if (uri.startsWith('http://') || uri.startsWith('https://')) {
+            if (isAudioMime(mime) || isVideoMime(mime) || isPdfMime(mime)) {
+              saved = await McpMediaSnapshot.download(uri, mime);
+            }
+          }
+          if (saved != null && saved.isNotEmpty) {
+            if (isAudioMime(mime)) {
+              if (seen.add(saved)) audioUris.add(saved);
+              if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+              buf.writeln('[audio](${encodeMarkdownImageDestination(saved)})');
+            } else if (isVideoMime(mime)) {
+              if (seen.add(saved)) videoUris.add(saved);
+              if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+              buf.writeln('[video](${encodeMarkdownImageDestination(saved)})');
+            } else if (isPdfMime(mime)) {
+              if (seen.add(saved)) documentUris.add(saved);
+              if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+              buf.writeln('[pdf](${encodeMarkdownImageDestination(saved)})');
+            }
+          } else if (uri.isNotEmpty) {
+            _writeEscapedToolText(buf, 'resource: $uri');
+          }
+          continue;
+        }
         if (c is mcp.ResourceContent) {
+          final mime = (c.mimeType ?? '').toLowerCase();
+          final blob = (c.blob ?? '').toString();
+          if (blob.isNotEmpty &&
+              (isAudioMime(mime) ||
+                  isVideoMime(mime) ||
+                  isPdfMime(mime) ||
+                  isImageMime(mime))) {
+            String? saved;
+            if (isImageMime(mime)) {
+              saved = await McpImageSnapshot.save(blob);
+              if (saved != null && saved.isNotEmpty) {
+                if (seen.add(saved)) imageUris.add(saved);
+                if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+                buf.writeln('![](${encodeMarkdownImageDestination(saved)})');
+                continue;
+              }
+            } else {
+              saved = await McpMediaSnapshot.save(blob, mime);
+              if (saved != null && saved.isNotEmpty) {
+                if (isAudioMime(mime)) {
+                  if (seen.add(saved)) audioUris.add(saved);
+                  if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+                  buf.writeln(
+                    '[audio](${encodeMarkdownImageDestination(saved)})',
+                  );
+                } else if (isVideoMime(mime)) {
+                  if (seen.add(saved)) videoUris.add(saved);
+                  if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+                  buf.writeln(
+                    '[video](${encodeMarkdownImageDestination(saved)})',
+                  );
+                } else if (isPdfMime(mime)) {
+                  if (seen.add(saved)) documentUris.add(saved);
+                  if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
+                  buf.writeln(
+                    '[pdf](${encodeMarkdownImageDestination(saved)})',
+                  );
+                }
+                continue;
+              }
+              _writeEscapedToolText(
+                buf,
+                '(${isAudioMime(mime)
+                    ? 'Audio'
+                    : isVideoMime(mime)
+                    ? 'Video'
+                    : 'PDF'} omitted: unavailable, invalid, unsupported, or too large.)',
+              );
+              continue;
+            }
+          }
           final t = (c.text ?? '').toString();
           if (t.trim().isNotEmpty) {
             _writeEscapedToolText(buf, t);
@@ -363,7 +461,13 @@ class McpToolService extends ChangeNotifier {
         ToolCallCancellation.current?.throwIfCancelled();
       }
     }
-    return McpToolResult(markdown: buf.toString().trim(), imageUris: imageUris);
+    return McpToolResult(
+      markdown: buf.toString().trim(),
+      imageUris: imageUris,
+      audioUris: audioUris,
+      videoUris: videoUris,
+      documentUris: documentUris,
+    );
   }
 
   void _writeEscapedToolText(StringBuffer buf, String text) {

@@ -119,7 +119,19 @@ void main() {
       isToolModel: (_, __) => true,
       workspaceContext: context(),
     );
-    expect(withCtx.map(nameOf), containsAll(WorkspaceToolsService.toolNames));
+    // gpt-4.1 carries image + PDF but no audio/video input, so those two
+    // media viewers stay hidden while read_pdf appears with view_image.
+    expect(
+      withCtx.map(nameOf),
+      containsAll(
+        WorkspaceToolsService.toolNames.difference({
+          'listen_audio',
+          'watch_video',
+        }),
+      ),
+    );
+    expect(withCtx.map(nameOf), isNot(contains('listen_audio')));
+    expect(withCtx.map(nameOf), isNot(contains('watch_video')));
 
     final withHistory = service.buildToolDefinitions(
       settings,

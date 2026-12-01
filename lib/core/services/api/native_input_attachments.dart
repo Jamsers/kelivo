@@ -28,6 +28,22 @@ bool acceptsNativeAudioInput(ProviderConfig config, String modelId) {
   };
 }
 
+/// Video mirrors audio: only Chat Completions and Gemini carry video parts.
+bool acceptsNativeVideoInput(ProviderConfig config, String modelId) {
+  if (!ModelSpecResolver.instance.spec(config, modelId).supportsVideoInput) {
+    return false;
+  }
+  return switch (ProviderConfig.classify(
+    config.id,
+    explicitType: config.providerType,
+  )) {
+    ProviderKind.openai => config.useResponseApi != true,
+    ProviderKind.google =>
+      !(config.vertexAI == true && modelId.toLowerCase().startsWith('claude-')),
+    ProviderKind.claude => false,
+  };
+}
+
 /// Serializes user attachments independently of image input. In particular,
 /// enabling audio or PDF must work even when image input is disabled.
 class NativeInputAttachments {

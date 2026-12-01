@@ -320,7 +320,14 @@ class StorageAttachmentUsage {
     if (p.isWithin(p.join(_root, 'images'), normalized)) {
       final name = p.basename(normalized);
       if (name.startsWith('background_')) return StorageImageKind.avatar;
-      if (name.startsWith('mcp_img_') || name.startsWith('view_image_')) {
+      if (name.startsWith('mcp_img_') ||
+          name.startsWith('view_image_') ||
+          name.startsWith('mcp_audio_') ||
+          name.startsWith('mcp_video_') ||
+          name.startsWith('mcp_pdf_') ||
+          name.startsWith('listen_audio_') ||
+          name.startsWith('watch_video_') ||
+          name.startsWith('read_pdf_')) {
         return StorageImageKind.tool;
       }
     }

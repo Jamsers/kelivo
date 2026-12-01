@@ -157,6 +157,7 @@ class ClaudeHistory {
     required this.nativeInputs,
     this.skipImageParsing = false,
     this.canImageInput = true,
+    this.canPdfInput = true,
     this.userImagePaths,
     this.downloadRemoteImage,
   });
@@ -169,6 +170,7 @@ class ClaudeHistory {
   final ReasoningReplayPolicy reasoningReplay;
   final bool skipImageParsing;
   final bool canImageInput;
+  final bool canPdfInput;
   final NativeInputAttachments nativeInputs;
   final List<String>? userImagePaths;
 
@@ -368,6 +370,9 @@ class ClaudeHistory {
               metadata: (m['metadata'] as Map?)?.cast<String, dynamic>(),
               toolCallId: m['tool_call_id']?.toString(),
               canImageInput: canImageInput,
+              canAudioInput: false,
+              canVideoInput: false,
+              canPdfInput: canPdfInput,
             )).claudeContent,
           });
         }

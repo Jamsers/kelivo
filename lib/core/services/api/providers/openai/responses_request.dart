@@ -138,6 +138,9 @@ Future<Map<String, dynamic>> buildOpenAIResponsesBody(
               metadata: (m['metadata'] as Map?)?.cast<String, dynamic>(),
               toolCallId: m['tool_call_id']?.toString(),
               canImageInput: canImageInput,
+              canAudioInput: false,
+              canVideoInput: false,
+              canPdfInput: spec.supportsPdfInput,
             )).responsesOutput,
           });
         }

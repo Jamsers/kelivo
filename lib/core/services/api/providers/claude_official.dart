@@ -11,7 +11,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../../models/token_usage.dart';
-import '../../../models/model_spec.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../utils/multimodal_input_utils.dart';
 import '../../../../utils/mcp_structured_image.dart';
@@ -92,13 +91,14 @@ Stream<StreamChunk> sendClaudeStream(
   }
 
   final spec = ModelSpecResolver.instance.spec(config, modelId);
-  final canImageInput = spec.input.contains(Modality.image);
+  final canImageInput = spec.supportsImageInput;
   final history = ClaudeHistory(
     replayServerToolBlocks: replayServerToolBlocks,
     skipRedactedThinkingBlocks: skipRedactedThinkingBlocks,
     reasoningReplay: spec.reasoning.replay,
     skipImageParsing: skipImageParsing,
     canImageInput: canImageInput,
+    canPdfInput: spec.supportsPdfInput,
     nativeInputs: NativeInputAttachments(
       config: config,
       spec: spec,
@@ -700,6 +700,9 @@ Stream<StreamChunk> sendClaudeStream(
             metadata: res?.metadata,
             toolCallId: tool.id,
             canImageInput: canImageInput,
+            canAudioInput: false,
+            canVideoInput: false,
+            canPdfInput: spec.supportsPdfInput,
           )).claudeContent,
         });
       }
@@ -730,6 +733,9 @@ Stream<StreamChunk> sendClaudeStream(
                     metadata: item.metadata,
                     toolCallId: item.call.id,
                     canImageInput: canImageInput,
+                    canAudioInput: false,
+                    canVideoInput: false,
+                    canPdfInput: spec.supportsPdfInput,
                   )).claudeContent,
                 },
             ];

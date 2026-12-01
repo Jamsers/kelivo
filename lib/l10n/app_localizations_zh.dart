@@ -10059,6 +10059,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get workspaceToolTitleViewImage => '查看图片';
 
   @override
+  String get workspaceToolTitleListenAudio => '收听音频';
+
+  @override
+  String get workspaceToolTitleWatchVideo => '观看视频';
+
+  @override
+  String get workspaceToolTitleReadPdf => '读取 PDF';
+
+  @override
   String get workspaceToolTitleWriteFile => '写入文件';
 
   @override
@@ -11330,6 +11339,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workspaceToolHelpViewImage => '让模型查看工作区图片或公网链接中的图片。';
+
+  @override
+  String get workspaceToolHelpListenAudio => '让模型收听工作区音频或公网链接中的音频。';
+
+  @override
+  String get workspaceToolHelpWatchVideo => '让模型观看工作区视频或公网链接中的视频。';
+
+  @override
+  String get workspaceToolHelpReadPdf => '让模型读取工作区 PDF 或公网链接中的 PDF。';
 
   @override
   String get workspaceToolHelpWrite => '创建文件或覆盖文件内容。';
@@ -26797,6 +26815,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get workspaceToolTitleViewImage => '查看图片';
 
   @override
+  String get workspaceToolTitleListenAudio => '收听音频';
+
+  @override
+  String get workspaceToolTitleWatchVideo => '观看视频';
+
+  @override
+  String get workspaceToolTitleReadPdf => '读取 PDF';
+
+  @override
   String get workspaceToolTitleWriteFile => '写入文件';
 
   @override
@@ -28068,6 +28095,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get workspaceToolHelpViewImage => '让模型查看工作区图片或公网链接中的图片。';
+
+  @override
+  String get workspaceToolHelpListenAudio => '让模型收听工作区音频或公网链接中的音频。';
+
+  @override
+  String get workspaceToolHelpWatchVideo => '让模型观看工作区视频或公网链接中的视频。';
+
+  @override
+  String get workspaceToolHelpReadPdf => '让模型读取工作区 PDF 或公网链接中的 PDF。';
 
   @override
   String get workspaceToolHelpWrite => '创建文件或覆盖文件内容。';
