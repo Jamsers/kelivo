@@ -1024,7 +1024,10 @@ void main() {
           '(Image omitted: unavailable, invalid, unsupported, or too large.)',
         ),
       ]);
-      expect(media.imageUrls, ['data:image/png;base64,$_png']);
+      // Auto-convert (default on) stores the PNG as WebP; replay delivers it.
+      expect(media.imageUrls, hasLength(1));
+      expect(media.imageUrls.single, startsWith('data:image/webp;base64,'));
+      expect(raw.imageUris.single, endsWith('.webp'));
     },
   );
 
@@ -1090,7 +1093,12 @@ void main() {
       stored.content,
       metadata: metadata,
     );
-    expect(media.imageUrls, List.filled(2, 'data:image/png;base64,$_png'));
+    expect(media.imageUrls, hasLength(2));
+    expect(
+      media.imageUrls.every((u) => u.startsWith('data:image/webp;base64,')),
+      isTrue,
+    );
+    expect(first, endsWith('.webp'));
   });
 }
 

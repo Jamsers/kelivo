@@ -297,7 +297,12 @@ class McpMediaSnapshot {
     }
   }
 
-  static Future<String?> readDataUrl(String uri, {String? cacheKey}) async {
+  static Future<String?> readDataUrl(
+    String uri, {
+    String? cacheKey,
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
     try {
@@ -307,7 +312,21 @@ class McpMediaSnapshot {
         final mime = inferMediaMimeFromSource(uri);
         if (mime.isEmpty) return null;
         cancellation?.throwIfCancelled();
-        return 'data:$mime;base64,${base64Encode(bytes)}';
+        var outBytes = bytes;
+        var outMime = mime;
+        if (autoConvert && (isAudioMime(mime) || isVideoMime(mime))) {
+          final converted = await ToolMedia.maybeConvert(
+            bytes: bytes,
+            mime: mime,
+            sourceName: p.basename(uri),
+            autoConvert: true,
+            conversationId: conversationId,
+          );
+          outBytes = converted.bytes;
+          outMime = converted.mime;
+        }
+        cancellation?.throwIfCancelled();
+        return 'data:$outMime;base64,${base64Encode(outBytes)}';
       }
       if (uri.startsWith('data:')) {
         final mime = inferMediaMimeFromSource(uri);

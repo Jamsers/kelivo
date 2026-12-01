@@ -138,6 +138,7 @@ class RequestImageContext {
     this.omitUserImages = false,
     this.omitImages = false,
     this.viewImageUris = const {},
+    this.autoConvert = false,
   }) : canRecall =
            canRecall && canImageInput && settings.allowRecall && !omitImages,
        images = List.of(images),
@@ -171,6 +172,10 @@ class RequestImageContext {
   /// A user-requested image-free retry. Applies to every HTTP/tool round only
   /// within this generation; original attachments and settings are untouched.
   final bool omitImages;
+
+  /// Per-chat auto-conversion for fresh remote fetches (WebP when on).
+  /// Stored snapshots replay verbatim; only new remote bytes consult this.
+  final bool autoConvert;
   int lastRequestImageCount = 0;
   final Set<String> viewImageUris;
   final activeHandles = <String>{};
@@ -850,6 +855,7 @@ class RequestImageContext {
           return McpImageSnapshot.readDataUrl(
             source.uri,
             cacheKey: source.materializationKey ?? source.key,
+            autoConvert: autoConvert,
           );
         }
         return tryEncodeBase64DataUrl(
@@ -860,12 +866,14 @@ class RequestImageContext {
       return McpImageSnapshot.readDataUrl(
         source.uri,
         cacheKey: source.materializationKey ?? source.key,
+        autoConvert: autoConvert,
       );
     }
     if (isRemoteHttpUrl(source.uri) && inlineRemoteUsers) {
       return McpImageSnapshot.readDataUrl(
         source.uri,
         cacheKey: source.materializationKey ?? source.key,
+        autoConvert: autoConvert,
       );
     }
     if (source.uri.startsWith('data:') || isRemoteHttpUrl(source.uri)) {
@@ -1893,11 +1901,13 @@ class RequestImageContext {
         ? await McpImageSnapshot.readDataUrl(
             image.uri,
             cacheKey: image.materializationKey ?? image.key,
+            autoConvert: autoConvert,
           )
         : await _load(image);
     if (data == null || !data.startsWith('data:')) return null;
     final saved = await McpImageSnapshot.save(
       data.substring(data.indexOf(',') + 1),
+      autoConvert: autoConvert,
     );
     return saved == null ? null : SandboxPathResolver.resolveForIo(saved);
   }

@@ -334,13 +334,25 @@ class McpImageSnapshot {
   static final _urlReads =
       <String, ({Future<String?> future, ToolCallCancellation? owner})>{};
 
-  static Future<String?> readDataUrl(String uri, {String? cacheKey}) async {
+  static Future<String?> readDataUrl(
+    String uri, {
+    String? cacheKey,
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     if (cacheKey == null ||
         !(uri.startsWith('http://') || uri.startsWith('https://'))) {
-      return _readDataUrl(uri, cacheKey: cacheKey);
+      return _readDataUrl(
+        uri,
+        cacheKey: cacheKey,
+        autoConvert: autoConvert,
+        conversationId: conversationId,
+      );
     }
     final cancellation = ToolCallCancellation.current;
-    final key = '$cacheKey|$uri';
+    // The URL-read slot is per occurrence + conversion choice: a chat whose
+    // toggle flips must not inherit a concurrently cached PNG.
+    final key = '$cacheKey|$uri|${autoConvert ? 'a' : 'v'}';
     while (true) {
       cancellation?.throwIfCancelled();
       final existing = _urlReads[key];
@@ -374,7 +386,12 @@ class McpImageSnapshot {
           continue;
         }
       }
-      final read = _readDataUrl(uri, cacheKey: cacheKey);
+      final read = _readDataUrl(
+        uri,
+        cacheKey: cacheKey,
+        autoConvert: autoConvert,
+        conversationId: conversationId,
+      );
       _urlReads[key] = (future: read, owner: cancellation);
       try {
         final result = await read;
@@ -386,7 +403,12 @@ class McpImageSnapshot {
     }
   }
 
-  static Future<String?> _readDataUrl(String uri, {String? cacheKey}) async {
+  static Future<String?> _readDataUrl(
+    String uri, {
+    String? cacheKey,
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
     try {
@@ -399,7 +421,13 @@ class McpImageSnapshot {
                 p.join(
                   (await AppDirectories.getCacheDirectory()).path,
                   'image_context',
-                  sha256.convert(utf8.encode('$cacheKey|$uri')).toString(),
+                  sha256
+                      .convert(
+                        utf8.encode(
+                          '$cacheKey|$uri|${autoConvert ? 'a' : 'v'}',
+                        ),
+                      )
+                      .toString(),
                 ),
               );
         if (cache != null && await cache.exists()) {
@@ -422,10 +450,12 @@ class McpImageSnapshot {
           if (hostPath != null) await File(hostPath).delete();
         } catch (_) {}
         // Stored snapshots replay verbatim (never re-encode); fresh remote
-        // bytes keep the bounded PNG/JPEG normalization.
+        // bytes convert to the composer WebP target when auto-convert is on,
+        // otherwise keep the bounded PNG/JPEG normalization.
         final image = await ToolImage.fromBytes(
           bytes,
           maxInputBytes: ToolImage.maxTransportBytes,
+          compressWebP: autoConvert,
         );
         cancellation?.throwIfCancelled();
         final data = 'data:${image.mime};base64,${base64Encode(image.bytes)}';

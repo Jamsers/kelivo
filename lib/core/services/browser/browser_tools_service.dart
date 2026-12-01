@@ -388,6 +388,7 @@ class BrowserToolsService {
     Map<String, dynamic> arguments, {
     bool capturePreview = true,
     bool temporary = false,
+    bool autoConvert = false,
   }) async {
     final action = arguments['action']?.toString() ?? '';
     String? affectedTabId;
@@ -430,6 +431,7 @@ class BrowserToolsService {
           capturePreview,
           temporary,
           (id) => affectedTabId = id,
+          autoConvert: autoConvert,
         ),
       );
     } catch (error) {
@@ -478,8 +480,9 @@ class BrowserToolsService {
     Map<String, dynamic> args,
     bool capturePreview,
     bool temporary,
-    void Function(String id) onTab,
-  ) async {
+    void Function(String id) onTab, {
+    bool autoConvert = false,
+  }) async {
     ToolCallCancellation.current?.throwIfCancelled();
     String tabId;
     var createdTab = false;
@@ -679,6 +682,8 @@ class BrowserToolsService {
           final saved = await McpImageSnapshot.saveBytes(
             bytes,
             deduplicate: !temporary,
+            autoConvert: autoConvert,
+            conversationId: sessionId,
           );
           if (saved == null) {
             throw const BrowserFailure(
@@ -721,6 +726,8 @@ class BrowserToolsService {
           final saved = await McpImageSnapshot.saveBytes(
             bytes,
             deduplicate: true,
+            autoConvert: autoConvert,
+            conversationId: sessionId,
           );
           preview = saved?.uri;
           _savedPreviews[bytes] = preview;

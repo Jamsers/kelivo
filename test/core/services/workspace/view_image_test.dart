@@ -264,11 +264,11 @@ void main() {
         result.content,
         metadata: result.metadata,
       );
-      final decoded = img.decodePng(
+      final decoded = img.decodeImage(
         Uri.parse(media.imageUrls.single).data!.contentAsBytes(),
       )!;
       expect((decoded.width, decoded.height), (9, 5));
-      expect(decoded.getPixel(0, 0).r, 255);
+      expect(decoded.getPixel(0, 0).r, greaterThan(200));
     });
 
     test(

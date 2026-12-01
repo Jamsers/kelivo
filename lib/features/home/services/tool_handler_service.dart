@@ -22,6 +22,7 @@ import '../../../core/services/api/builtin_tools.dart' as native_tools;
 import '../../../core/services/api/json_schema_utils.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/models/media_binding.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
@@ -816,11 +817,16 @@ class ToolHandlerService {
                 tool: name,
               );
             }
+            final browserAutoConvert = MediaAutoConvertBinding.fromExtras(
+              permissionChat?.getConversation(conversationId)?.extras ??
+                  const <String, dynamic>{},
+            ).autoConvert;
             return await BrowserToolsService().handle(
               conversationId,
               args,
               capturePreview: settings.showBrowserPageCards,
               temporary: _isTemporaryConversation(conversationId),
+              autoConvert: browserAutoConvert,
             );
           }
           if (workspaceContext != null &&

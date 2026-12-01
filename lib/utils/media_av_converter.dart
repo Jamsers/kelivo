@@ -199,7 +199,22 @@ class MediaAvConverter {
       if (width == null || height == null) return false;
       var fps = frameRate(stream.getRealFrameRate() ?? '');
       if (fps == 0) fps = frameRate(stream.getAverageFrameRate() ?? '');
-      return videoCompliant(width: width, height: height, fps: fps);
+      if (!videoCompliant(width: width, height: height, fps: fps)) {
+        return false;
+      }
+      // Must already be the conversion target: MP4 container, H.264 video,
+      // AAC mono audio. A 540p/4fps WebM or stereo MP4 still converts.
+      final format = (info.getFormat() ?? '').toLowerCase();
+      if (!format.contains('mp4')) return false;
+      final videoCodec = (stream.getCodec() ?? '').toLowerCase();
+      if (videoCodec != 'h264') return false;
+      final audioStream = _firstStream(info, 'audio');
+      if (audioStream == null) return false;
+      final audioCodec = (audioStream.getCodec() ?? '').toLowerCase();
+      if (audioCodec != 'aac') return false;
+      final channels = audioStream.getNumberProperty('channels')?.toInt();
+      if (channels != 1) return false;
+      return true;
     } catch (_) {
       return false;
     }

@@ -158,12 +158,14 @@ class ImageCompressor {
 
   static int _backgroundSerial = 0;
 
-  /// Returns a smaller WebP/JPEG, or `null` when compression should be skipped.
+  /// Returns converted WebP/JPEG, or `null` when conversion should be
+  /// skipped. Auto-convert (WebP) always converts unless already at target.
   static Future<Uint8List?> compressBytes(
     Uint8List bytes,
     ImageCompressConfig config,
   ) async {
-    if (!config.enabled || bytes.lengthInBytes < kMinBytesToCompress) {
+    if (!config.enabled ||
+        (!config.webpMode && bytes.lengthInBytes < kMinBytesToCompress)) {
       return null;
     }
 
@@ -334,7 +336,8 @@ Uint8List? _compressWebpTask(_CompressTaskParams params) {
       lossless: false,
       quality: params.quality.clamp(0, 100),
     );
-    if (out.lengthInBytes >= params.bytes.lengthInBytes) return null;
+    // Auto-convert always emits the WebP target (even when marginally larger
+    // than a tiny source) so every model-bound image meets the spec.
     return out;
   } catch (_) {
     return null;

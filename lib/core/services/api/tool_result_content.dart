@@ -122,7 +122,10 @@ class ToolResultContent {
         images = <String>[];
         for (final uri in imageUris) {
           final url = workspace == null
-              ? await McpImageSnapshot.readDataUrl(uri)
+              ? await McpImageSnapshot.readDataUrl(
+                  uri,
+                  autoConvert: imageContext?.autoConvert ?? false,
+                )
               : await tryEncodeBase64DataUrl(uri);
           if (url != null) images.add(url);
         }
@@ -150,7 +153,10 @@ class ToolResultContent {
       final urls = <String>[];
       for (final uri in uris) {
         final url = workspace == null
-            ? await McpMediaSnapshot.readDataUrl(uri)
+            ? await McpMediaSnapshot.readDataUrl(
+                uri,
+                autoConvert: imageContext?.autoConvert ?? false,
+              )
             : await tryEncodeBase64DataUrl(uri);
         if (url != null) urls.add(url);
       }

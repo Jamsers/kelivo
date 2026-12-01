@@ -33,6 +33,7 @@ import '../../../core/services/api/reasoning/reasoning_dialects.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/models/media_binding.dart';
 import '../../../core/services/chat/document_text_extractor.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../core/services/logging/context_logger.dart';
@@ -675,6 +676,10 @@ class MessageGenerationService {
             modelId.toLowerCase().startsWith('claude-'));
     return RequestImageContext(
       settings: imageSettings,
+      autoConvert: MediaAutoConvertBinding.fromExtras(
+        chatService.getConversation(conversationId)?.extras ??
+            const <String, dynamic>{},
+      ).autoConvert,
       images: await RequestImageContext.collectHistory(
         history,
         parseMarkdownImages: settings.sendMarkdownImageLinksAsImages,

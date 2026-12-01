@@ -294,39 +294,46 @@ class ToolImage {
       if (frame == null) {
         throw const ToolImageException('Image could not be decoded');
       }
-      // Already suitable snapshots retain their bytes on every history replay.
-      if ((decoder.format == img.ImageFormat.png ||
-              decoder.format == img.ImageFormat.jpg ||
-              (!compressWebP && decoder.format == img.ImageFormat.webp)) &&
-          info.numFrames == 1 &&
-          frame.width <= maxLongEdge &&
-          frame.height <= maxLongEdge &&
-          bytes.length <= maxEncodedBytes &&
+      final orientationOk =
           (jpegOrientation == null || jpegOrientation == 1) &&
           (!frame.exif.imageIfd.hasOrientation ||
-              frame.exif.imageIfd.orientation == 1)) {
-        return ToolImage(
-          bytes,
-          switch (decoder.format) {
-            img.ImageFormat.png => 'image/png',
-            img.ImageFormat.webp => 'image/webp',
-            _ => 'image/jpeg',
-          },
-          frame.width,
-          frame.height,
-        );
+              frame.exif.imageIfd.orientation == 1);
+      final frameShort = frame.width < frame.height
+          ? frame.width
+          : frame.height;
+      if (!compressWebP) {
+        // Bounded snapshot: already-suitable PNG/JPEG/WebP bytes are reused.
+        // (The WebP decoder reports numFrames 0 for a single frame, 2 for
+        // animated, so "at most 1" means single-frame.)
+        if ((decoder.format == img.ImageFormat.png ||
+                decoder.format == img.ImageFormat.jpg ||
+                decoder.format == img.ImageFormat.webp) &&
+            info.numFrames <= 1 &&
+            frame.width <= maxLongEdge &&
+            frame.height <= maxLongEdge &&
+            bytes.length <= maxEncodedBytes &&
+            orientationOk) {
+          return ToolImage(
+            bytes,
+            switch (decoder.format) {
+              img.ImageFormat.png => 'image/png',
+              img.ImageFormat.webp => 'image/webp',
+              _ => 'image/jpeg',
+            },
+            frame.width,
+            frame.height,
+          );
+        }
+      } else if (decoder.format == img.ImageFormat.webp &&
+          info.numFrames <= 1 &&
+          frameShort <= webpShortSide &&
+          bytes.length <= maxEncodedBytes &&
+          orientationOk) {
+        // Auto-convert is on but the image is already at the WebP target.
+        return ToolImage(bytes, 'image/webp', frame.width, frame.height);
       }
       var image = img.bakeOrientation(frame);
       image.exif.clear();
-      // Already at the converter's WebP target: keep bytes verbatim.
-      if (compressWebP &&
-          decoder.format == img.ImageFormat.webp &&
-          info.numFrames == 1) {
-        final short = image.width < image.height ? image.width : image.height;
-        if (short <= webpShortSide) {
-          return ToolImage(bytes, 'image/webp', image.width, image.height);
-        }
-      }
       if (compressWebP) {
         // Composer target: short-side WebP q80. Cap the stored size to the
         // provider comfort bound, trying lower qualities if needed.
@@ -362,12 +369,12 @@ class ToolImage {
             lossless: false,
             quality: quality.clamp(0, 100),
           );
-          if (webp.length <= maxEncodedBytes && webp.length < bytes.length) {
+          if (webp.length <= maxEncodedBytes) {
             return ToolImage(webp, 'image/webp', image.width, image.height);
           }
         }
-        // Fall through to the PNG/JPEG path if WebP cannot beat the size
-        // bound; a decoded image is never silently discarded.
+        // Fall through to the PNG/JPEG path only if even the lowest WebP
+        // quality exceeds the stored bound (pathological noise).
       }
       final (width, height) = _snapshotSize(image.width, image.height);
       if (width != image.width || height != image.height) {
