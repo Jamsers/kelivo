@@ -94,6 +94,29 @@ void main() {
     expect(ToolMedia.extensionForMime('application/pdf'), 'pdf');
   });
 
+  test('readAndConvertFile returns small files verbatim', () async {
+    final file = File('${directory.path}/small.mp4');
+    final bytes = Uint8List.fromList([0, 1, 2, 3, 4, 5]);
+    await file.writeAsBytes(bytes);
+    final read = await ToolMedia.readAndConvertFile(
+      hostPath: file.path,
+      kind: ToolMediaKind.video,
+      autoConvert: false,
+      conversationId: 'c',
+    );
+    expect(read.bytes, bytes);
+    expect(read.mime, 'video/mp4');
+    expect(
+      () => ToolMedia.readAndConvertFile(
+        hostPath: file.path,
+        kind: ToolMediaKind.audio,
+        autoConvert: false,
+        conversationId: 'c',
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
+
   test('maybeConvert is verbatim when disabled or converter fails', () async {
     final bytes = Uint8List.fromList([0xff, 0xfb, 0x90, 0x00]);
     final off = await ToolMedia.maybeConvert(

@@ -83,10 +83,12 @@ class McpMediaSnapshot {
     cancellation?.throwIfCancelled();
     var normalized = mime.split(';').first.trim().toLowerCase();
     var ext = _extensionForMime(normalized);
-    if (ext == null || bytes.isEmpty || bytes.length > ToolImage.maxFileBytes) {
+    if (ext == null || bytes.isEmpty) {
       return null;
     }
     if (autoConvert && (isAudioMime(normalized) || isVideoMime(normalized))) {
+      // Convert before enforcing the snapshot cap: oversize MCP payloads
+      // become small MP3/MP4s instead of being dropped up front.
       final converted = await ToolMedia.maybeConvert(
         bytes: bytes,
         mime: normalized,
@@ -97,11 +99,9 @@ class McpMediaSnapshot {
       bytes = converted.bytes;
       normalized = converted.mime;
       ext = _extensionForMime(normalized);
-      if (ext == null ||
-          bytes.isEmpty ||
-          bytes.length > ToolImage.maxFileBytes) {
-        return null;
-      }
+    }
+    if (ext == null || bytes.isEmpty || bytes.length > ToolImage.maxFileBytes) {
+      return null;
     }
     try {
       final directory = await AppDirectories.getImagesDirectory();

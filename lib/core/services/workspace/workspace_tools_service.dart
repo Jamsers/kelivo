@@ -1111,45 +1111,55 @@ class WorkspaceToolsService {
     try {
       final url = Uri.tryParse(path.trim());
       ResolvedPath? resolved;
-      final Uint8List bytes;
-      final String source;
+      late final Uint8List bytes;
+      late final String mime;
       if (url != null &&
           url.hasAuthority &&
           (url.isScheme('http') || url.isScheme('https'))) {
-        bytes = await downloadWorkspaceImage(
+        final downloaded = await downloadWorkspaceImage(
           url,
           checkAccess: access.permission.check,
         );
-        source = url.toString();
+        final source = url.toString();
         access.permission.check();
+        // URL downloads cannot be converted from the source path, so decode
+        // them first and convert from memory.
+        final validated = ToolMedia.validate(
+          bytes: downloaded,
+          kind: kind,
+          source: source,
+        );
+        final converted = await ToolMedia.maybeConvert(
+          bytes: downloaded,
+          mime: validated,
+          sourceName: p.basename(url.path),
+          autoConvert: ctx.autoConvert,
+          conversationId: ctx.conversationId ?? '',
+        );
+        ToolCallCancellation.current?.throwIfCancelled();
+        bytes = converted.bytes;
+        mime = converted.mime;
       } else {
         resolved = await access.resolve(path, ctx.cwd);
         ToolCallCancellation.current?.throwIfCancelled();
         if (ctx.paths.sandboxed && resolved.zone == WorkspaceZone.outside) {
           throw const PathResolutionException('Path is outside sandbox zones');
         }
-        bytes = await ToolMedia.readBytes(resolved.hostPath);
-        source = resolved.hostPath;
+        // Convert before enforcing the snapshot cap: oversize workspace
+        // videos get a chance to become small MP4s instead of failing with
+        // the 20 MiB limit before the converter runs.
+        final local = await ToolMedia.readAndConvertFile(
+          hostPath: resolved.hostPath,
+          kind: kind,
+          autoConvert: ctx.autoConvert,
+          conversationId: ctx.conversationId ?? '',
+        );
+        ToolCallCancellation.current?.throwIfCancelled();
+        bytes = local.bytes;
+        mime = local.mime;
       }
-      ToolCallCancellation.current?.throwIfCancelled();
-      final validated = ToolMedia.validate(
-        bytes: bytes,
-        kind: kind,
-        source: source,
-      );
-      final converted = await ToolMedia.maybeConvert(
-        bytes: bytes,
-        mime: validated,
-        sourceName: p.basename(source),
-        autoConvert: ctx.autoConvert,
-        conversationId: ctx.conversationId ?? '',
-      );
-      ToolCallCancellation.current?.throwIfCancelled();
-      // A converted container keeps its category but may change format
-      // (e.g. FLAC -> MP3); snapshot the converted bytes under the new MIME.
-      final mime = converted.mime;
       final uri = await _snapshotMedia(
-        bytes: converted.bytes,
+        bytes: bytes,
         mime: mime,
         prefix: prefix,
       );

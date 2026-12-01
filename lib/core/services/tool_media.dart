@@ -77,6 +77,64 @@ abstract final class ToolMedia {
     }
   }
 
+  /// Read a local AV file, converting it before the size cap when enabled.
+  ///
+  /// The composer converts whole files on disk (no pre-cap); doing the same
+  /// here keeps oversize workspace videos conveyable instead of failing with
+  /// "exceeds the 20 MiB file limit" before the converter ever runs. The
+  /// original file stays untouched. Verbatim (converted/compliant/absent)
+  /// reads enforce the cap via [readBytes].
+  static Future<({Uint8List bytes, String mime})> readAndConvertFile({
+    required String hostPath,
+    required ToolMediaKind kind,
+    required bool autoConvert,
+    required String conversationId,
+  }) async {
+    final declaredMime = inferMediaMimeFromSource(hostPath);
+    final categoryOk = switch (kind) {
+      ToolMediaKind.audio => isAudioMime(declaredMime),
+      ToolMediaKind.video => isVideoMime(declaredMime),
+      ToolMediaKind.document => isPdfMime(declaredMime),
+    };
+    if (!categoryOk) {
+      final bytes = await readBytes(hostPath);
+      return (
+        bytes: bytes,
+        mime: validate(bytes: bytes, kind: kind, source: hostPath),
+      );
+    }
+    if (autoConvert &&
+        (isAudioMime(declaredMime) || isVideoMime(declaredMime))) {
+      ToolCallCancellation.current?.throwIfCancelled();
+      final cancellation = ToolCallCancellation.current;
+      final unregister = cancellation?.onCancel(
+        () => MediaAvConverter.cancel(hostPath),
+      );
+      late final ({String path, String mime, String fileName})? converted;
+      try {
+        converted = await MediaAvConverter.convert(
+          hostPath,
+          p.basename(hostPath),
+          declaredMime,
+          await AppDirectories.getUploadDirectory(),
+          conversationId: conversationId,
+        );
+      } finally {
+        unregister?.call();
+      }
+      cancellation?.throwIfCancelled();
+      if (converted != null && !MediaAvConverter.isCancelled(hostPath)) {
+        final out = await readBytes(converted.path);
+        return (bytes: out, mime: converted.mime);
+      }
+    }
+    final bytes = await readBytes(hostPath);
+    return (
+      bytes: bytes,
+      mime: validate(bytes: bytes, kind: kind, source: hostPath),
+    );
+  }
+
   /// Bring audio/video bytes to the composer auto-convert target (mono MP3 /
   /// 540p MP4) when [autoConvert] is on. PDFs and compliant/absent-converter
   /// inputs return verbatim; converter failure never fails the tool call.
