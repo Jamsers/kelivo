@@ -308,7 +308,7 @@ class WorkspaceToolsService {
         [
           'Listen to a local audio file or a direct public HTTP(S) audio URL.',
           'Local paths: ${vocab.join(', ')}. Supports WAV, MP3, M4A, AAC, FLAC, OGG, OPUS, AIFF, and PCM.',
-          'Returns audio content to inspect. Files over 20 MiB are rejected.',
+          'Returns audio content to inspect. Audio over 20 MiB is auto-converted (mono MP3) when auto-convert is enabled, so it is kept under the snapshot limit; do not pre-convert with shell.',
         ],
         {
           'path': {
@@ -323,7 +323,7 @@ class WorkspaceToolsService {
         [
           'Watch a local video file or a direct public HTTP(S) video URL.',
           'Local paths: ${vocab.join(', ')}. Supports MP4, MPG, MOV, AVI, MKV, WEBM, and 3GP.',
-          'Returns video content to inspect. Files over 20 MiB are rejected.',
+          'Returns video content to inspect. Video over 20 MiB is auto-converted (540p MP4) when auto-convert is enabled, so it is kept under the snapshot limit; do not pre-convert with shell.',
         ],
         {
           'path': {
