@@ -94,6 +94,39 @@ void main() {
     expect(ToolMedia.extensionForMime('application/pdf'), 'pdf');
   });
 
+  test('maybeConvert is verbatim when disabled or converter fails', () async {
+    final bytes = Uint8List.fromList([0xff, 0xfb, 0x90, 0x00]);
+    final off = await ToolMedia.maybeConvert(
+      bytes: bytes,
+      mime: 'audio/mpeg',
+      sourceName: 'voice.mp3',
+      autoConvert: false,
+      conversationId: 'c',
+    );
+    expect(off.bytes, bytes);
+    expect(off.mime, 'audio/mpeg');
+    // On test VMs without ffmpeg the converter fails closed to verbatim;
+    // PDFs never convert.
+    final on = await ToolMedia.maybeConvert(
+      bytes: bytes,
+      mime: 'audio/mpeg',
+      sourceName: 'voice.mp3',
+      autoConvert: true,
+      conversationId: 'c',
+    );
+    expect(on.bytes, bytes);
+    expect(on.mime, 'audio/mpeg');
+    final pdf = await ToolMedia.maybeConvert(
+      bytes: bytes,
+      mime: 'application/pdf',
+      sourceName: 'doc.pdf',
+      autoConvert: true,
+      conversationId: 'c',
+    );
+    expect(pdf.bytes, bytes);
+    expect(pdf.mime, 'application/pdf');
+  });
+
   test('ToolResultContent delivers audio as a data URL', () async {
     final file = File('${directory.path}/images/mcp_audio_voice.mp3');
     final bytes = Uint8List.fromList([0xff, 0xfb, 0x90, 0x00]);

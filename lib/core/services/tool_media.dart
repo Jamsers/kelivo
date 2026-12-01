@@ -1,7 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import '../../utils/app_directories.dart';
+import '../../utils/media_av_converter.dart';
 import '../utils/multimodal_input_utils.dart';
+import 'api/tool_call_cancellation.dart';
 import 'tool_image.dart';
 
 enum ToolMediaKind { audio, video, document }
@@ -68,6 +74,72 @@ abstract final class ToolMedia {
           throw const ToolImageException('Unsupported PDF document.');
         }
         return 'application/pdf';
+    }
+  }
+
+  /// Bring audio/video bytes to the composer auto-convert target (mono MP3 /
+  /// 540p MP4) when [autoConvert] is on. PDFs and compliant/absent-converter
+  /// inputs return verbatim; converter failure never fails the tool call.
+  static Future<({Uint8List bytes, String mime})> maybeConvert({
+    required Uint8List bytes,
+    required String mime,
+    required String sourceName,
+    required bool autoConvert,
+    required String conversationId,
+  }) async {
+    final normalized = mime.split(';').first.trim().toLowerCase();
+    if (!autoConvert ||
+        bytes.isEmpty ||
+        !(isAudioMime(normalized) || isVideoMime(normalized))) {
+      return (bytes: bytes, mime: normalized);
+    }
+    ToolCallCancellation.current?.throwIfCancelled();
+    final ext = extensionForMime(normalized);
+    final baseName = sourceName.trim().isEmpty ? 'media' : sourceName.trim();
+    final fileName = p.extension(baseName).isEmpty
+        ? '$baseName.$ext'
+        : p.basename(baseName);
+    File? source;
+    try {
+      final cacheDir = await AppDirectories.getCacheDirectory();
+      final srcDir = Directory(p.join(cacheDir.path, 'media_src'));
+      await srcDir.create(recursive: true);
+      source = File(p.join(srcDir.path, 'src_${const Uuid().v4()}.$ext'));
+      await source.writeAsBytes(bytes);
+      final cancellation = ToolCallCancellation.current;
+      final unregister = cancellation?.onCancel(
+        () => MediaAvConverter.cancel(source!.path),
+      );
+      late final ({String path, String mime, String fileName})? converted;
+      try {
+        converted = await MediaAvConverter.convert(
+          source.path,
+          fileName,
+          normalized,
+          await AppDirectories.getUploadDirectory(),
+          conversationId: conversationId,
+        );
+      } finally {
+        unregister?.call();
+      }
+      cancellation?.throwIfCancelled();
+      if (converted == null || MediaAvConverter.isCancelled(source.path)) {
+        return (bytes: bytes, mime: normalized);
+      }
+      final out = await File(converted.path).readAsBytes();
+      if (out.isEmpty || out.length > maxFileBytes) {
+        return (bytes: bytes, mime: normalized);
+      }
+      return (bytes: out, mime: converted.mime);
+    } catch (_) {
+      // A cancelled conversion must still surface; every converter failure
+      // (missing ffmpeg, undecodable stream) falls back to verbatim bytes.
+      ToolCallCancellation.current?.throwIfCancelled();
+      return (bytes: bytes, mime: normalized);
+    } finally {
+      try {
+        await source?.delete();
+      } catch (_) {}
     }
   }
 

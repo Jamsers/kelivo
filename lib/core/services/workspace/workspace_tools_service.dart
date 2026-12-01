@@ -13,6 +13,7 @@ import '../../../utils/sandbox_path_resolver.dart';
 import '../api/tool_call_cancellation.dart';
 import '../tool_image.dart';
 import '../tool_media.dart';
+import '../../models/media_binding.dart';
 import '../../models/workspace_binding.dart';
 import '../../models/external_mount.dart';
 import '../../models/environment_variable.dart';
@@ -181,6 +182,9 @@ class WorkspaceToolsService {
       assistantId: conversation.assistantId,
       runtimeStatus: status,
       runtimeRegistered: runtime != null,
+      autoConvert: MediaAutoConvertBinding.fromExtras(
+        conversation.extras,
+      ).autoConvert,
     );
   }
 
@@ -1128,9 +1132,24 @@ class WorkspaceToolsService {
         source = resolved.hostPath;
       }
       ToolCallCancellation.current?.throwIfCancelled();
-      final mime = ToolMedia.validate(bytes: bytes, kind: kind, source: source);
-      final uri = await _snapshotMedia(
+      final validated = ToolMedia.validate(
         bytes: bytes,
+        kind: kind,
+        source: source,
+      );
+      final converted = await ToolMedia.maybeConvert(
+        bytes: bytes,
+        mime: validated,
+        sourceName: p.basename(source),
+        autoConvert: ctx.autoConvert,
+        conversationId: ctx.conversationId ?? '',
+      );
+      ToolCallCancellation.current?.throwIfCancelled();
+      // A converted container keeps its category but may change format
+      // (e.g. FLAC -> MP3); snapshot the converted bytes under the new MIME.
+      final mime = converted.mime;
+      final uri = await _snapshotMedia(
+        bytes: converted.bytes,
         mime: mime,
         prefix: prefix,
       );

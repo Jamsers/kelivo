@@ -21,6 +21,7 @@ class WorkspaceToolContext {
     this.runtimeStatus,
     this.runtimeRegistered = false,
     this.skillsOnly = false,
+    this.autoConvert = true,
   });
 
   /// Sandboxed `read_file` over `/skills` when no workspace is bound.
@@ -67,6 +68,10 @@ class WorkspaceToolContext {
   final RuntimeStatus? runtimeStatus;
   final bool runtimeRegistered;
   final bool skillsOnly;
+
+  /// Per-conversation auto-conversion of tool-ingested audio/video. Resolved
+  /// from the bound conversation's media binding at context build time.
+  final bool autoConvert;
 
   String get cwd {
     final raw = binding.cwd.isNotEmpty ? binding.cwd : workspace.defaultCwd;

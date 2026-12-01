@@ -11,6 +11,7 @@ import '../../../utils/sandbox_path_resolver.dart';
 import '../../utils/multimodal_input_utils.dart';
 import '../api/tool_call_cancellation.dart';
 import '../tool_image.dart';
+import '../tool_media.dart';
 
 /// MCP-owned media snapshots for audio, video, and PDF tool results.
 ///
@@ -44,7 +45,12 @@ class McpMediaSnapshot {
     }
   }
 
-  static Future<String?> save(String data, String mime) async {
+  static Future<String?> save(
+    String data,
+    String mime, {
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
     try {
@@ -55,20 +61,47 @@ class McpMediaSnapshot {
       final bytes = cleaned.contains('-') || cleaned.contains('_')
           ? base64Url.decode(cleaned)
           : base64Decode(cleaned);
-      return await saveBytes(bytes, mime);
+      return await saveBytes(
+        bytes,
+        mime,
+        autoConvert: autoConvert,
+        conversationId: conversationId,
+      );
     } catch (_) {
       cancellation?.throwIfCancelled();
       return null;
     }
   }
 
-  static Future<String?> saveBytes(Uint8List bytes, String mime) async {
+  static Future<String?> saveBytes(
+    Uint8List bytes,
+    String mime, {
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     cancellation?.throwIfCancelled();
-    final normalized = mime.split(';').first.trim().toLowerCase();
-    final ext = _extensionForMime(normalized);
+    var normalized = mime.split(';').first.trim().toLowerCase();
+    var ext = _extensionForMime(normalized);
     if (ext == null || bytes.isEmpty || bytes.length > ToolImage.maxFileBytes) {
       return null;
+    }
+    if (autoConvert && (isAudioMime(normalized) || isVideoMime(normalized))) {
+      final converted = await ToolMedia.maybeConvert(
+        bytes: bytes,
+        mime: normalized,
+        sourceName: 'mcp-media.$ext',
+        autoConvert: true,
+        conversationId: conversationId,
+      );
+      bytes = converted.bytes;
+      normalized = converted.mime;
+      ext = _extensionForMime(normalized);
+      if (ext == null ||
+          bytes.isEmpty ||
+          bytes.length > ToolImage.maxFileBytes) {
+        return null;
+      }
     }
     try {
       final directory = await AppDirectories.getImagesDirectory();
@@ -92,12 +125,22 @@ class McpMediaSnapshot {
 
   /// Materialize a remote URL once. The caller-supplied [mime] names the
   /// expected category; download aborts when the payload exceeds the cap.
-  static Future<String?> download(String url, String mime) async {
+  static Future<String?> download(
+    String url,
+    String mime, {
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final cancellation = ToolCallCancellation.current;
     try {
       final bytes = await _fetch(url);
       if (bytes == null) return null;
-      return await saveBytes(bytes, mime);
+      return await saveBytes(
+        bytes,
+        mime,
+        autoConvert: autoConvert,
+        conversationId: conversationId,
+      );
     } catch (_) {
       cancellation?.throwIfCancelled();
       return null;

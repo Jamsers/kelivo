@@ -7,6 +7,7 @@ import '../../models/conversation_mcp_settings.dart';
 import '../chat/chat_service.dart';
 import '../../providers/assistant_provider.dart';
 import '../../../utils/mcp_structured_image.dart';
+import '../../models/media_binding.dart';
 import '../../utils/multimodal_input_utils.dart';
 import '../api/tool_call_cancellation.dart';
 import 'mcp_image_snapshot.dart';
@@ -119,7 +120,14 @@ class McpToolService extends ChangeNotifier {
       }
       return const McpToolResult();
     }
-    return _flattenToolResult(res);
+    final conv = chat.getConversation(conversationId);
+    return _flattenToolResult(
+      res,
+      autoConvert: MediaAutoConvertBinding.fromExtras(
+        conv?.extras ?? const {},
+      ).autoConvert,
+      conversationId: conversationId,
+    );
   }
 
   Future<String> callToolTextForConversation(
@@ -187,7 +195,13 @@ class McpToolService extends ChangeNotifier {
             ),
           );
         }
-        return _flattenToolResult(res);
+        return _flattenToolResult(
+          res,
+          autoConvert: MediaAutoConvertBinding.fromExtras(
+            conversation?.extras ?? const {},
+          ).autoConvert,
+          conversationId: conversation?.id ?? '',
+        );
       }
     }
     return const McpToolResult();
@@ -287,7 +301,11 @@ class McpToolService extends ChangeNotifier {
     );
   }
 
-  Future<McpToolResult> _flattenToolResult(mcp.CallToolResult res) async {
+  Future<McpToolResult> _flattenToolResult(
+    mcp.CallToolResult res, {
+    bool autoConvert = false,
+    String conversationId = '',
+  }) async {
     final buf = StringBuffer();
     final imageUris = <String>[];
     final audioUris = <String>[];
@@ -302,7 +320,12 @@ class McpToolService extends ChangeNotifier {
           continue;
         }
         if (c is mcp.AudioContent) {
-          final uri = await McpMediaSnapshot.save(c.data, c.mimeType);
+          final uri = await McpMediaSnapshot.save(
+            c.data,
+            c.mimeType,
+            autoConvert: autoConvert,
+            conversationId: conversationId,
+          );
           if (uri != null && uri.isNotEmpty) {
             if (seen.add(uri)) audioUris.add(uri);
             if (buf.isNotEmpty && !_endsWithLineBreak(buf)) buf.writeln();
@@ -321,7 +344,12 @@ class McpToolService extends ChangeNotifier {
           String? saved;
           if (uri.startsWith('http://') || uri.startsWith('https://')) {
             if (isAudioMime(mime) || isVideoMime(mime) || isPdfMime(mime)) {
-              saved = await McpMediaSnapshot.download(uri, mime);
+              saved = await McpMediaSnapshot.download(
+                uri,
+                mime,
+                autoConvert: autoConvert,
+                conversationId: conversationId,
+              );
             }
           }
           if (saved != null && saved.isNotEmpty) {
@@ -361,7 +389,12 @@ class McpToolService extends ChangeNotifier {
                 continue;
               }
             } else {
-              saved = await McpMediaSnapshot.save(blob, mime);
+              saved = await McpMediaSnapshot.save(
+                blob,
+                mime,
+                autoConvert: autoConvert,
+                conversationId: conversationId,
+              );
               if (saved != null && saved.isNotEmpty) {
                 if (isAudioMime(mime)) {
                   if (seen.add(saved)) audioUris.add(saved);
