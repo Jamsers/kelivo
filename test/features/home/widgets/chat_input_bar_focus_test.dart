@@ -46,6 +46,7 @@ void main() {
     TextEditingController controller,
     FocusNode focusNode, {
     FocusNode? otherFocusNode,
+    ChatInputSubmissionResult sendResult = ChatInputSubmissionResult.rejected,
   }) async {
     final settings = (await tester.runAsync(() async {
       final provider = SettingsProvider(createBusinessTestPreferences());
@@ -77,7 +78,7 @@ void main() {
                     child: ChatInputBar(
                       controller: controller,
                       focusNode: focusNode,
-                      onSend: (_) async => ChatInputSubmissionResult.rejected,
+                      onSend: (_) async => sendResult,
                     ),
                   ),
                 ),
@@ -227,6 +228,45 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }, variant: desktopPlatforms);
   }
+
+  testWidgets('desktop editor keeps its input connection after a send', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'hello');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+    await pumpBar(
+      tester,
+      controller,
+      focusNode,
+      sendResult: ChatInputSubmissionResult.sent,
+    );
+
+    focusNode.requestFocus();
+    await tester.pumpAndSettle();
+    expect(focusNode.hasPrimaryFocus, isTrue);
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+
+    // Sending recreates the editor to reset its undo history while it is
+    // focused. The new editor must re-attach its input connection, or it
+    // stays focused without a client and typing (e.g. a queued message)
+    // goes nowhere until a tap re-attaches it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(controller.text, isEmpty);
+    expect(focusNode.hasPrimaryFocus, isTrue);
+    expect(
+      tester.testTextInput.hasAnyClients,
+      isTrue,
+      reason: 'input connection attached after send, before any tap',
+    );
+
+    tester.testTextInput.enterText('queued');
+    await tester.pump();
+    expect(controller.text, contains('queued'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: desktopPlatforms);
 
   testWidgets('desktop draft font follows the chat font size in both editors', (
     tester,

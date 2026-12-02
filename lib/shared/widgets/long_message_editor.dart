@@ -131,6 +131,25 @@ class LongMessageEditorState extends State<LongMessageEditor>
     _undoController.addListener(_updatePlatformUndoState);
     _document?.userEdits.addListener(_onDocumentUserEdit);
     _inputGeneration = _document?.inputGeneration ?? 0;
+    if (_focus.hasFocus) {
+      // A recreated editor can mount with an already-focused node (e.g.
+      // after a send reset the editor while it was focused). EditableText
+      // only opens its input connection on a focus *change*, so it would
+      // stay focused without a client and swallow typing. Re-fire the
+      // change after mount to attach it. Focus changes resolve in a
+      // microtask, so the unfocus must land before the refocus or the
+      // manager sees no transition at all.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_focus.hasFocus) return;
+        _focus.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _focus.hasFocus) return;
+          final primary = FocusManager.instance.primaryFocus;
+          if (primary != null && primary is! FocusScopeNode) return;
+          _focus.requestFocus();
+        });
+      });
+    }
   }
 
   CodeLineEditingController get _lines => _lineController ??= _createLines();
