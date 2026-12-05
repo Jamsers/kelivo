@@ -2,10 +2,14 @@ import '../../../support/business_test_harness.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:Kelivo/core/models/model_spec.dart';
+import 'package:Kelivo/core/models/token_usage.dart';
+import 'package:Kelivo/core/utils/model_cost.dart';
+import 'package:Kelivo/features/chat/models/message_token_usage.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/features/chat/widgets/token_detail_popup.dart';
 import 'package:Kelivo/features/chat/widgets/token_display_widget.dart';
@@ -24,6 +28,7 @@ class _PricedSettings extends SettingsProvider {
       baseUrl: 'https://api.example.com/v1',
       modelOverrides: {
         'priced-model': const ModelSpecOverride(
+          contextWindow: 200000,
           pricing: ModelPricing(input: 1, output: 5, currency: 'USD'),
         ).toJson(),
       },
@@ -57,21 +62,154 @@ Widget _harness({
 }
 
 const _fullStats = TokenDisplayWidget(
-  totalTokens: 3000,
-  promptTokens: 1000,
-  completionTokens: 2000,
-  cachedTokens: 100,
-  reasoningTokens: 500,
-  cacheWriteTokens: 100,
-  durationMs: 5000,
-  firstResponseMs: 500,
-  firstTokenMs: 1250,
-  providerId: 'openai',
-  modelId: 'priced-model',
+  data: MessageTokenUsage(
+    turn: TokenUsage(
+      totalTokens: 3000,
+      promptTokens: 1000,
+      completionTokens: 2000,
+      cachedTokens: 100,
+      reasoningTokens: 500,
+      cacheWriteTokens: 100,
+    ),
+    requests: 1,
+    durationMs: 5000,
+    firstResponseMs: 500,
+    firstTokenMs: 1250,
+    providerId: 'openai',
+    modelId: 'priced-model',
+  ),
 );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final top in [32.0, 830.0]) {
+    testWidgets(
+      'stationary mouse keeps its click cursor as the usage popup opens at $top',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 900);
+        addTearDown(tester.view.reset);
+        final settings = _PricedSettings();
+        addTearDown(settings.dispose);
+        await tester.pumpWidget(
+          _harness(
+            settings: settings,
+            child: Stack(
+              children: [Positioned(top: top, right: 16, child: _fullStats)],
+            ),
+          ),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        final footer = tester.getRect(find.byType(TokenDisplayWidget));
+        // Hover the edge nearest the opening card on each side of the screen.
+        final y = top < 450 ? footer.bottom - 1 : footer.top + 1;
+        await mouse.moveTo(Offset(footer.center.dx, y));
+        final tracker = tester.binding.mouseTracker;
+        expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byType(TokenDetailPopup), findsOneWidget);
+        for (var frame = 0; frame < 14; frame++) {
+          expect(
+            tracker.debugDeviceActiveCursor(1),
+            SystemMouseCursors.click,
+            reason: 'The pointer stayed on the footer at frame $frame',
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await mouse.moveTo(tester.getCenter(find.byType(TokenDetailPopup)));
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(TokenDetailPopup), findsOneWidget);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.byType(TokenDetailPopup), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+  }
+
+  for (final dwellMs in [30, 190, 210]) {
+    testWidgets(
+      'click after ${dwellMs}ms of hover keeps the desktop popup open until dismissed',
+      (tester) async {
+        final settings = _PricedSettings();
+        addTearDown(settings.dispose);
+        await tester.pumpWidget(
+          _harness(
+            settings: settings,
+            child: const Align(
+              alignment: Alignment.bottomRight,
+              child: _fullStats,
+            ),
+          ),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        final footer = tester.getCenter(find.byType(TokenDisplayWidget));
+        final popup = find.byType(TokenDetailPopup);
+        Future<void> click(Offset point, {bool hold = false}) async {
+          await mouse.down(point);
+          if (hold) await tester.pump(const Duration(milliseconds: 20));
+          await mouse.up();
+          await tester.pump();
+        }
+
+        await mouse.moveTo(footer);
+        await tester.pump(Duration(milliseconds: dwellMs));
+        // At 190ms the hover opens between pointer down and up.
+        await click(footer, hold: true);
+        final fade = find
+            .ancestor(of: popup, matching: find.byType(FadeTransition))
+            .first;
+        var lastOpacity = 0.0;
+        for (var frame = 0; frame < 20; frame++) {
+          expect(popup, findsOneWidget);
+          final opacity = tester.widget<FadeTransition>(fade).opacity.value;
+          expect(opacity, greaterThanOrEqualTo(lastOpacity));
+          lastOpacity = opacity;
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(lastOpacity, 1);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(popup, findsOneWidget);
+
+        await mouse.moveTo(footer);
+        await click(footer);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(popup, findsNothing);
+
+        // Leaving and hovering again should still work. An outside click
+        // dismisses a pinned popup without waiting for the hover timeout.
+        await mouse.moveTo(Offset.zero);
+        await mouse.moveTo(footer);
+        await tester.pump(const Duration(milliseconds: 201));
+        await tester.pumpAndSettle();
+        expect(popup, findsOneWidget);
+        await click(footer);
+        await mouse.moveTo(Offset.zero);
+        await click(Offset.zero);
+        await tester.pumpAndSettle();
+        expect(popup, findsNothing);
+
+        // A second rapid click dismisses before the original hover delay ends.
+        await mouse.moveTo(footer);
+        await click(footer);
+        await tester.pump(const Duration(milliseconds: 32));
+        await click(footer);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(popup, findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+  }
 
   testWidgets(
     'iOS popup stays open across repeated window metrics notifications',
@@ -194,11 +332,11 @@ void main() {
     'popup follows message layout changes without rebuilding the token label',
     (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(400, 700);
+      tester.view.physicalSize = const Size(400, 1100);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final settings = _PricedSettings();
-      final imageHeight = ValueNotifier<double>(270);
+      final imageHeight = ValueNotifier<double>(610);
       addTearDown(settings.dispose);
       addTearDown(imageHeight.dispose);
       await tester.pumpWidget(
@@ -244,7 +382,7 @@ void main() {
       final afterPopup = tester.getRect(find.byType(TokenDetailPopup));
       expect(tester.widget(find.byType(TokenDisplayWidget)), same(tokenWidget));
       expect(afterAnchor.top - beforeAnchor.top, closeTo(100, 0.01));
-      expect(afterPopup.top - beforePopup.top, closeTo(100, 0.01));
+      expect(afterPopup.bottom - beforePopup.bottom, closeTo(100, 0.01));
       expect(afterAnchor.top - afterPopup.bottom, closeTo(8, 0.01));
 
       // Moving near the top must also re-evaluate the side and safe bounds.
@@ -254,7 +392,7 @@ void main() {
       final topPopup = tester.getRect(find.byType(TokenDetailPopup));
       expect(topPopup.top - topAnchor.bottom, closeTo(8, 0.01));
       expect(topPopup.top, greaterThanOrEqualTo(8));
-      expect(topPopup.bottom, lessThanOrEqualTo(692));
+      expect(topPopup.bottom, lessThanOrEqualTo(1092));
       expect(tester.takeException(), isNull);
       await mouse?.removePointer();
       await tester.pump(const Duration(milliseconds: 350));
@@ -430,11 +568,11 @@ void main() {
 
         await tester.drag(
           find.byType(SingleChildScrollView),
-          const Offset(0, -500),
+          const Offset(0, -2000),
         );
         await tester.pumpAndSettle();
         final popup = tester.getRect(find.byType(TokenDetailPopup));
-        final cost = tester.getRect(find.textContaining(r'$'));
+        final cost = tester.getRect(find.textContaining(r'Cache savings'));
         expect(cost.top, greaterThanOrEqualTo(popup.top));
         expect(cost.bottom, lessThanOrEqualTo(popup.bottom));
         expect(tester.takeException(), isNull);
@@ -458,22 +596,23 @@ void main() {
         _harness(
           settings: settings,
           child: const TokenDetailPopup(
-            completionTokens: 30,
-            reasoningTokens: 20,
-            totalCompletionTokens: 50,
-            durationMs: 5000,
-            firstResponseMs: 500,
-            firstTokenMs: 1250,
+            data: MessageTokenUsage(
+              turn: TokenUsage(completionTokens: 50),
+              last: TokenUsage(completionTokens: 30, reasoningTokens: 20),
+              durationMs: 5000,
+              firstResponseMs: 500,
+              firstTokenMs: 1250,
+            ),
           ),
         ),
       );
       await tester.pump();
 
-      expect(find.text('0.50s (first response)'), findsOneWidget);
-      expect(find.text('1.25s (first output)'), findsOneWidget);
+      expect(find.text('0.50s'), findsOneWidget);
+      expect(find.text('1.25s'), findsOneWidget);
       expect(find.text('10.0 tok/s'), findsOneWidget);
       expect(find.text('5.0s'), findsOneWidget);
-      expect(find.text('30 tokens'), findsOneWidget);
+      expect(find.text('30'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -486,15 +625,20 @@ void main() {
     await tester.pumpWidget(
       _harness(
         settings: settings,
-        child: const TokenDetailPopup(completionTokens: 30, durationMs: 0),
+        child: const TokenDetailPopup(
+          data: MessageTokenUsage(
+            turn: TokenUsage(completionTokens: 30),
+            durationMs: 0,
+          ),
+        ),
       ),
     );
     await tester.pump();
 
-    expect(find.textContaining('(first response)'), findsNothing);
-    expect(find.textContaining('(first output)'), findsNothing);
+    expect(find.text('First response'), findsNothing);
+    expect(find.text('First output'), findsNothing);
     expect(find.textContaining('tok/s'), findsNothing);
-    expect(find.text('30 tokens'), findsOneWidget);
+    expect(find.text('30'), findsOneWidget);
   });
 
   testWidgets(
@@ -506,7 +650,12 @@ void main() {
         _harness(
           settings: settings,
           child: const Center(
-            child: TokenDisplayWidget(totalTokens: 0, firstResponseMs: 0),
+            child: TokenDisplayWidget(
+              data: MessageTokenUsage(
+                turn: TokenUsage(totalTokens: 0),
+                firstResponseMs: 0,
+              ),
+            ),
           ),
         ),
       );
@@ -523,8 +672,8 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('0.00s (first response)'), findsOneWidget);
-      expect(find.textContaining('(first output)'), findsNothing);
+      expect(find.text('0.00s'), findsOneWidget);
+      expect(find.text('First output'), findsNothing);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}),
@@ -540,17 +689,22 @@ void main() {
       _harness(
         settings: settings,
         child: const TokenDetailPopup(
-          promptTokens: 10,
-          completionTokens: 4,
-          reasoningTokens: 7,
-          cacheWriteTokens: 3,
+          data: MessageTokenUsage(
+            turn: TokenUsage(
+              promptTokens: 10,
+              completionTokens: 4,
+              reasoningTokens: 7,
+              cacheWriteTokens: 3,
+            ),
+          ),
         ),
       ),
     );
     await tester.pump();
 
-    expect(find.text('7 tokens'), findsOneWidget);
-    expect(find.text('3 cache write tokens'), findsOneWidget);
+    expect(find.text('Reasoning'), findsOneWidget);
+    expect(find.text('7'), findsNWidgets(2));
+    expect(find.text('3'), findsOneWidget);
     expect(find.text(r'$0'), findsNothing);
   });
 
@@ -564,10 +718,11 @@ void main() {
       _harness(
         settings: settings,
         child: const TokenDetailPopup(
-          promptTokens: 1000,
-          completionTokens: 2000,
-          providerId: 'openai',
-          modelId: 'priced-model',
+          data: MessageTokenUsage(
+            turn: TokenUsage(promptTokens: 1000, completionTokens: 2000),
+            providerId: 'openai',
+            modelId: 'priced-model',
+          ),
         ),
       ),
     );
@@ -586,10 +741,11 @@ void main() {
       _harness(
         settings: settings,
         child: const TokenDetailPopup(
-          promptTokens: 1000,
-          completionTokens: 2000,
-          providerId: 'openai',
-          modelId: 'unknown-model',
+          data: MessageTokenUsage(
+            turn: TokenUsage(promptTokens: 1000, completionTokens: 2000),
+            providerId: 'openai',
+            modelId: 'unknown-model',
+          ),
         ),
       ),
     );
@@ -601,9 +757,10 @@ void main() {
       _harness(
         settings: settings,
         child: const TokenDetailPopup(
-          promptTokens: 1000,
-          completionTokens: 2000,
-          modelId: 'priced-model',
+          data: MessageTokenUsage(
+            turn: TokenUsage(promptTokens: 1000, completionTokens: 2000),
+            modelId: 'priced-model',
+          ),
         ),
       ),
     );
@@ -611,4 +768,207 @@ void main() {
 
     expect(find.textContaining(r'$'), findsNothing);
   });
+  testWidgets(
+    'scope changes counts and costs while the final context and turn speed stay fixed',
+    (tester) async {
+      final settings = _PricedSettings();
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const TokenDetailPopup(
+            data: MessageTokenUsage(
+              turn: TokenUsage(
+                promptTokens: 20000,
+                completionTokens: 5000,
+                cachedTokens: 5000,
+              ),
+              last: TokenUsage(
+                promptTokens: 8000,
+                completionTokens: 2000,
+                cachedTokens: 1000,
+              ),
+              requests: 3,
+              durationMs: 10000,
+              providerId: 'openai',
+              modelId: 'priced-model',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('10,000 tokens'), findsOneWidget);
+      expect(find.text(r'$0.0171'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('5% of context window · 200k'), findsOneWidget);
+      await tester.tap(find.text('Whole turn'));
+      await tester.pumpAndSettle();
+      expect(find.text('25,000 tokens'), findsOneWidget);
+      expect(find.text(r'$0.0405'), findsOneWidget);
+      expect(find.text(r'Cache savings $0.0045'), findsOneWidget);
+      expect(find.text('5% of context window · 200k'), findsOneWidget);
+      expect(find.text('500.0 tok/s'), findsOneWidget);
+      expect(settings.showTotalTokens, isFalse);
+    },
+  );
+
+  testWidgets('uses the reported final total when the token split is missing', (
+    tester,
+  ) async {
+    final settings = _PricedSettings();
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      _harness(
+        settings: settings,
+        child: const TokenDetailPopup(
+          data: MessageTokenUsage(
+            turn: TokenUsage(totalTokens: 30000),
+            last: TokenUsage(totalTokens: 10000),
+            requests: 2,
+            providerId: 'openai',
+            modelId: 'priced-model',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('5% of context window · 200k'), findsOneWidget);
+    await tester.tap(find.text('Whole turn'));
+    await tester.pumpAndSettle();
+    expect(find.text('30,000 tokens'), findsOneWidget);
+    expect(find.text('5% of context window · 200k'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the footer charges the recoverable output when only input and total are reported',
+    (tester) async {
+      final settings = _PricedSettings();
+      addTearDown(settings.dispose);
+      await settings.loaded;
+      await settings.toggleTokenFooterItem(TokenFooterItem.inputOutput);
+      await settings.toggleTokenFooterItem(TokenFooterItem.cost);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const TokenDisplayWidget(
+            data: MessageTokenUsage(
+              turn: TokenUsage(promptTokens: 900, totalTokens: 1000),
+              requests: 1,
+              providerId: 'openai',
+              modelId: 'priced-model',
+            ),
+          ),
+        ),
+      );
+      expect(find.textContaining('↑900 ↓100'), findsOneWidget);
+      expect(find.textContaining(r'$0.0014'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'priced footers rebuild only when their selected settings change',
+    (tester) async {
+      final settings = _PricedSettings();
+      addTearDown(settings.dispose);
+      await settings.loaded;
+      await settings.toggleTokenFooterItem(TokenFooterItem.cost);
+      await tester.pumpWidget(_harness(settings: settings, child: _fullStats));
+      final footer = find.byType(TokenFooterLabel);
+      final before = tester.widget<TokenFooterLabel>(footer);
+      expect(find.textContaining(r'$'), findsOneWidget);
+      await settings.setShowReasoningLevelBadge(true);
+      await tester.pump();
+      expect(tester.widget<TokenFooterLabel>(footer), same(before));
+      await settings.setUsageCurrency(
+        const UsageCurrency(display: 'CNY', cnyPerUsd: 7),
+      );
+      await tester.pump();
+      expect(find.textContaining('¥'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Escape dismisses a mouse-pinned popup while composing a message',
+    (tester) async {
+      await tester.pumpWidget(
+        _harness(
+          child: const Column(
+            children: [TextField(autofocus: true), _fullStats],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final editor = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editor.focusNode.hasPrimaryFocus, isTrue);
+      await tester.tap(
+        find.byType(TokenDisplayWidget),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(TokenDetailPopup), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(TokenDetailPopup), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+  testWidgets(
+    'a single request without selected metrics retains a keyboard-accessible total',
+    (tester) async {
+      final settings = _PricedSettings();
+      addTearDown(settings.dispose);
+      await settings.loaded;
+      await settings.toggleTokenFooterItem(TokenFooterItem.requests);
+      await settings.toggleTokenFooterItem(TokenFooterItem.total);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const Center(
+            child: TokenDisplayWidget(
+              data: MessageTokenUsage(turn: TokenUsage(totalTokens: 3180)),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('3.2k tokens'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('3,180 tokens'), findsOneWidget);
+      expect(find.text('Request count'), findsNothing);
+      expect(find.text('Whole turn'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(TokenDetailPopup), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'cache writes without hits show the breakdown and cost without savings',
+    (tester) async {
+      final settings = _PricedSettings();
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const TokenDetailPopup(
+            data: MessageTokenUsage(
+              turn: TokenUsage(
+                promptTokens: 8640,
+                cacheWriteTokens: 6144,
+                completionTokens: 1120,
+              ),
+              providerId: 'openai',
+              modelId: 'priced-model',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('6,144'), findsOneWidget);
+      expect(find.text('2,496'), findsOneWidget);
+      expect(find.textContaining('Cache hit'), findsNothing);
+      expect(find.text('Cost'), findsOneWidget);
+      expect(find.textContaining('Cache savings'), findsNothing);
+    },
+  );
 }

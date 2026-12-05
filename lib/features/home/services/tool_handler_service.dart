@@ -1,3 +1,5 @@
+import '../../../core/models/usage_event.dart';
+import '../../../utils/kelivo_file_uri.dart';
 import '../../../core/services/api/request_image_context.dart';
 import '../../../core/services/api/request_tool_declarations.dart';
 import 'package:Kelivo/core/services/conversation_tool_permissions.dart';
@@ -21,6 +23,9 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/builtin_tools.dart' as native_tools;
 import '../../../core/services/api/json_schema_utils.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
+import '../../../core/services/media/chat_image_generation_service.dart';
+import '../../../core/services/media/media_generation_runner.dart';
+import '../../../core/services/media/media_models.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/models/media_binding.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
@@ -264,17 +269,31 @@ class ToolHandlerService {
   // Tool Definitions Builder
   // ============================================================================
 
-  McpToolRouteSnapshot captureMcpToolRoutes(
+  Future<McpToolRouteSnapshot> captureMcpToolRoutes(
     Assistant? assistant, {
     String? conversationId,
-  }) {
-    return contextProvider.read<McpToolService>().captureRoutesForAssistant(
-      contextProvider.read<McpProvider>(),
-      contextProvider.read<AssistantProvider>(),
+    bool discoverWorkspaceTools = false,
+  }) async {
+    final service = contextProvider.read<McpToolService>();
+    final provider = contextProvider.read<McpProvider>();
+    final assistants = contextProvider.read<AssistantProvider>();
+    final conversation = conversationId == null
+        ? null
+        : contextProvider.read<ChatService>().getConversation(conversationId);
+    if (discoverWorkspaceTools) {
+      return service.prepareRoutesForAssistant(
+        provider,
+        assistants,
+        assistantId: assistant?.id,
+        conversation: conversation,
+        reservedNames: BuiltInToolNames.all,
+      );
+    }
+    return service.captureRoutesForAssistant(
+      provider,
+      assistants,
       assistantId: assistant?.id,
-      conversation: conversationId == null
-          ? null
-          : contextProvider.read<ChatService>().getConversation(conversationId),
+      conversation: conversation,
       reservedNames: BuiltInToolNames.all,
     );
   }
@@ -353,10 +372,23 @@ class ToolHandlerService {
     }
 
     // Local tools
+    final imageModel =
+        conversationId != null &&
+            !_isTemporaryConversation(conversationId) &&
+            supportsTools &&
+            (assistant?.localToolIds.contains(LocalToolNames.generateImage) ??
+                false)
+        ? resolveDefaultImageModel(settings)
+        : null;
     toolDefs.addAll(
       LocalToolsService.buildToolDefinitions(
         assistant: assistant,
         supportsTools: supportsTools,
+        imageReferenceLimit: imageModel?.capabilities
+            .referenceLimits(const {})
+            .max,
+        minimumImageReferences:
+            imageModel?.capabilities.referenceLimits(const {}).min ?? 0,
       ).where(
         (definition) =>
             (definition['function'] as Map)['name'] !=
@@ -548,6 +580,15 @@ class ToolHandlerService {
     try {
       permissionChat = contextProvider.read<ChatService>();
     } catch (_) {}
+    final runner = contextProvider.read<MediaGenerationRunner?>();
+    final imageGeneration = runner == null || permissionChat == null
+        ? null
+        : ChatImageGenerationService(
+            runner: runner,
+            chat: permissionChat,
+            settings: settings,
+          );
+    final imageCalls = <(String, String), Future<ClientToolResult>>{};
     final routes =
         mcpRouteSnapshot ??
         toolSvc.captureRoutesForAssistant(
@@ -603,27 +644,34 @@ class ToolHandlerService {
         }
       }
 
-      checkEnabled();
-      await permission.authorize(
-        needed: toolSvc.toolNeedsApprovalForAssistant(
-          mcp,
-          assistantProvider,
-          assistantId: assistant?.id,
-          conversation: conversationId == null
-              ? null
-              : permissionChat?.getConversation(conversationId),
-          toolName: name,
-          routeSnapshot: routes,
-          reservedNames: BuiltInToolNames.all,
-        ),
-        arguments: args,
+      bool needsApproval() => toolSvc.toolNeedsApprovalForAssistant(
+        mcp,
+        assistantProvider,
+        assistantId: assistant?.id,
+        conversation: conversationId == null
+            ? null
+            : permissionChat?.getConversation(conversationId),
+        toolName: name,
+        routeSnapshot: routes,
+        reservedNames: BuiltInToolNames.all,
       );
       checkEnabled();
+      final needed = needsApproval();
+      await permission.authorize(needed: needed, arguments: args);
+      checkEnabled();
+      if (!needed && needsApproval()) {
+        await permission.authorize(needed: true, arguments: args);
+        checkEnabled();
+      }
       return toolSvc.callToolForAssistant(
         mcp,
         assistantProvider,
         assistantId: assistant?.id,
         conversation: conversationId == null
+            ? null
+            : permissionChat?.getConversation(conversationId),
+        checkPermission: permission.checkAuthorized,
+        readConversation: () => conversationId == null
             ? null
             : permissionChat?.getConversation(conversationId),
         toolName: name,
@@ -641,8 +689,56 @@ class ToolHandlerService {
       final permission = permissionFor(name, toolCallId);
       Future<Object?> execute() async {
         try {
+          if (name == LocalToolNames.generateImage) {
+            final imageContext = RequestImageContext.current;
+            final declarations = RequestToolDeclarations.current;
+            bool enabled() =>
+                assistant != null &&
+                (assistantProvider
+                        .getById(assistant.id)
+                        ?.localToolIds
+                        .contains(name) ??
+                    false);
+            if (imageGeneration == null ||
+                imageContext == null ||
+                conversationId == null ||
+                !enabled() ||
+                (declarations != null &&
+                    declarations.advertisedName(name) == null)) {
+              return ChatImageGenerationService.error(
+                'The image generation tool is unavailable.',
+              );
+            }
+            Future<ClientToolResult> run() => imageGeneration.run(
+              args,
+              conversationId: conversationId,
+              context: imageContext,
+              enabled: enabled,
+              toolCallId: toolCallId,
+            );
+            final id = toolCallId;
+            return id == null || id.isEmpty
+                ? await run()
+                : await imageCalls.putIfAbsent((
+                    imageContext.targetMessageId,
+                    id,
+                  ), run);
+          }
+          final candidateHandle = name == ViewImageTool.name
+              ? ViewImageTool.imageIdFromPath(args['path'])
+              : null;
+          final handleInPath =
+              candidateHandle != null &&
+                  RequestImageContext.current?.isGeneratedHandle(
+                        candidateHandle,
+                      ) ==
+                      true
+              ? candidateHandle
+              : null;
           if (name == ViewImageTool.name &&
-              (args['image_id'] != null || args['path'] == null)) {
+              (args['image_id'] != null ||
+                  args['path'] == null ||
+                  handleInPath != null)) {
             if (args['path'] != null && args['image_id'] != null) {
               return _toolError(
                 error: 'invalid_arguments',
@@ -662,21 +758,33 @@ class ToolHandlerService {
             final imageSettings = await chat.imageContextSettings(
               conversationId,
             );
-            if (!imageSettings.allowRecall) {
-              return const ClientToolResult(
-                'Image recall is disabled for this conversation. Ask the user to attach the image again if needed.',
-              );
-            }
             final allowed = await chat.imageContextHistory(
               conversationId,
               throughMessageId: imageContext.targetMessageId,
             );
-            return imageContext.readImage(
-              (args['image_id'] ?? '').toString(),
+            final handle = (args['image_id'] ?? handleInPath ?? '').toString();
+            final result = imageContext.readImage(
+              handle,
+              allowHistory: imageSettings.allowRecall,
               allowedMessages: allowed.map((m) => m.id).toSet(),
               excluded: imageSettings.excluded,
               offset: args['offset'] is int ? args['offset'] as int : 0,
             );
+            final source = mcpResultImageUris(
+              readMcpResultMetadata(result.metadata),
+            ).firstOrNull;
+            if (source != null &&
+                KelivoFileUri.generationImageItemId(source) != null &&
+                (await chat.chatRepositoryOrNull?.mediaRepository.ownsImage(
+                          source,
+                        ) !=
+                        true ||
+                    await imageContext.localAttachmentPath(handle) == null)) {
+              return const ClientToolResult(
+                'This image was removed from Creation and is no longer available.',
+              );
+            }
+            return result;
           }
           if ((name == ListenAudioTool.name ||
                   name == WatchVideoTool.name ||
@@ -1051,6 +1159,11 @@ class ToolHandlerService {
           ? (assistant.reasoning ?? ReasoningRequest.auto)
           : ReasoningRequest.off;
       memoryLlmCall = (prompt) => ChatApiService.generateText(
+        attribution: UsageAttribution(
+          UsagePurpose.memory,
+          conversationId: conversationId,
+          assistantId: assistant.id,
+        ),
         conversationId: conversationId,
         config: cfg,
         modelId: mdlId,

@@ -1,18 +1,28 @@
 import '../models/message_part.dart';
+import '../models/media_creation.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:ui' show RootIsolateToken;
 
 import 'package:drift/drift.dart';
+import 'package:drift/isolate.dart';
 import 'package:drift/native.dart';
 import 'package:sqlite3/common.dart' show AllowedArgumentCount, CommonDatabase;
+import 'package:sqlite3/sqlite3.dart'
+    as sqlite
+    show Database, OpenMode, sqlite3;
 
 import '../../features/intelligent_ui/catalog/ui_budgets.dart';
+import '../../features/search/utils/searchable_text.dart';
 import '../../utils/app_directories.dart';
 import '../../utils/utf16_safe_cut.dart';
 import 'schema_versions.dart';
 import 'gen_ui_derived_schema.dart';
 
 part 'app_database.g.dart';
+part 'generation_tables.dart';
+part 'usage_tables.dart';
 
 typedef SqliteExecutionIsolateProbeResult = ({
   int samples,
@@ -94,6 +104,8 @@ class ConversationRows extends Table {
   name: 'idx_messages_conversation_timestamp',
   columns: {#conversationId, #timestamp, #id},
 )
+// Day-bucketed statistics read message times without the row payload.
+@TableIndex(name: 'idx_messages_timestamp', columns: {#timestamp})
 @TableIndex(
   name: 'idx_messages_group',
   columns: {#conversationId, #groupId, #version, #id},
@@ -355,6 +367,11 @@ class AssetReferenceDirtyRows extends Table {
 @TableIndex(
   name: 'idx_generation_runs_state_updated',
   columns: {#state, #updatedAt, #id},
+)
+// Cascading message deletes check references from runs in every state.
+@TableIndex(
+  name: 'idx_timeline_generation_target',
+  columns: {#targetRevisionId},
 )
 class GenerationRunRows extends Table {
   TextColumn get id => text()();
@@ -806,10 +823,30 @@ class GenUiSurfaceStateRows extends Table {
     TombstoneRows,
     ExtensionEntityRows,
     GenUiSurfaceStateRows,
+    GenerationTopicRows,
+    GenerationBatchRows,
+    GenerationItemRows,
+    UsageEventRows,
+    UsageDayRows,
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase(super.executor);
+  AppDatabase(super.executor) : _validateUpgrade = null;
+
+  /// The upgrade worker owns this connection and its exclusive file lock.
+  AppDatabase.lockedUpgrade(
+    sqlite.Database database, {
+    required void Function() validate,
+  }) : _validateUpgrade = validate,
+       super(
+         NativeDatabase.opened(
+           database,
+           setup: _migrationSetup,
+           closeUnderlyingOnClose: false,
+         ),
+       );
+
+  final void Function()? _validateUpgrade;
 
   static const databaseFileName = 'kelivo.db';
 
@@ -818,20 +855,22 @@ class AppDatabase extends _$AppDatabase {
   // (extras_json columns, message updated_at/sender_id, tombstone_rows,
   // extension_entity_rows) so later features can ship without further
   // migrations. Schema 5 adds isolated GenUI state and its derived search index;
-  // schema 4 was never published. Every version outside
+  // schema 4 was never published. Schema 6 adds media creation records.
+  // Schema 7 indexes generation runs by target revision. Schema 8 adds the
+  // usage ledger and a message time index. Every version outside
   // [publishedSchemaVersions] belongs to an unpublished or future format and
   // is rejected.
-  static const currentSchemaVersion = 5;
+  static const currentSchemaVersion = 8;
 
   /// Every schema that has ever shipped. A file at any of these can be
   /// upgraded by `SchemaMigrations`; anything else is rejected outright.
-  static const publishedSchemaVersions = <int>{1, 2, 3, 5};
+  static const publishedSchemaVersions = <int>{1, 2, 3, 5, 6, 7, 8};
 
   /// Whether a live application connection may use a file as-is: either freshly
   /// created (0) or already at the current schema.
   ///
   /// Upgrades never happen implicitly on an ordinary open — they are performed
-  /// only by `SchemaMigrations`, through [upgradeExecutor].
+  /// through [lockedUpgrade] for an installation or [upgradeExecutor] for a snapshot.
   static bool acceptsLiveSchema(int userVersion) =>
       userVersion == 0 || userVersion == currentSchemaVersion;
   // Keep SQLite's established 1000-page cadence explicit. At the usual 4 KiB
@@ -952,6 +991,7 @@ class AppDatabase extends _$AppDatabase {
             }
           },
         );
+        installSearchFunctions(database);
         database.execute('PRAGMA journal_mode = WAL;');
         database.execute('PRAGMA foreign_keys = ON;');
         database.execute('PRAGMA busy_timeout = $busyTimeoutMillis;');
@@ -964,12 +1004,42 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  /// Registers the functions the message search index runs on its worker.
+  ///
+  /// The index and its excerpts are derived there, so message bodies never
+  /// cross to the UI isolate for searching.
+  static void installSearchFunctions(CommonDatabase database) {
+    database.createFunction(
+      functionName: 'kelivo_search_text',
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+      directOnly: true,
+      function: (args) => searchIndexText(args.single as String? ?? ''),
+    );
+    database.createFunction(
+      functionName: 'kelivo_search_snippet',
+      argumentCount: const AllowedArgumentCount(2),
+      deterministic: true,
+      directOnly: true,
+      function: (args) => searchSnippet(
+        args[0] as String? ?? '',
+        (jsonDecode(args[1] as String) as List).cast<String>(),
+      ),
+    );
+  }
+
   /// An executor that admits any published schema so drift's migrator can run.
   ///
   /// Only `SchemaMigrations` may use this. Every other connection goes through
   /// [_openExecutor], which rejects a file that is not already current.
-  static QueryExecutor upgradeExecutor(File file) =>
-      NativeDatabase.createInBackground(file, setup: _migrationSetup);
+  static QueryExecutor upgradeExecutor(File file) {
+    // A backup worker owns its staged files until that isolate exits. Keep
+    // migration on that worker so cancelling it cannot orphan another writer.
+    if (RootIsolateToken.instance == null) {
+      return NativeDatabase(file, setup: _migrationSetup);
+    }
+    return NativeDatabase.createInBackground(file, setup: _migrationSetup);
+  }
 
   /// Setup for [upgradeExecutor].
   ///
@@ -1031,54 +1101,228 @@ FROM probe;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    // Reachable only through [upgradeExecutor]; every other executor rejects a
-    // non-current file before drift's migrator runs. See SchemaMigrations for
-    // the procedure that adds a version. onDowngrade stays unset so drift's
-    // default (throw) applies.
-    onUpgrade: stepByStep(
-      from1To2: (m, schema) async {
-        await m.addColumn(
-          schema.conversationRows,
-          schema.conversationRows.chatModelProvider,
-        );
-        await m.addColumn(
-          schema.conversationRows,
-          schema.conversationRows.chatModelId,
-        );
-      },
-      // Purely additive; no data rewrite. message_rows.updated_at is nullable
-      // by design so no backfill is needed (null reads as "= timestamp").
-      from2To3: (m, schema) async {
-        await m.addColumn(
-          schema.conversationRows,
-          schema.conversationRows.extrasJson,
-        );
-        await m.addColumn(schema.messageRows, schema.messageRows.updatedAt);
-        await m.addColumn(schema.messageRows, schema.messageRows.senderId);
-        await m.addColumn(schema.messageRows, schema.messageRows.extrasJson);
-        await m.addColumn(schema.assetRows, schema.assetRows.extrasJson);
-        await m.createTable(schema.tombstoneRows);
-        await m.createTable(schema.extensionEntityRows);
-        // stepByStep does not create new indexes automatically.
-        await m.create(schema.idxExtensionEntitiesKindOrder);
-      },
-      // v4 was never published: migrate directly between the frozen snapshots.
-      from3To5: (m, schema) async {
-        await m.createTable(schema.genUiSurfaceStateRows);
-        await customStatement(
-          'DELETE FROM chat_storage_meta_rows WHERE key = ?',
-          [GenUiDerivedSchema.searchBackfillKey],
-        );
-        // The composite PK creates the ordinary owner index with the table.
-        await m.create(schema.genUiSurfaceSearch);
-        await m.create(schema.genUiStateSearchInsert);
-        await m.create(schema.genUiStateSearchUpdate);
-        await m.create(schema.genUiStateSearchDelete);
-      },
-    ),
+    // Only explicit upgrade executors admit an older file.
+    onUpgrade: (m, from, to) => transaction(() async {
+      await _upgrade(m, from, to);
+      _validateUpgrade?.call();
+    }),
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
       await customStatement('PRAGMA busy_timeout = 5000;');
     },
   );
+
+  // Older builds could stop between a DDL statement and its user_version
+  // update. Resume those files without discarding any newer chat rows.
+  Future<void> _addMissingColumn(
+    Migrator m,
+    TableInfo table,
+    GeneratedColumn column,
+  ) async {
+    final existing = await customSelect(
+      'SELECT type, "notnull", dflt_value FROM pragma_table_info(?) WHERE name = ?',
+      variables: [
+        Variable.withString(table.actualTableName),
+        Variable.withString(column.$name),
+      ],
+    ).getSingleOrNull();
+    if (existing == null) {
+      await m.addColumn(table, column);
+      return;
+    }
+    final context = GenerationContext.fromDb(this);
+    final defaultValue = column.defaultValue;
+    defaultValue?.writeInto(context);
+    if (existing.read<String>('type').toUpperCase() !=
+            column.type.sqlTypeName(context).toUpperCase() ||
+        existing.read<int>('notnull') != (column.$nullable ? 0 : 1) ||
+        existing.readNullable<String>('dflt_value') !=
+            (defaultValue == null ? null : context.sql)) {
+      throw StateError('database_migration_column_mismatch');
+    }
+  }
+
+  Future<void> _recreateDerivedObjects(
+    Migrator m,
+    List<DatabaseSchemaEntity> objects,
+  ) async {
+    for (final object in objects) {
+      if (object is Index || object is Trigger) await m.drop(object);
+      await m.create(object);
+    }
+  }
+
+  OnUpgrade get _upgrade => stepByStep(
+    from1To2: (m, schema) async {
+      await _addMissingColumn(
+        m,
+        schema.conversationRows,
+        schema.conversationRows.chatModelProvider,
+      );
+      await _addMissingColumn(
+        m,
+        schema.conversationRows,
+        schema.conversationRows.chatModelId,
+      );
+    },
+    // Purely additive; no data rewrite. message_rows.updated_at is nullable
+    // by design so no backfill is needed (null reads as "= timestamp").
+    from2To3: (m, schema) async {
+      await _addMissingColumn(
+        m,
+        schema.conversationRows,
+        schema.conversationRows.extrasJson,
+      );
+      await _addMissingColumn(
+        m,
+        schema.messageRows,
+        schema.messageRows.updatedAt,
+      );
+      await _addMissingColumn(
+        m,
+        schema.messageRows,
+        schema.messageRows.senderId,
+      );
+      await _addMissingColumn(
+        m,
+        schema.messageRows,
+        schema.messageRows.extrasJson,
+      );
+      await _addMissingColumn(m, schema.assetRows, schema.assetRows.extrasJson);
+      await m.createTable(schema.tombstoneRows);
+      await m.createTable(schema.extensionEntityRows);
+      // stepByStep does not create new indexes automatically.
+      await _recreateDerivedObjects(m, [schema.idxExtensionEntitiesKindOrder]);
+    },
+    // v4 was never published: migrate directly between the frozen snapshots.
+    from3To5: (m, schema) async {
+      await m.createTable(schema.genUiSurfaceStateRows);
+      await customStatement(
+        'DELETE FROM chat_storage_meta_rows WHERE key = ?',
+        [GenUiDerivedSchema.searchBackfillKey],
+      );
+      // The composite PK creates the ordinary owner index with the table.
+      await m.create(schema.genUiSurfaceSearch);
+      await _recreateDerivedObjects(m, [
+        schema.genUiStateSearchInsert,
+        schema.genUiStateSearchUpdate,
+        schema.genUiStateSearchDelete,
+      ]);
+    },
+    from5To6: (m, schema) async {
+      await m.createTable(schema.generationTopicRows);
+      await m.createTable(schema.generationBatchRows);
+      await m.createTable(schema.generationItemRows);
+      await _recreateDerivedObjects(m, [
+        schema.idxGenerationTopicsUpdated,
+        schema.idxGenerationBatchesTopicCreated,
+        schema.idxGenerationBatchesCreated,
+        schema.idxGenerationBatchesStatus,
+        schema.idxGenerationItemsBatchOrdinal,
+        schema.idxGenerationItemsFavorite,
+        schema.idxGenerationItemsModeCreated,
+      ]);
+    },
+    from6To7: (m, schema) async {
+      // An older install may have built this index lazily or kept a
+      // different same-name definition from a forward-compatible backup.
+      await _recreateDerivedObjects(m, [schema.idxTimelineGenerationTarget]);
+    },
+    from7To8: (m, schema) async {
+      await m.createTable(schema.usageEventRows);
+      await m.createTable(schema.usageDayRows);
+      await _recreateDerivedObjects(m, [
+        schema.idxUsageEventsDay,
+        schema.idxMessagesTimestamp,
+      ]);
+      await customStatement(usageLedgerBackfillSql());
+      await customStatement(usageDayRebuildSql());
+    },
+  );
+
+  /// Gives the ledger the messages it has no request for: those written
+  /// before it existed, and those an import brought in. Requests that never
+  /// became a message (titles, translation, compression) left no trace and
+  /// cannot be recovered. Costs stay null until the backfill is priced.
+  /// [scope] narrows the messages with further `AND` conditions on `m`.
+  static String usageLedgerBackfillSql([String scope = '']) =>
+      '''
+    INSERT INTO usage_event_rows (timestamp, local_day, purpose, provider_id,
+      model_id, assistant_id, conversation_id, message_id, input_tokens,
+      output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+      estimated, duration_ms, source)
+    SELECT m.timestamp,
+      CAST(strftime('%Y%m%d', m.timestamp / 1000000.0, 'unixepoch',
+        'localtime') AS INTEGER),
+      'chat',
+      COALESCE(NULLIF(TRIM(m.provider_id), ''), ''),
+      COALESCE(NULLIF(TRIM(m.model_id), ''), ''),
+      COALESCE(NULLIF(TRIM(c.assistant_id), ''), ''),
+      m.conversation_id, m.id,
+      -- A message that kept only a total has no split; count it as input.
+      CASE WHEN COALESCE(m.prompt_tokens, 0) > 0 THEN m.prompt_tokens
+        ELSE MAX(COALESCE(m.total_tokens, 0)
+          - COALESCE(m.completion_tokens, 0), 0) END,
+      COALESCE(m.completion_tokens, 0),
+      COALESCE(m.cached_tokens, 0),
+      COALESCE(CAST(json_extract(m.extras_json, '\$."tokens.cacheWrite"')
+        AS INTEGER), 0),
+      COALESCE(CAST(json_extract(m.extras_json, '\$."tokens.reasoning"')
+        AS INTEGER), 0),
+      COALESCE(m.prompt_tokens, 0) = 0
+        AND COALESCE(m.total_tokens, 0) > COALESCE(m.completion_tokens, 0),
+      m.duration_ms, 'backfill'
+    FROM message_rows m
+    JOIN conversation_rows c ON c.id = m.conversation_id
+    WHERE COALESCE(m.prompt_tokens, 0) + COALESCE(m.completion_tokens, 0)
+      + COALESCE(m.total_tokens, 0) > 0
+      AND m.id NOT IN (SELECT message_id FROM usage_event_rows
+        WHERE message_id IS NOT NULL)
+      $scope
+    ORDER BY m.timestamp;
+  ''';
+
+  /// Derives day rows from the requests matching [where]. Callers delete the
+  /// same day rows first.
+  static String usageDayRebuildSql([String where = '']) =>
+      '''
+    INSERT INTO usage_day_rows (local_day, provider_id, model_id, purpose,
+      assistant_id, currency, requests, estimated_requests, input_tokens,
+      output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+      cost_micros, speed_tokens, speed_ms)
+    SELECT local_day, provider_id, model_id, purpose, assistant_id,
+      COALESCE(currency, ''), COUNT(*), SUM(estimated), SUM(input_tokens),
+      SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens),
+      SUM(reasoning_tokens), SUM(COALESCE(cost_micros, 0)),
+      SUM(CASE WHEN $usageSpeedKnownSql THEN output_tokens ELSE 0 END),
+      SUM(CASE WHEN $usageSpeedKnownSql
+        THEN duration_ms - COALESCE(ttft_ms, 0) ELSE 0 END)
+    FROM usage_event_rows $where
+    GROUP BY local_day, provider_id, model_id, purpose, assistant_id,
+      COALESCE(currency, '');
+  ''';
+
+  /// A request tells a speed only when it streamed output over measured time.
+  static const usageSpeedKnownSql =
+      "(status = 'ok' AND source = 'live' AND output_tokens > 0 "
+      'AND duration_ms - COALESCE(ttft_ms, 0) > 0)';
+}
+
+/// Displays committed history on its own WAL connection and worker while the
+/// primary worker is waiting for a write lock.
+final class TimelineReadDatabase extends AppDatabase {
+  TimelineReadDatabase(String path, {DatabaseSetup? setup})
+    : super(
+        DatabaseConnection.delayed(
+          DriftIsolate.spawn(
+            () => LazyDatabase(
+              () async => NativeDatabase.opened(
+                sqlite.sqlite3.open(path, mode: sqlite.OpenMode.readOnly),
+                setup: setup,
+                enableMigrations: false,
+              ),
+            ),
+          ).then((worker) => worker.connect(singleClientMode: true)),
+        ),
+      );
 }

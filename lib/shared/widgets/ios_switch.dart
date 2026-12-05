@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart'
     show Theme; // for Material color scheme primary
 import '../../core/services/haptics.dart';
@@ -19,6 +20,7 @@ class IosSwitch extends StatefulWidget {
     this.inactiveColor,
     this.thumbColor,
     this.shadowColor,
+    this.focusable = false,
     this.enableHaptics = true,
     this.semanticLabel,
     this.animationDuration = const Duration(milliseconds: 220),
@@ -42,6 +44,7 @@ class IosSwitch extends StatefulWidget {
 
   // UX
   final bool enableHaptics;
+  final bool focusable;
   final String? semanticLabel;
 
   // Animation
@@ -54,6 +57,7 @@ class IosSwitch extends StatefulWidget {
 
 class _IosSwitchState extends State<IosSwitch> {
   bool _pressed = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +80,7 @@ class _IosSwitchState extends State<IosSwitch> {
 
     final bool enabled = widget.onChanged != null;
     final double radius = widget.height / 2;
-    final double thumbSize = widget.height - 6; // visual margin
+    final double thumbSize = widget.height - 6;
     final double tapW = math.max(widget.width, widget.hitTestSize);
     final double tapH = math.max(widget.height, widget.hitTestSize);
     final double pressScale = _pressed && enabled ? 0.98 : 1.0;
@@ -85,18 +89,19 @@ class _IosSwitchState extends State<IosSwitch> {
     final Decoration onDecoration = BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
       color: primary,
+      border: _focused ? Border.all(color: cs.onSurface, width: 1.5) : null,
     );
 
     final Decoration offDecoration = BoxDecoration(
       color: offTrack,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        // systemGrey3/4 @ 0.65/0.35 in the original design; outlineVariant is
-        // pure black/white in some palettes, so derive from onSurface instead.
-        color: cs.onSurface.withValues(
-          alpha: (isDark ? 0.24 : 0.20) * (enabled ? 0.65 : 0.35),
-        ),
-        width: 1,
+        color: _focused
+            ? cs.primary
+            : cs.onSurface.withValues(
+                alpha: (isDark ? 0.24 : 0.20) * (enabled ? 0.65 : 0.35),
+              ),
+        width: _focused ? 1.5 : 1,
       ),
     );
 
@@ -118,7 +123,7 @@ class _IosSwitchState extends State<IosSwitch> {
                     ))
             : cs.surfaceContainerLowest);
 
-    return Semantics(
+    final control = Semantics(
       label: widget.semanticLabel,
       checked: widget.value,
       button: false,
@@ -147,7 +152,7 @@ class _IosSwitchState extends State<IosSwitch> {
                 curve: widget.animationCurve,
                 width: widget.width,
                 height: widget.height,
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                padding: const EdgeInsets.all(3),
                 decoration: widget.value ? onDecoration : offDecoration,
                 child: Stack(
                   children: [
@@ -160,9 +165,13 @@ class _IosSwitchState extends State<IosSwitch> {
                       alignment: widget.value
                           ? Alignment.centerRight
                           : Alignment.centerLeft,
-                      child: _Thumb(
-                        size: thumbSize,
-                        color: enabled ? thumb : thumb.withValues(alpha: 0.7),
+                      child: Container(
+                        width: thumbSize,
+                        height: thumbSize,
+                        decoration: BoxDecoration(
+                          color: enabled ? thumb : thumb.withValues(alpha: 0.7),
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ],
@@ -172,6 +181,24 @@ class _IosSwitchState extends State<IosSwitch> {
           ),
         ),
       ),
+    );
+    if (!widget.focusable) return control;
+    return FocusableActionDetector(
+      enabled: enabled,
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _handleTap();
+            return null;
+          },
+        ),
+      },
+      child: control,
     );
   }
 
@@ -186,21 +213,5 @@ class _IosSwitchState extends State<IosSwitch> {
       if (hapticsOn) Haptics.soft();
     }
     widget.onChanged?.call(!widget.value);
-  }
-}
-
-class _Thumb extends StatelessWidget {
-  const _Thumb({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
   }
 }

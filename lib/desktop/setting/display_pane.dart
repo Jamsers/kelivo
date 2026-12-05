@@ -36,6 +36,12 @@ class _DisplaySettingsBody extends StatelessWidget {
                   const _AutoRetryRow(),
                   const _RowDivider(),
                   const _TopicPositionRow(),
+                  if (DesktopWindowController.supportsWindowPin(
+                    defaultTargetPlatform,
+                  )) ...[
+                    const _RowDivider(),
+                    const _WindowPinVisibilityRow(),
+                  ],
                   if (LinuxWindowService.isSupported) ...[
                     const _RowDivider(),
                     const _LinuxHideTitleBarRow(),
@@ -67,9 +73,10 @@ class _DisplaySettingsBody extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              _SettingsCard(
-                title: l10n.displaySettingsPageChatItemDisplayTitle,
-                children: const [
+              const DesktopTokenUsageSettings(),
+              const SizedBox(height: 16),
+              const _SettingsCard(
+                children: [
                   _ToggleRowShowProviderInCapsule(),
                   _RowDivider(),
                   _ToggleRowShowUserAvatar(),
@@ -90,13 +97,11 @@ class _DisplaySettingsBody extends StatelessWidget {
                   _RowDivider(),
                   _ToggleRowShowProviderInChatMessage(),
                   _RowDivider(),
-                  _ToggleRowShowTokenStats(),
-                  _RowDivider(),
-                  _ToggleRowShowTotalTokens(),
-                  _RowDivider(),
                   _ToggleRowShowThinkingCards(),
                   _RowDivider(),
                   _ToggleRowShowToolCards(),
+                  _RowDivider(),
+                  _ChatImageDisplayRows(),
                   _RowDivider(),
                   _ToggleRowShowProducedFiles(),
                   _RowDivider(),
@@ -111,9 +116,13 @@ class _DisplaySettingsBody extends StatelessWidget {
                   _RowDivider(),
                   _ToggleRowMathRendering(),
                   _RowDivider(),
+                  _MathFontRow(),
+                  _RowDivider(),
                   _ToggleRowLegacyInlineCodeStyle(),
                   _RowDivider(),
                   _ToggleRowLegacyCodeBlockStyle(),
+                  _RowDivider(),
+                  _ToggleRowLegacyDetailsBlockStyle(),
                   _RowDivider(),
                   _ToggleRowUserMarkdown(),
                   _RowDivider(),
@@ -153,8 +162,6 @@ class _DisplaySettingsBody extends StatelessWidget {
                   _RowDivider(),
                   _ToggleRowEditAssistantKeepThinkingToolCards(),
                   _RowDivider(),
-                  _ToggleRowShowUpdates(),
-                  _RowDivider(),
                   _ToggleRowShowChatListDate(),
                   _RowDivider(),
                   _ToggleRowNewChatOnAssistantSwitch(),
@@ -168,6 +175,8 @@ class _DisplaySettingsBody extends StatelessWidget {
                   _SendShortcutRow(),
                   _RowDivider(),
                   _LongPasteAsFileSection(),
+                  _RowDivider(),
+                  TextAttachmentLimitRow(),
                 ],
               ),
               const SizedBox(height: 16),
@@ -370,8 +379,8 @@ String _imageQualityTitle(ImageUploadQuality quality, AppLocalizations l10n) {
 }
 
 class _SettingsCard extends StatelessWidget {
-  const _SettingsCard({required this.title, required this.children});
-  final String title;
+  const _SettingsCard({this.title, required this.children});
+  final String? title;
   final List<Widget> children;
 
   @override
@@ -394,22 +403,23 @@ class _SettingsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SettingsSearchTarget.wrap(
-              context,
-              title,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-                child: Text(
-                  title,
-                  // Align card title with other panes (15, semi-bold)
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: AppFontWeights.semibold,
-                    color: cs.onSurface,
+            if (title case final title?)
+              SettingsSearchTarget.wrap(
+                context,
+                title,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                  child: Text(
+                    title,
+                    // Align card title with other panes (15, semi-bold)
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: AppFontWeights.semibold,
+                      color: cs.onSurface,
+                    ),
                   ),
                 ),
               ),
-            ),
             ...children,
           ],
         ),
@@ -933,6 +943,22 @@ class _TopicPositionRow extends StatelessWidget {
     return _LabeledRow(
       label: l10n.desktopDisplaySettingsTopicPositionTitle,
       trailing: const _TopicPositionDropdown(),
+    );
+  }
+}
+
+class _WindowPinVisibilityRow extends StatelessWidget {
+  const _WindowPinVisibilityRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.watch<SettingsProvider>();
+    return _ToggleRow(
+      label: l10n.desktopShowWindowPinButton,
+      tip: l10n.desktopShowWindowPinButtonDescription,
+      value: settings.desktopShowWindowPinButton,
+      onChanged: settings.setDesktopShowWindowPinButton,
     );
   }
 }
@@ -2503,35 +2529,6 @@ class _ToggleRowShowProviderInChatMessage extends StatelessWidget {
   }
 }
 
-class _ToggleRowShowTokenStats extends StatelessWidget {
-  const _ToggleRowShowTokenStats();
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final sp = context.watch<SettingsProvider>();
-    return _ToggleRow(
-      label: l10n.displaySettingsPageShowTokenStatsTitle,
-      value: sp.showTokenStats,
-      onChanged: (v) => context.read<SettingsProvider>().setShowTokenStats(v),
-    );
-  }
-}
-
-class _ToggleRowShowTotalTokens extends StatelessWidget {
-  const _ToggleRowShowTotalTokens();
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final sp = context.watch<SettingsProvider>();
-    return _ToggleRow(
-      label: l10n.displaySettingsPageShowTotalTokensTitle,
-      tip: l10n.displaySettingsPageShowTotalTokensSubtitle,
-      value: sp.showTotalTokens,
-      onChanged: (v) => context.read<SettingsProvider>().setShowTotalTokens(v),
-    );
-  }
-}
-
 class _ToggleRowShowProviderInCapsule extends StatelessWidget {
   const _ToggleRowShowProviderInCapsule();
   @override
@@ -2558,6 +2555,30 @@ class _ToggleRowDollarLatex extends StatelessWidget {
       value: sp.enableDollarLatex,
       onChanged: (v) =>
           context.read<SettingsProvider>().setEnableDollarLatex(v),
+    );
+  }
+}
+
+class _MathFontRow extends StatelessWidget {
+  const _MathFontRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.watch<SettingsProvider>();
+    return _LabeledRow(
+      label: l10n.displaySettingsPageMathFontTitle,
+      trailing: DesktopSelectDropdown<ChatMathFont>(
+        value: settings.chatMathFont,
+        options: [
+          for (final font in ChatMathFont.values)
+            DesktopSelectOption(
+              value: font,
+              label: l10n.displaySettingsPageMathFontName(font.name),
+            ),
+        ],
+        onSelected: settings.setChatMathFont,
+      ),
     );
   }
 }
@@ -2605,6 +2626,21 @@ class _ToggleRowLegacyCodeBlockStyle extends StatelessWidget {
       value: sp.useLegacyCodeBlockStyle,
       onChanged: (value) =>
           context.read<SettingsProvider>().setUseLegacyCodeBlockStyle(value),
+    );
+  }
+}
+
+class _ToggleRowLegacyDetailsBlockStyle extends StatelessWidget {
+  const _ToggleRowLegacyDetailsBlockStyle();
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final sp = context.watch<SettingsProvider>();
+    return _ToggleRow(
+      label: l10n.displaySettingsPageUseLegacyDetailsBlockStyleTitle,
+      tip: l10n.displaySettingsPageUseLegacyDetailsBlockStyleSubtitle,
+      value: sp.useLegacyDetailsBlockStyle,
+      onChanged: sp.setUseLegacyDetailsBlockStyle,
     );
   }
 }
@@ -2712,6 +2748,37 @@ class _ToggleRowShowToolCards extends StatelessWidget {
       tip: l10n.displaySettingsPageShowToolCardsSubtitle,
       value: sp.showToolCards,
       onChanged: (v) => context.read<SettingsProvider>().setShowToolCards(v),
+    );
+  }
+}
+
+class _ChatImageDisplayRows extends StatelessWidget {
+  const _ChatImageDisplayRows();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      children: [
+        _ToggleRow(
+          label: l10n.displayChatImagesAtToolCall,
+          value: settings.inlineChatImages,
+          onChanged: settings.setInlineChatImages,
+        ),
+        const _RowDivider(),
+        _ToggleRow(
+          label: l10n.displayChatImageInfo,
+          value: settings.showChatImageInfo,
+          onChanged: settings.setShowChatImageInfo,
+        ),
+        const _RowDivider(),
+        _ToggleRow(
+          label: l10n.displayChatImageLink,
+          value: settings.showChatImageLink,
+          onChanged: settings.setShowChatImageLink,
+        ),
+      ],
     );
   }
 }
@@ -3041,20 +3108,6 @@ class _ToggleRowFlutterLogging extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ToggleRowShowUpdates extends StatelessWidget {
-  const _ToggleRowShowUpdates();
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final sp = context.watch<SettingsProvider>();
-    return _ToggleRow(
-      label: l10n.displaySettingsPageShowUpdatesTitle,
-      value: sp.showAppUpdates,
-      onChanged: (v) => context.read<SettingsProvider>().setShowAppUpdates(v),
     );
   }
 }

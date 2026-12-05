@@ -12,9 +12,9 @@ import 'desktop_overlay_backdrop.dart';
 class DesktopContextMenuItem {
   final IconData? icon;
   final String? svgAsset;
-  final bool tintSvg;
   final String label;
   final String? subtitle;
+  final String? groupLabel;
   final VoidCallback? onTap;
   final bool danger;
   final bool checked;
@@ -23,9 +23,9 @@ class DesktopContextMenuItem {
   const DesktopContextMenuItem({
     this.icon,
     this.svgAsset,
-    this.tintSvg = true,
     required this.label,
     this.subtitle,
+    this.groupLabel,
     this.onTap,
     this.danger = false,
     this.checked = false,
@@ -40,6 +40,7 @@ Future<void> showDesktopContextMenuAt(
   required List<DesktopContextMenuItem> items,
   Color? backgroundColor,
   bool compact = false,
+  double borderRadius = 16,
 }) async {
   // Match the navigator used by showGeneralDialog, including nested panes.
   final overlay = Navigator.of(context, rootNavigator: true).overlay;
@@ -82,7 +83,8 @@ Future<void> showDesktopContextMenuAt(
                   subtitle: item.subtitle,
                   compact: compact,
                 ) +
-                (item.startsGroup ? 9 : 0),
+                (item.startsGroup ? 9 : 0) +
+                (item.groupLabel == null ? 0 : 26),
           )
           .clamp(44.0, menuMaxHeight);
       const double gap = 8; // offset from cursor
@@ -120,7 +122,7 @@ Future<void> showDesktopContextMenuAt(
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(borderRadius),
                           side: BorderSide(
                             color: isDark
                                 ? cs.onSurface.withValues(alpha: 0.08)
@@ -130,7 +132,7 @@ Future<void> showDesktopContextMenuAt(
                         ),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(borderRadius),
                         child: DesktopOverlayBackdrop(
                           sigma: 14,
                           child: DecoratedBox(
@@ -161,11 +163,32 @@ Future<void> showDesktopContextMenuAt(
                                             ),
                                           ),
                                         ),
+                                      if (it.groupLabel case final label?)
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            12,
+                                            6,
+                                            12,
+                                            4,
+                                          ),
+                                          child: Align(
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: Text(
+                                              label,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight:
+                                                    AppFontWeights.semibold,
+                                                color: cs.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       _GlassMenuItem(
                                         compact: compact,
                                         icon: it.icon,
                                         svgAsset: it.svgAsset,
-                                        tintSvg: it.tintSvg,
                                         label: it.label,
                                         subtitle: it.subtitle,
                                         danger: it.danger,
@@ -313,7 +336,6 @@ class _GlassMenuItem extends StatefulWidget {
   const _GlassMenuItem({
     this.icon,
     this.svgAsset,
-    required this.tintSvg,
     required this.label,
     this.subtitle,
     this.onTap,
@@ -323,7 +345,6 @@ class _GlassMenuItem extends StatefulWidget {
   });
   final IconData? icon;
   final String? svgAsset;
-  final bool tintSvg;
   final String label;
   final String? subtitle;
   final VoidCallback? onTap;
@@ -387,9 +408,7 @@ class _GlassMenuItemState extends State<_GlassMenuItem> {
                     widget.svgAsset!,
                     width: 18,
                     height: 18,
-                    colorFilter: widget.tintSvg
-                        ? ColorFilter.mode(ic, BlendMode.srcIn)
-                        : null,
+                    colorFilter: ColorFilter.mode(ic, BlendMode.srcIn),
                   ),
                 const SizedBox(width: 10),
               ],

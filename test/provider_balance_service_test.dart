@@ -64,6 +64,79 @@ void main() {
       );
     });
 
+    test('divides a numeric JSON path by a positive number', () {
+      final body = {
+        'data': {
+          'quota': 5000000,
+          'balances': [
+            {'value': '-12.50'},
+          ],
+        },
+      };
+      expect(
+        ProviderBalanceValueParser.format(body, 'data.quota/500000'),
+        '10.00',
+      );
+      expect(
+        ProviderBalanceValueParser.format(body, 'data.balances[0].value / 2.5'),
+        '-5.00',
+      );
+    });
+
+    test('reads a literal slash key before interpreting division', () {
+      final body = {
+        'data': {'quota': 5000000, 'quota/500000': 25},
+      };
+      expect(
+        ProviderBalanceValueParser.format(body, 'data.quota/500000'),
+        '25.00',
+      );
+    });
+
+    test('rejects zero, negative, and non-finite divisors', () {
+      final body = {
+        'data': {'quota': 5000000},
+      };
+      for (final divisor in ['0', '-1', 'Infinity', 'NaN']) {
+        expect(
+          () => ProviderBalanceValueParser.format(body, 'data.quota/$divisor'),
+          throwsA(
+            isA<ProviderBalanceException>().having(
+              (error) => error.message,
+              'message',
+              contains('divisor'),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('requires a numeric value and a finite division result', () {
+      final body = {
+        'data': {'plan': 'trial', 'quota': 1e308},
+      };
+      expect(
+        () => ProviderBalanceValueParser.format(body, 'data.plan/2'),
+        throwsA(
+          isA<ProviderBalanceException>().having(
+            (error) => error.message,
+            'message',
+            contains('not numeric'),
+          ),
+        ),
+      );
+      expect(
+        () => ProviderBalanceValueParser.format(body, 'data.quota/0.1'),
+        throwsA(
+          isA<ProviderBalanceException>().having(
+            (error) => error.message,
+            'message',
+            contains('out of range'),
+          ),
+        ),
+      );
+    });
+
     test('returns non numeric values without numeric formatting', () {
       final body = jsonDecode('{"data":{"plan":"trial"}}');
 
@@ -98,6 +171,87 @@ void main() {
           requests.single.headers.value(HttpHeaders.authorizationHeader),
           'Bearer balance-key',
         );
+      },
+    );
+
+    test(
+      'fal uses account billing, handles empty credit and accepts a separate billing key',
+      () async {
+        final official = ProviderConfig.defaultsFor(
+          'fal',
+        ).copyWith(apiKey: 'inference-fixture', balanceEnabled: true);
+        expect(
+          ProviderBalanceService.balanceUri(official).toString(),
+          'https://api.fal.ai/v1/account/billing?expand=credits',
+        );
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final relay = official.copyWith(
+          baseUrl: 'http://127.0.0.1:${server.port}/relay',
+        );
+        final auth = <String?>[];
+        final replies = [
+          (
+            200,
+            {
+              'credits': {'current_balance': 0, 'currency': 'USD'},
+            },
+          ),
+          (
+            200,
+            {
+              'credits': {'current_balance': 24.5, 'currency': 'USD'},
+            },
+          ),
+          (
+            403,
+            {
+              'error': {'message': 'Access denied'},
+            },
+          ),
+          (200, {'credits': {}}),
+        ];
+        server.listen((request) async {
+          final (code, body) = replies[auth.length];
+          auth.add(request.headers.value('Authorization'));
+          expect(request.method, 'GET');
+          expect(request.uri.path, '/relay/v1/account/billing');
+          expect(request.uri.queryParameters, {'expand': 'credits'});
+          request.response.statusCode = code;
+          request.response.write(jsonEncode(body));
+          await request.response.close();
+        });
+        expect(await ProviderBalanceService.fetchBalance(relay), '0.00 USD');
+        expect(
+          await ProviderBalanceService.fetchBalance(
+            relay.copyWith(
+              balanceHeaders: const [
+                {'name': 'Authorization', 'value': 'Key billing-fixture'},
+              ],
+            ),
+          ),
+          '24.50 USD',
+        );
+        await expectLater(
+          ProviderBalanceService.fetchBalance(relay),
+          throwsA(
+            isA<ProviderBalanceException>().having(
+              (e) => e.message,
+              'status',
+              contains('403'),
+            ),
+          ),
+        );
+        await expectLater(
+          ProviderBalanceService.fetchBalance(relay),
+          throwsA(isA<ProviderBalanceException>()),
+        );
+        expect(auth, [
+          'Key inference-fixture',
+          'Key billing-fixture',
+          'Key inference-fixture',
+          'Key inference-fixture',
+        ]);
       },
     );
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 /// A rebuildable index over message identity, not another source of history.
@@ -8,18 +10,24 @@ final class MessageTimelineIndex {
   MessageTimelineIndex(this.database);
 
   final GeneratedDatabase database;
-  Future<void>? _installation;
+  final _pendingInstallations = <Zone, Future<void>>{};
 
   static Future<void> install(GeneratedDatabase db) async {
     await db.transaction(() async {
       for (final sql in _schema) {
         await db.customStatement(sql);
       }
+      // The marker is private to the open connection and rolls back with the
+      // schema if the caller owns an outer transaction.
+      await db.customStatement(
+        'CREATE TEMP TABLE IF NOT EXISTS timeline_schema_ready (ready INTEGER)',
+      );
     });
   }
 
   /// External snapshots carry canonical rows, never a trusted ready index.
   static const discardStatements = <String>[
+    'DROP TABLE IF EXISTS temp.timeline_schema_ready',
     'DROP TRIGGER IF EXISTS timeline_message_insert',
     'DROP TRIGGER IF EXISTS timeline_message_delete',
     'DROP TRIGGER IF EXISTS timeline_message_update',
@@ -34,16 +42,17 @@ final class MessageTimelineIndex {
     'DROP TABLE IF EXISTS timeline_state',
   ];
 
+  Future<void> ensureInstalled() {
+    // Drift binds a transaction to its zone. Sharing a pending installation
+    // with a different zone can make the transaction wait for itself.
+    final scope = Zone.current;
+    return _pendingInstallations[scope] ??= _ensureInstalled().whenComplete(() {
+      _pendingInstallations.remove(scope);
+    });
+  }
+
   Future<void> ensureConversation(String id) async {
-    final installation = _installation ??= install(database);
-    try {
-      await installation;
-    } catch (_) {
-      // A failed transaction leaves no installed index. Share an in-flight
-      // attempt, but let a later read retry after a transient storage failure.
-      if (identical(_installation, installation)) _installation = null;
-      rethrow;
-    }
+    await ensureInstalled();
     final state = await database
         .customSelect(
           'SELECT ready FROM timeline_state WHERE conversation_id = ?',
@@ -112,6 +121,50 @@ FROM conversation_rows c,json_each(c.version_selections_json) j WHERE c.id = ?
       );
     });
   }
+
+  Future<void> _ensureInstalled() async {
+    final ready = await database
+        .customSelect(
+          "SELECT 1 FROM sqlite_temp_master WHERE type='table' AND name='timeline_schema_ready'",
+        )
+        .getSingleOrNull();
+    if (ready == null) await install(database);
+  }
+
+  /// Restores omit the derived index. Until it has been rebuilt, group only
+  /// the requested conversation's headers without acquiring a write lock.
+  Future<String> readSource(String id) async {
+    final table = await database
+        .customSelect(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='timeline_state'",
+        )
+        .getSingleOrNull();
+    if (table != null) {
+      final ready = await database
+          .customSelect(
+            'SELECT ready FROM timeline_state WHERE conversation_id=?',
+            variables: [Variable<String>(id)],
+          )
+          .getSingleOrNull();
+      if (ready?.read<int>('ready') == 1) return '';
+    }
+    return '''
+WITH timeline_group_rows AS (
+  SELECT conversation_id, COALESCE(group_id,id) AS group_id,
+         MIN(message_order) AS anchor_order, COUNT(*) AS version_count
+  FROM message_rows WHERE conversation_id=?1 GROUP BY COALESCE(group_id,id)
+), timeline_state AS (
+  SELECT ?1 AS conversation_id, COUNT(*) AS group_count FROM timeline_group_rows
+), timeline_selection_rows AS (
+  SELECT c.id AS conversation_id,j.key AS group_id,CAST(j.value AS INTEGER) AS version
+  FROM conversation_rows c,json_each(${savedSelections('c')}) j WHERE c.id=?1
+)
+''';
+  }
+
+  /// Match conversation hydration when a retained row has malformed metadata.
+  static String savedSelections(String alias) =>
+      "CASE WHEN json_valid($alias.version_selections_json) THEN $alias.version_selections_json ELSE '{}' END";
 
   /// The selected candidate if it still exists, otherwise the latest candidate.
   /// Both source branches use existing indexes, including a null-group anchor

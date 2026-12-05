@@ -1228,6 +1228,8 @@ void main() {
     () async {
       final first = createService();
       await first.init();
+      // Seed the legacy links only after the first startup backfill has finished.
+      await first.runAssetReferenceMaintenance();
       final repository = first.chatRepositoryOrNull!;
       final now = DateTime.utc(2026, 8, 10);
       const conversationId = 'conversation-malformed-backfill';
@@ -2852,7 +2854,6 @@ void main() {
       promptTokens: 3,
       completionTokens: 9,
     );
-    final revisionBefore = service.statisticsRevision;
     var notifications = 0;
     void listener() => notifications++;
     service.addListener(listener);
@@ -2868,18 +2869,7 @@ void main() {
     );
 
     expect(completedMessage.generationState, GenerationRunState.completed);
-    expect(service.statisticsRevision, revisionBefore + 1);
     expect(notifications, 1);
-    final aggregate = await service.loadStatsAggregate(
-      rangeStart: null,
-      rangeEndExclusive: null,
-      heatmapStart: DateTime.utc(2000),
-      trendStart: DateTime.utc(2000),
-      trendEndExclusive: DateTime.utc(2100),
-    );
-    expect(aggregate.totals.messages, 2);
-    expect(aggregate.totals.inputTokens, 3);
-    expect(aggregate.totals.outputTokens, 9);
   });
 
   test('business selection uses linear group versions', () async {

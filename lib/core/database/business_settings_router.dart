@@ -23,6 +23,23 @@ final class BusinessKeyRegistry {
   static const balanceRefreshOnReplyKey = 'balance_refresh_on_reply_v1';
   static const codexClientVersionCacheKey = 'codex_client_version_v1';
   static const modelListMetadataCacheKey = 'model_list_metadata_v1';
+  static const mobileSidebarStyleKey = 'mobile_sidebar_style_v1';
+  static const mobileSidebarBlockOrderKey = 'mobile_sidebar_block_order_v1';
+  static const mobileSidebarEntriesKey = 'mobile_sidebar_entries_v1';
+  static const mobileSidebarShowCustomizeKey =
+      'mobile_sidebar_show_customize_in_more_v1';
+  static const mobileSidebarHideSingleAssistantKey =
+      'mobile_sidebar_hide_assistant_when_single_v1';
+  static const desktopRailEntriesKey = 'desktop_rail_entries_v1';
+  static const mediaEntrySeenKey = 'media_entry_seen_v1';
+  static const creationComposerKey = 'creation_composer_v1';
+  static const creationAutoTitleKey = 'creation_auto_title_v1';
+  static const creationTopicViewKey = 'creation_topic_view_v1';
+  static const creationWaitGameKey = 'creation_wait_game_v1';
+
+  static const conversationSearchRecentKey = 'conversation_search_recent_v1';
+  static const desktopShowWindowPinButtonKey =
+      'desktop_show_window_pin_button_v1';
 
   static const localOnlyKeys = <String>{
     'window_width_v1',
@@ -33,6 +50,7 @@ final class BusinessKeyRegistry {
     'window_physical_pos_y_v1',
     'window_maximized_v1',
     'linux_hide_title_bar_v1',
+    desktopShowWindowPinButtonKey,
     'desktop_autostart_hidden_v1',
     'desktop_hotkeys_commands_v1',
     'desktop_hotkeys_enabled_v1',
@@ -56,6 +74,18 @@ final class BusinessKeyRegistry {
   };
 
   static const preferenceKeys = <String>{
+    conversationSearchRecentKey,
+    mobileSidebarStyleKey,
+    mobileSidebarBlockOrderKey,
+    mobileSidebarEntriesKey,
+    mobileSidebarShowCustomizeKey,
+    mobileSidebarHideSingleAssistantKey,
+    desktopRailEntriesKey,
+    mediaEntrySeenKey,
+    creationComposerKey,
+    creationAutoTitleKey,
+    creationTopicViewKey,
+    creationWaitGameKey,
     'desktop_scheduled_tasks_v1',
     'scheduled_task_results_v1',
     'current_assistant_id_v1',
@@ -119,6 +149,10 @@ final class BusinessKeyRegistry {
     'use_dynamic_color_v1',
     'app_locale_v1',
     'title_model_v1',
+    'image_model_v1',
+    'video_model_v1',
+    'prompt_enhance_model_v1',
+    'prompt_enhance_prompt_v1',
     'title_generation_enabled_v1',
     'title_prompt_v1',
     'title_generation_thinking_enabled_v1',
@@ -130,6 +164,8 @@ final class BusinessKeyRegistry {
     'translate_model_v1',
     'translate_prompt_v1',
     'translate_target_lang_v1',
+    'translate_visible_language_codes_v1',
+    'translate_custom_languages_v1',
     'ocr_model_v1',
     'ocr_prompt_v1',
     'ocr_enabled_v1',
@@ -628,6 +664,7 @@ final class BusinessSettingsRouter {
             'balanceMethod',
             'balanceBody',
             'claudePromptCachingTtl',
+            'topUpCurrency',
           },
           booleans: const {
             'enabled',
@@ -641,6 +678,7 @@ final class BusinessSettingsRouter {
             'balanceRefreshOnReply',
             'claudePromptCachingEnabled',
           },
+          numbers: const {'priceRate', 'topUpRate'},
           lists: const {'models', 'apiKeys', 'customHeaders', 'customBody'},
           objectLists: const {'balanceHeaders'},
           maps: const {

@@ -1,3 +1,4 @@
+import '../../../core/models/usage_event.dart';
 import '../../../core/models/native_compaction.dart';
 import '../../../core/models/provider_oauth.dart';
 import '../../../core/models/carried_original.dart';
@@ -159,6 +160,9 @@ class HomeViewModel extends ChangeNotifier {
     _chatService.contextCompression.estimateCandidate =
         _estimateCompressedContext;
     _chatService.contextCompression.addListener(_onCompressionChanged);
+    _removedImageSubscription = _chatService.removedImageRevisions.listen(
+      _refreshRemovedImage,
+    );
     _chatService.contextCompression.onContextChangeFinished = (id, applied) {
       if (!applied && _queuedInputs.containsKey(id)) {
         if (_pausedQueuedInputs.add(id)) {
@@ -292,8 +296,50 @@ class HomeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  late final StreamSubscription<Set<String>> _removedImageSubscription;
+  bool _disposed = false;
+
+  Future<void> _refreshRemovedImage(Set<String> changed) async {
+    final visible = {
+      for (final message in _chatController.messages)
+        if (changed.contains(message.id)) message.id: message,
+    };
+    if (visible.isEmpty) return;
+    try {
+      final loaded = await _chatService.loadMessagesByIds(
+        visible.keys.toList(),
+      );
+      if (_disposed) return;
+      final updated = {for (final message in loaded) message.id: message};
+      var replaced = false;
+      for (final (index, old) in _chatController.messages.indexed) {
+        final next = updated[old.id];
+        if (next == null || !identical(visible[old.id], old)) continue;
+        _chatController.messages[index] = next;
+        if (next.role == 'assistant') {
+          _streamController.restoreToolParts(
+            next.id,
+            (_) => _chatService.getToolEventsForMessage(next),
+          );
+        }
+        replaced = true;
+      }
+      if (replaced) {
+        _chatController.invalidateCache();
+        notifyListeners();
+      }
+    } catch (error) {
+      FlutterLogger.log(
+        'Could not refresh deleted image: ${error.runtimeType}',
+        tag: 'StorageAttachments',
+      );
+    }
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    _removedImageSubscription.cancel();
     _chatService.contextCompression.removeListener(_onCompressionChanged);
     _chatService.contextCompression.isConversationBusy = null;
     _chatService.contextCompression.isInputPaused = null;
@@ -411,8 +457,15 @@ class HomeViewModel extends ChangeNotifier {
   void _onContentUpdated(String messageId, String content, int totalTokens) {
     final index = messages.indexWhere((m) => m.id == messageId);
     if (index != -1) {
+      final message = messages[index];
+      final sameText =
+          message.parts.whereType<TextPart>().singleOrNull?.text == content;
+      if (sameText && message.totalTokens == totalTokens) return;
       _chatController.replaceMessageSnapshot(
-        messages[index].copyWith(content: content, totalTokens: totalTokens),
+        message.copyWith(
+          content: sameText ? null : content,
+          totalTokens: totalTokens,
+        ),
       );
       // NOTE: Do NOT call notifyListeners() here!
       // Streaming content updates are now handled by StreamingContentNotifier
@@ -694,7 +747,6 @@ class HomeViewModel extends ChangeNotifier {
       quotes: input.quotes,
       imagePaths: List<String>.of(input.imagePaths),
       documents: List<DocumentAttachment>.of(input.documents),
-      allowImagesApiRouting: input.allowImagesApiRouting,
       uiContext: input.uiContext,
       draftSubmission: input.draftSubmission,
     );
@@ -746,7 +798,6 @@ class HomeViewModel extends ChangeNotifier {
   Future<bool> regenerateAtMessage(
     ChatMessage message, {
     bool assistantAsNewReply = false,
-    bool allowImagesApiRouting = true,
     bool omitImages = false,
     String? expectedContextState,
   }) async {
@@ -773,7 +824,6 @@ class HomeViewModel extends ChangeNotifier {
       conversation: conversation,
       assistantOverride: assistant,
       assistantAsNewReply: assistantAsNewReply,
-      allowImagesApiRouting: allowImagesApiRouting,
     );
 
     if (!result.success) {
@@ -791,9 +841,8 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   Future<bool> continueAssistantMessageAfterToolAnswer(
-    ChatMessage message, {
-    bool allowImagesApiRouting = true,
-  }) async {
+    ChatMessage message,
+  ) async {
     final conversation = currentConversation;
     if (conversation == null) {
       return false;
@@ -805,7 +854,6 @@ class HomeViewModel extends ChangeNotifier {
     final result = await _chatActions.continueAssistantMessageAfterToolAnswer(
       message: message,
       conversation: conversation,
-      allowImagesApiRouting: allowImagesApiRouting,
     );
 
     if (!result.success) {
@@ -1185,6 +1233,9 @@ class HomeViewModel extends ChangeNotifier {
 
   void _commitConversationSwitch(PreparedConversationSwitch prepared) {
     final id = prepared.conversation.id;
+    // Capture the outgoing reply while its window is still installed. The
+    // target is ready to show even if the checkpoint writer is busy.
+    _chatActions.saveProgressOnNavigation(currentConversation);
     _chatService.setCurrentConversation(id);
     _syncContextUsageConversation(id);
     _chatController.commitConversationWindow(
@@ -1607,6 +1658,11 @@ class HomeViewModel extends ChangeNotifier {
                 ),
       generate: (prompt, requestId, maxTokens, onUsage) =>
           ChatApiService.generateMessage(
+            attribution: UsageAttribution(
+              UsagePurpose.compression,
+              conversationId: conversationId,
+              assistantId: assistant?.id,
+            ),
             conversationId: conversationId,
             requestId: requestId,
             config: config,
@@ -1885,6 +1941,11 @@ class HomeViewModel extends ChangeNotifier {
 
     try {
       final title = (await ChatApiService.generateText(
+        attribution: UsageAttribution(
+          UsagePurpose.title,
+          conversationId: convo.id,
+          assistantId: convo.assistantId,
+        ),
         conversationId: convo.id,
         config: cfg,
         modelId: mdlId,
@@ -1999,6 +2060,11 @@ class HomeViewModel extends ChangeNotifier {
 
     try {
       final summary = (await ChatApiService.generateText(
+        attribution: UsageAttribution(
+          UsagePurpose.summary,
+          conversationId: convo.id,
+          assistantId: convo.assistantId,
+        ),
         conversationId: convo.id,
         config: cfg,
         modelId: mdlId,

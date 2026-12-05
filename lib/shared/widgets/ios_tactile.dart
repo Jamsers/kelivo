@@ -21,6 +21,7 @@ class IosIconButton extends StatefulWidget {
     this.minSize,
     this.visualSize,
     this.borderRadius = 8,
+    this.shape = BoxShape.rectangle,
     this.semanticLabel,
     this.tooltip,
     this.enabled = true,
@@ -42,6 +43,7 @@ class IosIconButton extends StatefulWidget {
   final Color?
   pressedColor; // override pressed color; defaults to blend with primary
   final double borderRadius;
+  final BoxShape shape;
   final double? minSize; // min tap target (e.g., 44 for AppBar)
   /// Optional painted feedback size within the unchanged full touch target.
   final double? visualSize;
@@ -170,7 +172,10 @@ class _IosIconButtonState extends State<IosIconButton> {
                   curve: Curves.easeOutCubic,
                   decoration: BoxDecoration(
                     color: bgTarget,
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
+                    shape: widget.shape,
+                    borderRadius: widget.shape == BoxShape.rectangle
+                        ? BorderRadius.circular(widget.borderRadius)
+                        : null,
                   ),
                   child: Padding(
                     padding: widget.padding,
@@ -198,7 +203,9 @@ class _IosIconButtonState extends State<IosIconButton> {
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         triggerMode: TooltipTriggerMode.longPress,
         showDuration: const Duration(milliseconds: 1500),
-        waitDuration: const Duration(milliseconds: 400),
+        waitDuration:
+            TooltipTheme.of(context).waitDuration ??
+            const Duration(milliseconds: 400),
         child: content,
       );
     }
@@ -240,6 +247,7 @@ class IosCardPress extends StatefulWidget {
     this.duration,
     this.haptics = true,
     this.focusable = false,
+    this.focusNode,
     this.mouseCursor = SystemMouseCursors.click,
   });
 
@@ -260,6 +268,7 @@ class IosCardPress extends StatefulWidget {
   // Whether to perform a soft haptic on tap (also gated by settings/global toggles)
   final bool haptics;
   final bool focusable;
+  final FocusNode? focusNode;
   final MouseCursor mouseCursor;
 
   @override
@@ -377,7 +386,9 @@ class _IosCardPressState extends State<IosCardPress> {
         ? pressTarget
         : (_hovered || _focused ? hoverTarget : base);
     final double scale = _pressed ? (widget.pressedScale ?? 1.0) : 1.0;
-    final Duration dur = widget.duration ?? const Duration(milliseconds: 200);
+    final Duration dur = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : widget.duration ?? const Duration(milliseconds: 200);
     final omitScale = (widget.pressedScale ?? 1.0) == 1.0;
     final omitColor = widget.pressedBlendStrength == 0;
 
@@ -440,6 +451,7 @@ class _IosCardPressState extends State<IosCardPress> {
     );
     if (!widget.focusable) return interactiveContent;
     return FocusableActionDetector(
+      focusNode: widget.focusNode,
       enabled: widget.onTap != null,
       onShowFocusHighlight: (value) => setState(() => _focused = value),
       shortcuts: const {

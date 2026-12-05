@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 import '../models/memory_entry.dart';
 import 'app_database.dart';
 import 'business_data.dart';
+import 'media_repository.dart';
 
 final class BusinessRepository {
   BusinessRepository(this._database);
@@ -13,6 +15,8 @@ final class BusinessRepository {
   static const migrationReceiptKey = 'business_migration_complete_v1';
 
   final AppDatabase _database;
+
+  Future<bool> get hasCreations => MediaRepository(_database).hasCreations;
 
   /// Used by cross-domain coordinators to fail closed unless both
   /// repositories are backed by the exact same Drift database instance.
@@ -79,7 +83,12 @@ final class BusinessRepository {
     BusinessEntityKind kind,
     List<BusinessEntityValue> rows,
   ) async {
-    _validateRows(kind, rows);
+    if (kind == BusinessEntityKind.assistant &&
+        needsBusinessJsonWorker(rows.map((row) => row.payload.length))) {
+      await compute(_validateAssistantRows, rows);
+    } else {
+      _validateRows(kind, rows);
+    }
     await _database.transaction(() async {
       final existing = await _readEntities(kind);
       final existingById = <String, BusinessEntityValue>{
@@ -522,6 +531,9 @@ WHERE id IN ($placeholders);
     'ON CONFLICT(key) DO UPDATE SET value = excluded.value;',
     <Object?>[migrationReceiptKey, 'true'],
   );
+
+  static void _validateAssistantRows(List<BusinessEntityValue> rows) =>
+      _validateRows(BusinessEntityKind.assistant, rows);
 
   static void _validateRows(
     BusinessEntityKind kind,

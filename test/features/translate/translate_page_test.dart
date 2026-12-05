@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:Kelivo/core/models/translation_language.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/desktop/desktop_translate_page.dart';
@@ -13,7 +14,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markstream/markstream.dart';
 import 'package:provider/provider.dart';
@@ -72,6 +72,10 @@ void main() {
           late StreamIterator<HttpRequest> requests;
           late SettingsProvider settings;
           late AssistantProvider assistants;
+          final custom = LanguageOption.custom(
+            'Português (Brasil)',
+            flag: '🇧🇷',
+          );
           await tester.runAsync(() async {
             server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
             requests = StreamIterator(server);
@@ -84,6 +88,13 @@ void main() {
             addTearDown(assistants.dispose);
             await Future.wait([settings.loaded, assistants.loaded]);
             await settings.setRequestLogEnabled(false);
+            await settings.setTranslationLanguages(
+              visibleCodes: [
+                for (final language in supportedLanguages) language.code,
+                custom.code,
+              ],
+              customLanguages: [custom],
+            );
             await settings.setProviderConfig(
               'translation-test',
               ProviderConfig(
@@ -135,32 +146,30 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Translated result appears here…'), findsOneWidget);
 
-          await tester.tap(find.text('English'));
-          await tester.pumpAndSettle();
-          final bangla = find.text('Bangla');
-          final flag = find.byWidgetPredicate(
-            (widget) =>
-                widget is SvgPicture &&
-                widget.bytesLoader ==
-                    const SvgAssetLoader('assets/icons/bangladesh-flag.svg'),
-          );
-          if (desktop) {
-            await tester.scrollUntilVisible(
-              bangla,
-              150,
-              scrollable: find.descendant(
-                of: find.byType(ListView),
-                matching: find.byType(Scrollable),
-              ),
-            );
-          } else {
-            await tester.ensureVisible(bangla);
+          Future<void> revealLanguage(Finder current, Finder next) async {
+            await tester.tap(current);
+            await tester.pumpAndSettle();
+            if (desktop) {
+              await tester.scrollUntilVisible(
+                next,
+                150,
+                scrollable: find.descendant(
+                  of: find.byType(ListView),
+                  matching: find.byType(Scrollable),
+                ),
+              );
+            } else {
+              await tester.ensureVisible(next);
+            }
+            await tester.pumpAndSettle();
           }
-          expect(flag, findsOneWidget);
+
+          final bangla = find.text('Bangla');
+          await revealLanguage(find.text('English'), bangla);
+          expect(find.text('🇧🇩'), findsOneWidget);
           await tester.tap(bangla);
           await tester.pumpAndSettle();
           expect(bangla, findsOneWidget);
-          expect(flag, findsOneWidget);
           expect(settings.translateTargetLang, 'bn');
 
           final output = find.byType(TranslationOutput);
@@ -175,9 +184,13 @@ void main() {
                 )
               : find.byTooltip(label);
 
-          Future<HttpResponse> start() async {
+          Future<HttpResponse> start({
+            required String source,
+            required String target,
+          }) async {
             HttpResponse? response;
             String? prompt;
+            await tester.enterText(find.byType(TextField), source);
             await tester.pumpAndSettle();
             await tester.runAsync(() async {
               Future<void> accept() async {
@@ -209,15 +222,15 @@ void main() {
               reason: 'Tapping Translate must start the request.',
             );
             await _pumpUntil(tester, () => response != null);
-            expect(prompt, contains('translate it into Bangla,'));
+            expect(prompt, contains('translate it into $target,'));
+            expect(prompt, contains('<source_text>\n$source\n</source_text>'));
             return response!;
           }
 
-          await tester.enterText(
-            find.byType(TextField),
-            'Translate this article.',
+          final response = await start(
+            source: 'Translate this article.',
+            target: 'Bangla',
           );
-          final response = await start();
           const first = '\n\n  # Result\n\nTranslated **text** with \$x';
           const second = '^2\$.\n\n\$\$\n\\frac{a}{b}\n\$\$\n';
           const original = first + second;
@@ -260,8 +273,15 @@ void main() {
           await tester.pumpAndSettle();
           expect(markdown, findsNothing);
           expect(find.text('Translated result appears here…'), findsOneWidget);
-          await tester.enterText(find.byType(TextField), 'Another article.');
-          final pending = await start();
+          final customLabel = find.text(custom.displayName);
+          await revealLanguage(bangla, customLabel);
+          await tester.tap(customLabel);
+          await tester.pumpAndSettle();
+          expect(settings.translateTargetLang, custom.code);
+          final pending = await start(
+            source: 'Another article with {target_lang}.',
+            target: custom.displayName,
+          );
           await tester.runAsync(() => _sendDelta(pending, first));
           await _pumpUntil(tester, () => markdown.evaluate().isNotEmpty);
           await tester.pumpAndSettle();

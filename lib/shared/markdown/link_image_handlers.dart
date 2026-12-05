@@ -3,12 +3,14 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'markdown_image_sources.dart';
+import 'link_actions.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show setEquals;
+import '../../core/services/tools/view_image_tool.dart';
 import 'package:crypto/crypto.dart';
 import 'package:markstream/markstream.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:Kelivo/core/models/workspace_binding.dart';
 import 'package:Kelivo/core/providers/workspace_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
@@ -16,8 +18,6 @@ import 'package:Kelivo/core/services/workspace/file_link_resolver.dart';
 import 'package:Kelivo/features/workspace/workspace_file_navigation.dart';
 import 'package:Kelivo/features/chat/pages/image_viewer_page.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
-import 'package:Kelivo/l10n/app_localizations.dart';
-import 'package:Kelivo/shared/widgets/snackbar.dart';
 import 'package:Kelivo/shared/widgets/scroll_layout_anchor.dart';
 import 'package:Kelivo/utils/sandbox_path_resolver.dart';
 import 'package:Kelivo/utils/svg_image_provider.dart';
@@ -48,44 +48,54 @@ class MarkdownLinkScope extends InheritedWidget {
 
 class KelivoLinkHandler implements LinkHandler {
   const KelivoLinkHandler();
-  @override
-  Future<void> open(BuildContext context, LinkNode link) async {
-    final url = link.destination
-        .replaceAll(RegExp(r'[\u200B\u200C\u200D\uFEFF]'), '')
-        .trim();
+  static final _padding = RegExp(
+    r'^[\s\u200B\u200C\u200D\uFEFF]+|[\s\u200B\uFEFF]+$',
+  );
+
+  static MarkstreamLinkTarget? resolve(BuildContext context, String raw) {
+    final url = raw.replaceAll(_padding, '');
+    // Resolve workspace paths before Uri can fold their original segments.
     if (KelivoLink.tryParse(url) != null) {
-      await openWorkspaceLinkedFile(
-        context,
+      final conversationId = MarkdownLinkScope.read(context)?.conversationId;
+      return MarkstreamLinkTarget(
         url,
-        conversationId: MarkdownLinkScope.read(context)?.conversationId,
-      );
-      return;
-    }
-    final l10n = AppLocalizations.of(context)!;
-    try {
-      final uri = Uri.parse(
-        RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(url)
-            ? url
-            : 'https://$url',
-      );
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok && context.mounted) {
-        showAppSnackBar(
+        (context) => openWorkspaceLinkedFile(
           context,
-          message: l10n.chatMessageWidgetOpenLinkError,
-          type: NotificationType.error,
-        );
-      }
-    } catch (_) {
-      if (context.mounted) {
-        showAppSnackBar(
-          context,
-          message: l10n.chatMessageWidgetCannotOpenUrl(url),
-          type: NotificationType.error,
-        );
-      }
+          url,
+          conversationId: conversationId,
+        ),
+      );
     }
+    return externalLinkTarget(url);
   }
+
+  @override
+  Future<void> open(BuildContext context, LinkNode link) =>
+      openResolvedLink(context, resolve(context, link.destination));
+}
+
+/// Some replies echo a generated image ID as a Markdown file destination.
+/// The native creation card already displays that exact output.
+class GeneratedImageMarkdownScope extends InheritedWidget {
+  const GeneratedImageMarkdownScope({
+    super.key,
+    required this.handles,
+    required super.child,
+  });
+  final Set<String> handles;
+  static bool covers(BuildContext context, String url, {bool listen = true}) {
+    final id = ViewImageTool.imageIdFromPath(url);
+    if (id == null) return false;
+    final scope = listen
+        ? context
+              .dependOnInheritedWidgetOfExactType<GeneratedImageMarkdownScope>()
+        : context.getInheritedWidgetOfExactType<GeneratedImageMarkdownScope>();
+    return scope?.handles.contains(id) == true;
+  }
+
+  @override
+  bool updateShouldNotify(GeneratedImageMarkdownScope oldWidget) =>
+      !setEquals(handles, oldWidget.handles);
 }
 
 class KelivoImageBuilder implements ImageBuilder {
@@ -99,11 +109,18 @@ class KelivoImageBuilder implements ImageBuilder {
       return number != null && number.isFinite && number > 0 ? number : null;
     }
 
-    return _MarkdownImage(
+    final inline = _MarkdownImage(
       theme: theme,
       url: image.destination,
       width: size(dimensions?[1]),
       height: size(dimensions?[2] ?? dimensions?[3]),
+    );
+    if (ViewImageTool.imageIdFromPath(image.destination) == null) return inline;
+    return Builder(
+      builder: (context) =>
+          GeneratedImageMarkdownScope.covers(context, image.destination)
+          ? const SizedBox.shrink()
+          : inline,
     );
   }
 }
@@ -482,9 +499,11 @@ class _MarkdownImageState extends State<_MarkdownImage> {
     final urls = <String>[];
     if (source != null) {
       urls.addAll(
-        markdownImageSources(
-          source,
-        ).where((url) => KelivoLink.tryParse(url) == null),
+        markdownImageSources(source).where(
+          (url) =>
+              KelivoLink.tryParse(url) == null &&
+              !GeneratedImageMarkdownScope.covers(context, url, listen: false),
+        ),
       );
     }
     if (!urls.contains(url)) urls.insert(0, url);

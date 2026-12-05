@@ -26,7 +26,6 @@ import '../../../shared/animations/widgets.dart';
 import '../../../shared/widgets/ios_tactile.dart';
 import '../widgets/model_icon.dart';
 import '../../../utils/sandbox_path_resolver.dart';
-import '../../../desktop/hotkeys/chat_action_bus.dart';
 import '../../../desktop/hotkeys/sidebar_tab_bus.dart';
 import '../../chat/widgets/frosted/chat_frosted_backdrop.dart';
 import '../widgets/assistant_avatar.dart';
@@ -62,18 +61,17 @@ class HomeDesktopScaffold extends StatelessWidget {
     required this.onSelectModel,
     required this.canToggleTemporaryConversation,
     required this.temporaryConversationEnabled,
-    required this.globalSearchMode,
-    required this.globalSearchQuery,
-    required this.onGlobalSearchQueryChanged,
-    required this.onOpenGlobalSearchResult,
+    required this.onOpenSearchResult,
     required this.onSidebarWidthChanged,
     required this.onSidebarWidthChangeEnd,
     required this.buildAssistantBackground,
     this.appBarOverride,
+    this.onOpenCreation,
     required this.body,
   });
 
   final GlobalKey<ScaffoldState> scaffoldKey;
+  final VoidCallback? onOpenCreation;
   final ValueNotifier<int> assistantPickerCloseTick;
   final Set<String> loadingConversationIds;
   final String? conversationId;
@@ -98,15 +96,12 @@ class HomeDesktopScaffold extends StatelessWidget {
   final VoidCallback onSelectModel;
   final bool canToggleTemporaryConversation;
   final bool temporaryConversationEnabled;
-  final bool globalSearchMode;
-  final String globalSearchQuery;
-  final ValueChanged<String> onGlobalSearchQueryChanged;
   final Future<void> Function(
     String conversationId,
     String messageId,
     String? surfaceKey,
   )
-  onOpenGlobalSearchResult;
+  onOpenSearchResult;
   final void Function(double dx) onSidebarWidthChanged;
   final VoidCallback onSidebarWidthChangeEnd;
   final Widget Function(BuildContext context) buildAssistantBackground;
@@ -254,20 +249,12 @@ class HomeDesktopScaffold extends StatelessWidget {
       embeddedWidth: width,
       userName: context.watch<UserProvider>().name,
       assistantName: _getAssistantName(context),
+      onOpenCreation: onOpenCreation,
       closePickerTicker: assistantPickerCloseTick,
       loadingConversationIds: loadingConversationIds,
       useDesktopTabs: _isDesktop && !topicsOnRight,
       desktopAssistantsOnly: _isDesktop && topicsOnRight,
-      globalSearchMode: globalSearchMode,
-      globalSearchQuery: globalSearchQuery,
-      onGlobalSearchQueryChanged: onGlobalSearchQueryChanged,
-      onEnterGlobalSearch: () {
-        ChatActionBus.instance.fire(ChatAction.enterGlobalSearch);
-      },
-      onExitGlobalSearch: () {
-        ChatActionBus.instance.fire(ChatAction.exitGlobalSearch);
-      },
-      onOpenGlobalSearchResult: onOpenGlobalSearchResult,
+      onOpenSearchResult: onOpenSearchResult,
       onNewConversation: ({closeDrawer = true}) => onNewConversation(),
       onSelectConversation: (id, {closeDrawer = true}) =>
           onSelectConversation(id),
@@ -285,12 +272,7 @@ class HomeDesktopScaffold extends StatelessWidget {
     loadingConversationIds: loadingConversationIds,
     useDesktopTabs: false,
     desktopTopicsOnly: true,
-    globalSearchMode: false,
-    globalSearchQuery: '',
-    onGlobalSearchQueryChanged: (_) {},
-    onEnterGlobalSearch: () {},
-    onExitGlobalSearch: () {},
-    onOpenGlobalSearchResult: (_, _, _) async {},
+    onOpenSearchResult: onOpenSearchResult,
     onSelectConversation: (id, {closeDrawer = true}) =>
         onSelectConversation(id),
     onNewConversation: ({closeDrawer = true}) => onNewConversation(),

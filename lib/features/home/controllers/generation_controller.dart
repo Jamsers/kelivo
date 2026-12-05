@@ -95,13 +95,15 @@ class GenerationController {
   // Tool Definitions Builder (delegated to ToolHandlerService)
   // ============================================================================
 
-  McpToolRouteSnapshot captureMcpToolRoutes(
+  Future<McpToolRouteSnapshot> captureMcpToolRoutes(
     Assistant? assistant, {
     String? conversationId,
+    bool discoverWorkspaceTools = false,
   }) {
     return toolHandlerService.captureMcpToolRoutes(
       assistant,
       conversationId: conversationId,
+      discoverWorkspaceTools: discoverWorkspaceTools,
     );
   }
 
@@ -205,7 +207,6 @@ class GenerationController {
     required ChatMessage assistantMessage,
     required List<Map<String, dynamic>> apiMessages,
     required List<String> userImagePaths,
-    required bool allowImagesApiRouting,
     required String providerKey,
     required String modelId,
     required Assistant? assistant,
@@ -229,7 +230,6 @@ class GenerationController {
       assistantMessage: assistantMessage,
       apiMessages: apiMessages,
       userImagePaths: userImagePaths,
-      allowImagesApiRouting: allowImagesApiRouting,
       providerKey: providerKey,
       modelId: modelId,
       assistant: assistant,

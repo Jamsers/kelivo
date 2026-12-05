@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../../models/message_part.dart';
 import '../../../models/message_part_snapshot.dart';
 import '../../../models/token_usage.dart';
+import '../../tools/generate_image_tool.dart';
 import '../generation/text_generation_result.dart';
 import 'stream_chunk.dart';
 import 'stream_text_buffer.dart';
@@ -33,6 +34,19 @@ class StreamChunkHandler {
   final _partSnapshots = MessagePartSnapshotBuilder(arrivalOrdered: true);
   final _changedParts = <int>{};
 
+  StreamTextBuffer? _arrivalText;
+  int? _arrivalTextIndex;
+
+  /// Chat streaming seeds this view to collect text in arrival order when
+  /// multiple part IDs interleave. Parts-only consumers skip the aggregate.
+  String get arrivalText => _arrivalText?.value ?? '';
+  bool get hasArrivalText => _arrivalText?.isEmpty == false;
+
+  set arrivalText(String text) {
+    _arrivalText = StreamTextBuffer(text);
+    _arrivalTextIndex = null;
+  }
+
   void _addPart(MessagePart part) {
     _changedParts.add(_parts.length);
     _parts.add(part);
@@ -60,11 +74,25 @@ class StreamChunkHandler {
   TokenUsage? _resultTotalUsage;
 
   /// All API requests in this turn. [usage] remains the latest request only.
-  TokenUsage? get totalUsage =>
-      _resultTotalUsage ??
-      (_completedUsage == null
-          ? usage
-          : _completedUsage! + (usage ?? const TokenUsage()));
+  TokenUsage? get totalUsage {
+    final result = _resultTotalUsage;
+    if (result != null) return result;
+    final current = usage?.withInferredSplit();
+    final completed = _completedUsage;
+    if (completed == null) return current;
+    return current == null ? completed : completed + current;
+  }
+
+  /// The next request starts without usage, even if it fails before sending
+  /// its first usage chunk. Keep completed requests in the turn total.
+  void startRequest() {
+    final previous = usage?.withInferredSplit();
+    if (previous == null) return;
+    final completed = _completedUsage;
+    _completedUsage = completed == null ? previous : completed + previous;
+    usage = null;
+  }
+
   dynamic reasoningDetails;
   bool finished = false;
   String? finishReason;
@@ -189,8 +217,13 @@ class StreamChunkHandler {
     } catch (_) {}
   }
 
-  void handle(StreamChunk chunk) {
-    if (finished) return;
+  void handle(StreamChunk chunk, {bool captureArrivalText = true}) {
+    if (finished) {
+      if (captureArrivalText && chunk is TextDelta) {
+        _arrivalText?.add(chunk.text);
+      }
+      return;
+    }
     _snapshot = null;
     switch (chunk) {
       case TextStart(:final id):
@@ -198,7 +231,7 @@ class StreamChunkHandler {
       case TextDelta(:final id, :final text):
         if (text.isEmpty) return;
         final index = _ensureText(id);
-        _textBuffers.putIfAbsent(index, StreamTextBuffer.new).add(text);
+        _appendText(index, text, captureArrivalText: captureArrivalText);
       case TextEnd(:final id):
         _endText(_textIndex.remove(id));
       case ReasoningStart(:final id):
@@ -230,6 +263,15 @@ class StreamChunkHandler {
       case ToolCallResult(:final id, :final output, :final metadata):
         _upsertTool(id, content: output ?? '', metadata: metadata);
         _flushTool(id);
+        if (_tools[id]?.name == GenerateImageTool.name) {
+          for (final image in GenerateImageTool.attachments(metadata)) {
+            if (!_parts.whereType<ImagePart>().any(
+              (part) => part.generationItemId == image.generationItemId,
+            )) {
+              _addPart(image);
+            }
+          }
+        }
       case ServerToolStart(
         :final id,
         :final toolName,
@@ -338,13 +380,7 @@ class StreamChunkHandler {
           server: true,
         );
       case Usage(:final usage, :final startsRequest):
-        if (startsRequest) {
-          if (this.usage != null) {
-            _completedUsage =
-                (_completedUsage ?? const TokenUsage()) + this.usage!;
-          }
-          this.usage = null;
-        }
+        if (startsRequest) startRequest();
         this.usage = (this.usage ?? const TokenUsage()).merge(usage);
       case final RetryPending pending:
         onRetry?.call(pending);
@@ -373,6 +409,27 @@ class StreamChunkHandler {
         _imageMime.clear();
         _imageBuffers.clear();
     }
+  }
+
+  void _appendText(int index, String text, {required bool captureArrivalText}) {
+    final buffer = _textBuffers.putIfAbsent(index, StreamTextBuffer.new);
+    final arrival = _arrivalText;
+    if (arrival != null) {
+      if (_arrivalTextIndex == index) {
+        if (!captureArrivalText) arrivalText = arrival.value;
+      } else if (captureArrivalText) {
+        // A single text block and the arrival-order text can share a buffer.
+        // Interleaved text IDs or seeded text need their own aggregate.
+        if (arrival.isEmpty && buffer.isEmpty) {
+          _arrivalText = buffer;
+          _arrivalTextIndex = index;
+        } else {
+          if (_arrivalTextIndex != null) arrivalText = arrival.value;
+          _arrivalText!.add(text);
+        }
+      }
+    }
+    buffer.add(text);
   }
 
   int _ensureText(String id) {

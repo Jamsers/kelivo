@@ -1,3 +1,14 @@
+import 'dart:convert';
+import 'package:Kelivo/core/database/app_database.dart';
+import 'package:Kelivo/core/database/media_repository.dart';
+import 'package:Kelivo/core/models/media_creation.dart';
+import 'package:Kelivo/core/services/media/media_generation_runner.dart';
+import 'package:Kelivo/core/services/media/media_file_store.dart';
+import 'package:Kelivo/features/media/providers/media_creation_controller.dart';
+
+import 'package:Kelivo/core/services/tools/generate_image_tool.dart';
+import 'package:Kelivo/features/chat/widgets/chat_creation_images.dart';
+import 'package:Kelivo/features/media/widgets/creation_lightbox.dart';
 import '../../../support/markdown_render_helpers.dart';
 import '../../../support/business_test_harness.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
@@ -69,6 +80,143 @@ void expectAbove(WidgetTester tester, Object upper, Object lower) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'multiple generated images follow their calls and unlinked outputs stay below the reply',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(480, 2200);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final preferences = createBusinessTestPreferences();
+      final settings = SettingsProvider(preferences);
+      await settings.loaded;
+      await settings.setShowToolCards(false);
+      ImagePart image(String id) => ImagePart(
+        uri: 'kelivo-file:///generations/batch-$id/$id.png',
+        mime: 'image/png',
+        generationItemId: id,
+      );
+      ToolCallPart call(ImagePart image) => ToolCallPart(
+        jsonEncode({
+          'id': image.generationItemId,
+          'name': GenerateImageTool.name,
+          'content': 'ok',
+          'metadata': {GenerateImageTool.attachmentKey: image.encodePayload()},
+        }),
+      );
+      final first = image('first'),
+          second = image('second'),
+          unlinked = image('unlinked');
+      final media = (await tester.runAsync(() async {
+        final harness = await BusinessTestHarness.create();
+        final repo = MediaRepository(harness.database);
+        final now = DateTime.now();
+        for (final part in [first, second, unlinked]) {
+          final id = part.generationItemId!, batchId = 'batch-$id';
+          await repo.enqueue(
+            GenerationBatchRowsCompanion.insert(
+              id: batchId,
+              providerId: 'test',
+              modelId: 'image',
+              mode: MediaMode.image,
+              prompt: 'image',
+              paramsJson: '{}',
+              referencesJson: '[]',
+              status: GenerationStatus.succeeded,
+              source: GenerationSource.chat,
+              createdAt: now,
+            ),
+          );
+          await repo.addItem(
+            GenerationItemRow(
+              id: id,
+              batchId: batchId,
+              ordinal: 0,
+              mode: MediaMode.image,
+              path: part.uri,
+              mime: 'image/png',
+              byteSize: 80,
+              status: GenerationItemStatus.ready,
+              favorite: false,
+              createdAt: now,
+            ),
+          );
+        }
+        final runner = MediaGenerationRunner(
+          repository: repo,
+          files: const MediaFileStore(),
+        );
+        await runner.initialized;
+        final controller = MediaCreationController(
+          runner: runner,
+          settings: settings,
+          preferences: harness.preferences,
+        );
+        await repo.watchItems().first;
+        addTearDown(() async {
+          controller.dispose();
+          await runner.shutdown();
+          runner.dispose();
+          await harness.close();
+        });
+        return controller;
+      }))!;
+      final message = ChatMessage(
+        id: 'creation-calls',
+        role: 'assistant',
+        conversationId: 'c',
+        parts: [
+          const TextPart('BEFORE_IMAGE'),
+          call(first),
+          const TextPart('BETWEEN_IMAGES'),
+          call(second),
+          const TextPart('AFTER_IMAGES'),
+          first,
+          second,
+          unlinked,
+        ],
+      );
+      await tester.pumpWidget(
+        _buildHarness(
+          settings: settings,
+          child: ChangeNotifierProvider<MediaCreationController>.value(
+            value: media,
+            child: SingleChildScrollView(
+              child: ChatMessageWidget(message: message, showModelIcon: false),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatCreationImages), findsOneWidget);
+      await settings.setInlineChatImages(true);
+      await tester.pumpAndSettle();
+      Finder artwork(ImagePart image) => find.byWidgetPredicate(
+        (w) => w is CreationFileImage && w.path == image.uri,
+      );
+      expect(artwork(first), findsOneWidget);
+      expect(artwork(second), findsOneWidget);
+      expect(artwork(unlinked), findsOneWidget);
+      expectAbove(tester, 'BEFORE_IMAGE', artwork(first));
+      expectAbove(tester, artwork(first), 'BETWEEN_IMAGES');
+      expectAbove(tester, 'BETWEEN_IMAGES', artwork(second));
+      expectAbove(tester, artwork(second), 'AFTER_IMAGES');
+      expectAbove(tester, 'AFTER_IMAGES', artwork(unlinked));
+      await settings.setShowChatImageInfo(false);
+      await settings.setShowChatImageLink(false);
+      final restored = SettingsProvider(preferences);
+      await restored.loaded;
+      expect(restored.inlineChatImages, isTrue);
+      expect(restored.showChatImageInfo, isFalse);
+      expect(restored.showChatImageLink, isFalse);
+      restored.dispose();
+      await settings.setInlineChatImages(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatCreationImages), findsOneWidget);
+      expectAbove(tester, 'AFTER_IMAGES', find.byType(ChatCreationImages));
+    },
+  );
 
   testWidgets(
     'pending tools use bounded status animation and settle on finish',
@@ -195,19 +343,20 @@ void main() {
     for (final enabled in [false, true, false]) {
       await settings.setShowTotalTokens(enabled);
       await tester.pumpAndSettle();
-      final display = tester.widget<TokenDisplayWidget>(
-        find.byType(TokenDisplayWidget),
-      );
-      expect(display.totalTokens, enabled ? 350 : 230);
-      expect(display.promptTokens, enabled ? 300 : 200);
-      expect(display.completionTokens, enabled ? 50 : 30);
-      expect(display.cachedTokens, enabled ? 70 : 60);
-      expect(display.cacheWriteTokens, enabled ? 30 : 0);
-      expect(display.reasoningTokens, enabled ? 5 : 0);
-      expect(display.durationMs, 5000);
-      expect(display.firstResponseMs, 100);
-      expect(display.firstTokenMs, 250);
-      expect(display.totalCompletionTokens, 50);
+      final data = tester
+          .widget<TokenDisplayWidget>(find.byType(TokenDisplayWidget))
+          .data;
+      final scope = data.forScope(enabled);
+      expect(find.text(enabled ? '350 tokens' : '230 tokens'), findsOneWidget);
+      expect(scope.promptTokens, enabled ? 300 : 200);
+      expect(scope.completionTokens, enabled ? 50 : 30);
+      expect(scope.cachedTokens, enabled ? 70 : 60);
+      expect(scope.cacheWriteTokens, enabled ? 30 : 0);
+      expect(scope.reasoningTokens, enabled ? 5 : 0);
+      expect(data.durationMs, 5000);
+      expect(data.firstResponseMs, 100);
+      expect(data.firstTokenMs, 250);
+      expect(data.turn.completionTokens, 50);
       expect(message.totalTokens, 350);
     }
   });

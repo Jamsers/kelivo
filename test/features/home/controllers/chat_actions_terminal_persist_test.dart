@@ -225,38 +225,35 @@ void main() {
         ),
       );
       addTearDown(actions.streamController.dispose);
-      final state =
-          StreamingState(
-              GenerationContext(
-                assistantMessage: ChatMessage(
-                  id: 'empty-reasoning',
-                  role: 'assistant',
-                  conversationId: 'conversation-1',
-                  isStreaming: true,
-                ),
-                apiMessages: const [],
-                userImagePaths: const [],
-                allowImagesApiRouting: false,
-                providerKey: 'test',
-                modelId: 'test',
-                assistant: null,
-                settings: settings,
-                config: ProviderConfig(
-                  id: 'test',
-                  enabled: true,
-                  name: 'test',
-                  apiKey: '',
-                  baseUrl: '',
-                ),
-                toolDefs: const [],
-                supportsReasoning: true,
-                enableReasoning: true,
-                streamOutput: true,
-                generateTitleOnFinish: false,
-              ),
-            )
-            ..requestStartedAt = DateTime.now()
-            ..requestDispatched = terminal != 'cancel before request';
+      final state = StreamingState(
+        GenerationContext(
+          assistantMessage: ChatMessage(
+            id: 'empty-reasoning',
+            role: 'assistant',
+            conversationId: 'conversation-1',
+            isStreaming: true,
+          ),
+          apiMessages: const [],
+          userImagePaths: const [],
+          providerKey: 'test',
+          modelId: 'test',
+          assistant: null,
+          settings: settings,
+          config: ProviderConfig(
+            id: 'test',
+            enabled: true,
+            name: 'test',
+            apiKey: '',
+            baseUrl: '',
+          ),
+          toolDefs: const [],
+          supportsReasoning: true,
+          enableReasoning: true,
+          streamOutput: true,
+          generateTitleOnFinish: false,
+        ),
+      )..requestStartedAt = DateTime.now();
+      if (terminal != 'cancel before request') state.recordRequestDispatch();
       actions.streamController.markStreamingStarted(state.messageId);
       // Exercise multiple open items so terminal cleanup cannot leave an older
       // item active just because the last one was closed.
@@ -311,9 +308,15 @@ void main() {
     });
   }
 
-  for (final fail in [false, true]) {
+  for (final (terminal, finalUsageReported) in [
+    ('finish', true),
+    ('error', true),
+    ('finish', false),
+    ('error', false),
+    ('cancel', false),
+  ]) {
     testWidgets(
-      'terminal persistence keeps usage and request timing (fail=$fail)',
+      'terminal persistence keeps usage and timing ($terminal, reported=$finalUsageReported)',
       (tester) async {
         final service = _ThrowingFinalizeChatService(failCompletion: false);
         final settings = SettingsProvider(createBusinessTestPreferences());
@@ -352,13 +355,14 @@ void main() {
               conversationId: 'conversation-1',
               isStreaming: true,
               // A tool answer can resume a message that already incurred usage.
+              requestCount: 1,
+              finishUsage: const TokenUsage(totalTokens: 60),
               totalTokens: 60,
               promptTokens: 50,
               completionTokens: 10,
             ),
             apiMessages: const [],
             userImagePaths: const [],
-            allowImagesApiRouting: false,
             providerKey: 'test',
             modelId: 'test',
             assistant: null,
@@ -377,6 +381,7 @@ void main() {
             generateTitleOnFinish: false,
           ),
         );
+        state.recordRequestDispatch();
         state.requestStartedAt = DateTime.now().subtract(
           const Duration(seconds: 30),
         );
@@ -403,35 +408,54 @@ void main() {
           ),
           state,
         );
-        await actions.debugHandleStreamChunk(
-          const Usage(
-            TokenUsage(promptTokens: 200, completionTokens: 30),
-            startsRequest: true,
-          ),
-          state,
-        );
-        if (fail) {
-          await actions.debugHandleStreamError(
-            StateError('failed after usage'),
+        state.recordRequestDispatch();
+        if (finalUsageReported || terminal == 'finish') {
+          await actions.debugHandleStreamChunk(
+            Usage(
+              finalUsageReported
+                  ? const TokenUsage(promptTokens: 200, completionTokens: 30)
+                  : const TokenUsage(),
+              startsRequest: true,
+            ),
             state,
           );
-        } else {
-          await actions.debugFinishStreaming(state);
+        }
+        switch (terminal) {
+          case 'finish':
+            await actions.debugFinishStreaming(state);
+          case 'error':
+            await actions.debugHandleStreamError(
+              StateError('request failed'),
+              state,
+            );
+          case 'cancel':
+            actions.debugTrackActiveMessage(
+              state.ctx.assistantMessage,
+              state: state,
+            );
+            await actions.cancelStreamingById(
+              state.conversationId,
+              userRequested: true,
+            );
         }
         final saved = service.lastMessage!;
-        expect(saved.totalTokens, 410);
-        expect(saved.promptTokens, 350);
-        expect(saved.completionTokens, 60);
+        expect(saved.requestCount, 3);
+        expect(saved.totalTokens, finalUsageReported ? 410 : 180);
+        expect(saved.promptTokens, finalUsageReported ? 350 : 150);
+        expect(saved.completionTokens, finalUsageReported ? 60 : 30);
         expect(saved.reasoningTokens, 5);
         expect(saved.cacheWriteTokens, 30);
-        expect(saved.finishUsage!.totalTokens, 230);
-        expect(saved.finishUsage!.reasoningTokens, 0);
+        expect(saved.finishUsage?.totalTokens, finalUsageReported ? 230 : null);
+        expect(
+          saved.finishUsage?.reasoningTokens,
+          finalUsageReported ? 0 : null,
+        );
         expect(saved.isStreaming, isFalse);
         expect(saved.firstResponseMs, firstTokenMs);
         expect(saved.firstTokenMs, firstTokenMs);
         expect(saved.durationMs, inInclusiveRange(30000, 31000));
         expect(state.durationMs, saved.durationMs);
-        expect(state.usage!.totalTokens, 230);
+        expect(state.usage?.totalTokens, finalUsageReported ? 230 : null);
       },
     );
   }
@@ -482,7 +506,6 @@ void main() {
         ),
         apiMessages: const [],
         userImagePaths: const [],
-        allowImagesApiRouting: false,
         providerKey: 'account',
         modelId: 'test',
         assistant: null,
@@ -584,7 +607,6 @@ void main() {
         apiMessages: const [],
         imageContext: images,
         userImagePaths: const [],
-        allowImagesApiRouting: false,
         providerKey: 'account',
         modelId: 'test',
         assistant: null,
@@ -721,7 +743,6 @@ void main() {
         ),
         apiMessages: const [],
         userImagePaths: const [],
-        allowImagesApiRouting: false,
         providerKey: 'test',
         modelId: 'test-model',
         assistant: null,
@@ -871,7 +892,6 @@ void main() {
           ),
           apiMessages: const [],
           userImagePaths: const [],
-          allowImagesApiRouting: false,
           providerKey: 'test',
           modelId: 'test-model',
           assistant: null,

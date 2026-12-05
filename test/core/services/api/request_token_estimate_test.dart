@@ -297,4 +297,16 @@ void main() {
       );
     });
   });
+
+  test('background compression estimates the full projected input', () async {
+    final body = {
+      'messages': [
+        {'role': 'user', 'content': 'long text ' * 20000 + '最后一条'},
+      ],
+    };
+    expect(
+      await estimateRequestInputAsync(body, ProviderKind.openai),
+      estimateRequestInput(body, ProviderKind.openai),
+    );
+  });
 }

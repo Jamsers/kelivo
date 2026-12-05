@@ -6,18 +6,20 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
+import 'package:Kelivo/core/database/gen_ui_derived_schema.dart';
 import 'package:Kelivo/core/database/generation_run.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
 import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
 import 'package:Kelivo/core/services/storage/data_directory_paths.dart';
-import 'package:Kelivo/features/search/services/global_session_search_service.dart';
+import 'package:Kelivo/core/database/message_search_index.dart';
 import 'package:Kelivo/features/intelligent_ui/catalog/ui_catalog.dart';
 import 'package:Kelivo/features/intelligent_ui/catalog/ui_budgets.dart';
 import 'package:Kelivo/features/intelligent_ui/runtime/ui_surface_controller.dart';
 import 'package:Kelivo/features/intelligent_ui/runtime/ui_surface_state.dart';
 import 'package:Kelivo/features/intelligent_ui/storage/ui_search_index.dart';
+import '../../support/conversation_search_probe.dart';
 
 String _fence(String body) => '```kelivo-ui\n${UiCatalog.header}\n$body\n```';
 const _body = r'''$a: number = 7
@@ -48,6 +50,31 @@ class _SearchService extends ChatService {
     excludeConversationId: excludeConversationId,
     assistantId: assistantId,
   );
+
+  List<Conversation> conversations = const [];
+  @override
+  List<Conversation> getAllConversations() => conversations;
+
+  @override
+  Future<List<MessageSearchHit>> searchMessages({
+    required List<String> tokens,
+    Set<String>? assistantIds,
+    int limit = 2000,
+  }) => repo.searchMessages(
+    tokens: tokens,
+    assistantIds: assistantIds,
+    limit: limit,
+  );
+
+  @override
+  Future<Map<String, MessageSearchSnippet>> loadSearchSnippets(
+    List<MessageSearchHit> hits,
+    List<String> tokens,
+  ) => repo.messageSearch.snippets(hits, tokens);
+
+  @override
+  Future<void> catchUpSearchIndex({void Function(int remaining)? onProgress}) =>
+      repo.messageSearch.catchUp(onProgress: onProgress);
 }
 
 void main() {
@@ -55,7 +82,9 @@ void main() {
   late ChatDatabaseRepository repo;
   late _SearchService service;
   setUp(() async {
-    db = AppDatabase(NativeDatabase.memory());
+    db = AppDatabase(
+      NativeDatabase.memory(setup: AppDatabase.installSearchFunctions),
+    );
     repo = ChatDatabaseRepository(db);
     service = _SearchService(repo);
     await repo.ensureReady();
@@ -120,8 +149,10 @@ void main() {
         defaultFindOptions,
       )).values.expand((h) => h).toList();
 
-  Future<List<GlobalSessionSearchResult>> search(String query) =>
-      GlobalSessionSearchService.search(chatService: service, query: query);
+  Future<List<ConversationSearchProbe>> search(String query) async {
+    service.conversations = await repo.getAllConversations();
+    return probeConversationSearch(service, query);
+  }
 
   Future<File> copyDatabase() async {
     final directory = await Directory.systemTemp.createTemp('kelivo_search_');
@@ -151,6 +182,68 @@ void main() {
       (await database.customSelect('PRAGMA schema_version').getSingle())
           .read<int>('schema_version');
 
+  test(
+    'minimap searches cold and partially indexed cards without rebuilding other conversations',
+    () async {
+      await repo.putConversation(Conversation(id: 'other', title: 'Other'));
+      await put('unrelated', _fence(_body), conversation: 'other');
+      final cards = [
+        'Alpha',
+        'Beta',
+        'Gamma',
+      ].map((label) => _fence('root = Text(text="$label 明白")')).join('\n\n');
+      await put('local', cards);
+      await put(
+        'unfinished',
+        _fence('root = Text(text="明白")'),
+        completed: false,
+      );
+      final states = db.genUiSurfaceStateRows;
+      await (db.delete(states)..where(
+            (s) =>
+                s.revisionId.equals('unrelated') |
+                (s.revisionId.equals('local') & s.surfaceKey.equals('0:1')),
+          ))
+          .go();
+      await (db.update(states)..where(
+            (s) => s.revisionId.equals('local') & s.surfaceKey.equals('0:2'),
+          ))
+          .write(
+            const GenUiSurfaceStateRowsCompanion(
+              sourceHash: Value('stale'),
+              searchText: Value('obsolete'),
+            ),
+          );
+      // This database has no global backfill receipt. A local search must be
+      // able to finish even when a global index build cannot write to it.
+      await db.customStatement("""
+      CREATE TRIGGER reject_global_backfill BEFORE INSERT ON chat_storage_meta_rows
+      WHEN NEW.key = '${GenUiDerivedSchema.searchBackfillKey}'
+      BEGIN SELECT RAISE(ABORT, 'unexpected global backfill'); END
+    """);
+      const finder = ConversationFindService();
+      final previews = await finder
+          .searchPreviews(
+            repo.conversationFindCandidates(
+              'c',
+              prefilter: finder.previewPrefilter('明白'),
+            ),
+            '明白',
+          )
+          .expand((page) => page)
+          .toList();
+      expect(previews.map((p) => (p.hit.messageId, p.matchCount)), [
+        ('local', 3),
+      ]);
+      expect((await conversationFind('Beta')).single.surfaceKey, '0:1');
+      expect((await conversationFind('Gamma')).single.surfaceKey, '0:2');
+      expect(await conversationFind('obsolete'), isEmpty);
+      final remaining = await db.select(states).get();
+      expect(remaining.where((s) => s.revisionId == 'unrelated'), isEmpty);
+      expect(remaining.where((s) => s.revisionId == 'local'), hasLength(2));
+    },
+  );
+
   test('the first sidebar search after reopening reuses the index', () async {
     await put('r', _fence(_body));
     final file = await copyDatabase();
@@ -167,6 +260,29 @@ void main() {
       expect(await schemaVersion(database), indexed);
     });
   });
+
+  test(
+    'preview prefilter retains a web card with an escaped Chinese title',
+    () async {
+      await put('web', r'''```kelivo-web
+{"version":1,"title":"\u660e\u767d","summary":"Charts"}
+<p>Chart</p>
+```''');
+      const finder = ConversationFindService();
+      final preview = await finder
+          .searchPreviews(
+            repo.conversationFindCandidates(
+              'c',
+              prefilter: finder.previewPrefilter('明白'),
+            ),
+            '明白',
+          )
+          .expand((page) => page)
+          .single;
+      expect(preview.hit.messageId, 'web');
+      expect(preview.hit.part, FindPart.surface);
+    },
+  );
 
   test(
     'restart restores card search for an abandoned tool continuation',
@@ -247,7 +363,8 @@ void main() {
   test(
     'damage in the message FTS leaves the healthy GenUI index intact',
     () async {
-      await put('r', _fence(_body));
+      // Card source is not indexed as message text; the prose is.
+      await put('r', 'Projected prose\n${_fence(_body)}');
       expect((await search('14')).single.firstMatchedMessageId, 'r');
       final before = await schemaVersion(db);
       await db.customStatement(
@@ -338,6 +455,18 @@ void main() {
       expect(await conversationFind('rowKey'), isEmpty);
     },
   );
+  test('a card hit leads to the card that matched', () async {
+    await put(
+      'r',
+      '${_fence('root = Metric(label="cart",value=1)')}\n'
+          '${_fence('root = Metric(label="artwork",value=2)')}',
+    );
+    // "cart" only contains the word; the index matches whole-word prefixes.
+    final match = (await search('art')).single;
+    expect(match.matchedSurfaceKey, '0:1');
+    expect(match.snippet, contains('artwork'));
+  });
+
   test(
     'every token may match title, prose or separate surfaces before deduplication and LIMIT',
     () async {
@@ -351,8 +480,12 @@ void main() {
         '21 28',
         'Orion conclusion 21 28',
       ]) {
-        final result = await search(query);
-        expect(result.map((r) => r.conversationId), ['c'], reason: query);
+        final result = await repo.searchConversationMatches(
+          tokens: query.toLowerCase().split(' '),
+        );
+        expect(result.map((r) => r.conversationId).toSet(), {
+          'c',
+        }, reason: query);
       }
       final results = await repo.searchConversationMatches(
         tokens: ['21', '28'],
@@ -721,14 +854,16 @@ void main() {
       await put('ui', _fence('root = Text(text="Beta")'));
       final limited = _SearchService(repo, candidateMultiplier: 1);
       addTearDown(limited.dispose);
-      final matches = await GlobalSessionSearchService.search(
-        chatService: limited,
-        query: 'Alpha Beta',
+      final matches = await limited.searchConversationMatches(
+        tokens: const ['alpha', 'beta'],
         limit: 1,
       );
-      expect(matches.single.conversationId, 'c');
-      expect(matches.single.firstMatchedMessageId, 'plain');
-      expect(matches.single.snippet, contains('Alpha'));
+      expect(matches.map((match) => match.conversationId).toSet(), {'c'});
+      expect(matches.first.messageId, 'plain');
+      expect(matches.first.searchableText, contains('Alpha'));
+      expect({
+        for (final match in matches) ...match.verifiedTokens,
+      }, containsAll(['alpha', 'beta']));
     },
   );
   test(

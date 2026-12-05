@@ -51,7 +51,6 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/services/search/search_service.dart';
 import '../../../core/services/api/builtin_tools.dart';
-import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/native_input_attachments.dart';
 import '../../../core/services/asr/asr_service_options.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
@@ -183,12 +182,20 @@ class ChatInputBarController {
       _pendingDraft?.copyWith(text: text) ??
       ComposerDraftInput(text: text);
   ComposerDraftInput? _pendingDraft;
-  void restoreDraft(ComposerDraftInput input, {bool resetHistory = true}) {
+  void restoreDraft(
+    ComposerDraftInput input, {
+    bool resetHistory = true,
+    DraftSubmission? completedEdit,
+  }) {
     if (resetHistory) _localInputEpoch++;
     if (_state == null) {
       _pendingDraft = input;
     } else {
-      _state!._restoreDraft(input, resetHistory: resetHistory);
+      _state!._restoreDraft(
+        input,
+        resetHistory: resetHistory,
+        completedEdit: completedEdit,
+      );
     }
   }
 
@@ -214,10 +221,6 @@ class ChatInputBarController {
     _state = null;
   }
 
-  bool get allowImagesApiRouting =>
-      _state?._allowImagesApiRouting ??
-      _pendingDraft?.allowImagesApiRouting ??
-      true;
   bool get isAttached => _state != null;
   bool get hasDraftMedia =>
       _state?._hasDraftMedia ??
@@ -435,7 +438,6 @@ class ChatInputBarController {
           if (!image.processing && !image.failed) image.path,
       ],
       documents: draft.documents,
-      allowImagesApiRouting: draft.allowImagesApiRouting,
       uiContext: draft.uiContext,
       quotes: draft.quotes,
     );
@@ -984,10 +986,8 @@ class _ChatInputBarState extends State<ChatInputBar>
   UiContextAttachment? _uiContext;
   bool _isSubmitting = false;
   int _submitSerial = 0;
-  String? _imageModeModelKey;
-  String? _lastImageModeModelKey;
-  String? _dismissedImageModeModelKey;
-  bool? _restoredRoutingChoice;
+  int? _expandedSubmissionDraftRevision;
+  String? _editSubmissionId;
   final Set<String> _missingDocumentPaths = {};
 
   bool get _composerLocked =>
@@ -1019,45 +1019,6 @@ class _ChatInputBarState extends State<ChatInputBar>
         .toDouble();
     final base = theme.colorScheme.surface.withValues(alpha: baseAlpha);
     return Color.alphaBlend(overlayTint, base).withValues(alpha: targetOpacity);
-  }
-
-  bool _supportsImagesApiRouting(BuildContext context) {
-    final settings = context.watch<SettingsProvider>();
-    final providerKey = widget.chatModelProviderKey;
-    final modelId = widget.chatModelId;
-    if (providerKey == null || modelId == null) {
-      _imageModeModelKey = null;
-      return false;
-    }
-    final cfg = settings.getProviderConfig(providerKey);
-    final supported = ChatApiService.supportsOpenAIImagesApiRouting(
-      cfg,
-      modelId,
-    );
-    final nextKey = supported
-        ? '${widget.conversationId ?? ''}::$providerKey::$modelId'
-        : null;
-    if (nextKey != _lastImageModeModelKey) {
-      _dismissedImageModeModelKey = null;
-      _lastImageModeModelKey = nextKey;
-    }
-    _imageModeModelKey = nextKey;
-    if (_restoredRoutingChoice != null) {
-      _dismissedImageModeModelKey = _restoredRoutingChoice! ? null : nextKey;
-      _restoredRoutingChoice = null;
-    }
-    return supported;
-  }
-
-  bool get _imageModeActive {
-    final key = _imageModeModelKey;
-    return key != null && key != _dismissedImageModeModelKey;
-  }
-
-  bool get _allowImagesApiRouting {
-    if (_restoredRoutingChoice != null) return _restoredRoutingChoice!;
-    final key = _imageModeModelKey;
-    return key == null || key != _dismissedImageModeModelKey;
   }
 
   bool get _hasDraftMedia => _images.isNotEmpty || _docs.isNotEmpty;
@@ -1370,8 +1331,11 @@ class _ChatInputBarState extends State<ChatInputBar>
         try {
           final result = await (widget.mediaController ?? _ownedNativeMedia)
               .documentCache
-              .read(check.file);
-          if (result.truncated) count = result.count;
+              .preview(
+                check.file,
+                textLimitBytes: widget.documentRoute.textLimitBytes,
+              );
+          count = result.truncatedCount;
         } on AttachmentReadError catch (e) {
           error = e;
         }
@@ -1476,7 +1440,6 @@ class _ChatInputBarState extends State<ChatInputBar>
             image.path,
       ],
       documents: List<DocumentAttachment>.of(_docs),
-      allowImagesApiRouting: _allowImagesApiRouting,
       uiContext: _uiContext,
       quotes: _controller is QuoteEditingController
           ? (_controller as QuoteEditingController).quotes
@@ -1505,11 +1468,15 @@ class _ChatInputBarState extends State<ChatInputBar>
         ),
     ],
     documents: List.of(_docs),
-    allowImagesApiRouting: _allowImagesApiRouting,
     uiContext: _uiContext,
   );
 
-  void _restoreDraft(ComposerDraftInput input, {bool resetHistory = true}) {
+  void _restoreDraft(
+    ComposerDraftInput input, {
+    bool resetHistory = true,
+    DraftSubmission? completedEdit,
+  }) {
+    final previousRevision = _draftReplacementRevision;
     if (_controller case final QuoteEditingController quotes) {
       quotes.restore(
         TextEditingValue(
@@ -1599,9 +1566,11 @@ class _ChatInputBarState extends State<ChatInputBar>
         ..clear()
         ..addAll(documents);
       _syncDocumentChecks(reset: resetHistory);
-      _restoredRoutingChoice = input.allowImagesApiRouting;
     });
     _pumpImageProcessingQueue();
+    if (completedEdit != null && completedEdit.id == _editSubmissionId) {
+      _collapseSubmittedDraftAfterLayout(previousRevision);
+    }
   }
 
   void _clearDraft() {
@@ -1832,6 +1801,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   void _setExpanded(bool expanded) {
     if (expanded == _isExpanded) return;
+    _expandedSubmissionDraftRevision = null;
     // The field keeps focus across the toggle, so a context menu would stay
     // open while the text under it jumps.
     ContextMenuController.removeAny();
@@ -2422,6 +2392,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     final submittedDraft = _snapshotDraft(submittedText);
     final submittedDraftRevision = _draftReplacementRevision;
     final submitSerial = ++_submitSerial;
+    _expandedSubmissionDraftRevision = _isExpanded
+        ? submittedDraftRevision
+        : null;
+    _editSubmissionId = null;
     _isSubmitting = true;
     final beginSubmission = widget.mediaController?.onBeginSubmission;
     Future<DraftSubmission?>? pendingSubmission;
@@ -2478,13 +2452,16 @@ class _ChatInputBarState extends State<ChatInputBar>
       final ChatInputSubmissionResult result;
       try {
         final draftSubmission = await pendingSubmission;
+        if (submitSerial == _submitSerial &&
+            draftSubmission?.editMessageId != null) {
+          _editSubmissionId = draftSubmission!.id;
+        }
         result =
             await send?.call(
               ChatInputData(
                 text: text,
                 imagePaths: submittedImages.map((image) => image.path).toList(),
                 documents: List<DocumentAttachment>.of(submittedDocuments),
-                allowImagesApiRouting: submittedDraft.allowImagesApiRouting,
                 draftSubmission: draftSubmission,
                 uiContext: submittedDraft.uiContext,
                 quotes: submittedDraft.quotes,
@@ -2518,13 +2495,10 @@ class _ChatInputBarState extends State<ChatInputBar>
         widget.mediaController?.sharedDraftAction.value = null;
         _discardImageState(submittedImageIds);
         setState(() {});
-        // Collapse once the cleared text is laid out, so the animation lands
-        // on the empty field's height. A rejected send keeps the editor open
-        // for the restored draft.
-        if (_isExpanded) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _setExpanded(false);
-          });
+        // A persistent message edit can stay active with newer input. Only
+        // restoring its compose draft above confirms that the edit ended.
+        if (_editSubmissionId == null) {
+          _collapseSubmittedDraftAfterLayout(submittedDraftRevision);
         }
         // Keep focus on desktop so user can continue typing
         try {
@@ -2540,6 +2514,22 @@ class _ChatInputBarState extends State<ChatInputBar>
         _isSubmitting = false;
       }
     }
+  }
+
+  // Measure the resulting draft after layout. A new send, draft replacement,
+  // or manual toggle before that frame owns its own expansion.
+  void _collapseSubmittedDraftAfterLayout(int submittedRevision) {
+    if (_expandedSubmissionDraftRevision != submittedRevision) return;
+    final layoutRevision = _draftReplacementRevision;
+    final serial = _submitSerial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _submitSerial == serial &&
+          _draftReplacementRevision == layoutRevision &&
+          _expandedSubmissionDraftRevision == submittedRevision) {
+        _setExpanded(false);
+      }
+    });
   }
 
   /// Puts a rejected submission back into the composer: text first, then the
@@ -4740,10 +4730,12 @@ class _ChatInputBarState extends State<ChatInputBar>
     final hasImages = _images.isNotEmpty;
     final hasDocs = _docs.isNotEmpty || _processingDocs.isNotEmpty;
     final hasInput = hasText || hasImages || hasDocs || _uiContext != null;
-    _supportsImagesApiRouting(context);
     final bool isMobileLayout =
         MediaQuery.sizeOf(context).width < AppBreakpoints.tablet;
     final isDesktop = PlatformUtils.isDesktopTarget;
+    final showContextUsage =
+        (isDesktop || !isMobileLayout) &&
+        (widget.conversationId?.isNotEmpty ?? false);
     final editorFontSize = isDesktop ? 14 * settings.chatFontScale : 15.0;
     final expandedLayout = _expandedLayout;
     if (!expandedLayout) _scheduleExpandCheck();
@@ -5302,11 +5294,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                                                     ),
                                                     const SizedBox(width: 8),
                                                   ],
-                                                  if (!isMobileLayout &&
-                                                      (widget
-                                                              .conversationId
-                                                              ?.isNotEmpty ??
-                                                          false))
+                                                  if (showContextUsage)
                                                     _ContextUsageInputControl(
                                                       onTap: widget
                                                           .onOpenContextUsage,
@@ -5359,28 +5347,6 @@ class _ChatInputBarState extends State<ChatInputBar>
                         ),
                       ),
                     ),
-                    if (_imageModeActive)
-                      PositionedDirectional(
-                        top: -12,
-                        start: AppSpacing.sm,
-                        child: _ImageModePill(
-                          label: AppLocalizations.of(
-                            context,
-                          )!.chatInputBarImageMode,
-                          closeTooltip: AppLocalizations.of(
-                            context,
-                          )!.chatInputBarDisableImageModeTooltip,
-                          onClose: _composerLocked
-                              ? null
-                              : () {
-                                  final key = _imageModeModelKey;
-                                  if (key == null) return;
-                                  setState(() {
-                                    _dismissedImageModeModelKey = key;
-                                  });
-                                },
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -5564,95 +5530,6 @@ class _QueuedInputBanner extends StatelessWidget {
   }
 }
 
-class _ImageModePill extends StatelessWidget {
-  const _ImageModePill({
-    required this.label,
-    required this.closeTooltip,
-    required this.onClose,
-  });
-
-  final String label;
-  final String closeTooltip;
-  final VoidCallback? onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final bg = scheme.surface.withValues(alpha: isDark ? 0.34 : 0.58);
-    final border = isDark
-        ? scheme.onSurface.withValues(alpha: 0.14)
-        : scheme.primary.withValues(alpha: 0.36);
-    final fg = isDark ? scheme.onSurface : scheme.primary;
-    final iconColor = isDark ? scheme.primaryContainer : scheme.primary;
-    final radius = BorderRadius.circular(999);
-
-    return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: radius,
-              border: Border.all(color: border),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 172),
-              child: SizedBox(
-                height: 24,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 9, end: 3),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Lucide.Brush, size: 14, color: iconColor),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: fg,
-                            fontWeight: AppFontWeights.semibold,
-                            letterSpacing: 0,
-                          ),
-                        ),
-                      ),
-                      Tooltip(
-                        message: closeTooltip,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onClose,
-                          child: Padding(
-                            padding: const EdgeInsets.all(5),
-                            child: Icon(
-                              Lucide.X,
-                              size: 13,
-                              color: (isDark ? scheme.onSurfaceVariant : fg)
-                                  .withValues(
-                                    alpha: onClose == null ? 0.38 : 0.78,
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// Internal data model for responsive overflow actions on desktop
 class _OverflowAction {
   final double width;
   final Widget Function() builder;

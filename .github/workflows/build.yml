@@ -410,6 +410,9 @@ jobs:
           AppName={#MyAppName}
           AppVersion={#MyAppVersion}
           AppPublisher={#MyAppPublisher}
+          PrivilegesRequired=admin
+          ; dialog 让双击升级沿用已有安装范围和目录，也支持应用内更新的命令行参数。
+          PrivilegesRequiredOverridesAllowed=dialog
           DefaultDirName={autopf}\{#MyAppName}
           DefaultGroupName={#MyAppName}
           OutputDir=.
@@ -436,6 +439,15 @@ jobs:
 
           [Run]
           Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+          Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+          [Code]
+          function ShouldRelaunch: Boolean;
+          var I: Integer;
+          begin
+            Result := False;
+            for I := 1 to ParamCount do
+              if CompareText(ParamStr(I), '/RELAUNCH') = 0 then Result := True;
+          end;
           "@
           
           # 使用 UTF-8 BOM 以确保中文字符在 Inno Setup 中正确解析
@@ -548,7 +560,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: Psyche <your@email.com>
-          Depends: libsecret-1-0, libgtk-3-0, libstdc++6, libglu1-mesa, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libglib2.0-0, libc6
+          Depends: libsecret-1-0, libgtk-3-0, libstdc++6, libglu1-mesa, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libglib2.0-0, libc6, ffmpeg
           Description: Kelivo Application
            A Flutter application for Linux
           EOF
@@ -611,7 +623,7 @@ jobs:
           License:        MIT
           Source0:        %{name}-%{version}.tar.gz
           BuildArch:      x86_64
-          Requires:       gtk3, libstdc++ >= 6, mesa-libGLU, gstreamer1, gstreamer1-plugins-base, glib2, glibc
+          Requires:       gtk3, libstdc++ >= 6, mesa-libGLU, gstreamer1, gstreamer1-plugins-base, glib2, glibc, /usr/bin/ffmpeg
           
           %description
           A Flutter application for Linux

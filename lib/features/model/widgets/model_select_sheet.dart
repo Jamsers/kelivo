@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import '../../../core/models/media_creation.dart';
+import '../../../core/models/model_spec.dart';
+import '../../../core/services/media/media_models.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
@@ -18,7 +21,8 @@ import '../../home/widgets/model_icon.dart';
 import '../../../utils/provider_grouping_logic.dart';
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../../shared/widgets/model_tag_wrap.dart';
-import '../../../desktop/desktop_home_page.dart' show DesktopHomePage;
+import '../../../desktop/desktop_settings_page.dart'
+    show openDesktopProviderSettings;
 import '../../home/controllers/home_page_controller.dart';
 import '../../home/utils/model_display_helper.dart';
 import '../../provider/widgets/provider_avatar.dart';
@@ -54,6 +58,7 @@ class _ModelProcessingData {
   final String currentModelKey;
   final List<String> providersOrder;
   final String? limitProviderKey;
+  final CreationModelSlot? creationSlot;
 
   _ModelProcessingData({
     required this.providerConfigs,
@@ -61,19 +66,35 @@ class _ModelProcessingData {
     required this.currentModelKey,
     required this.providersOrder,
     this.limitProviderKey,
+    this.creationSlot,
   });
+}
+
+_ModelItem? _favoriteModel(
+  _ProviderGroup group,
+  String modelId,
+  ProviderConfig provider,
+  CreationModelSlot? creationSlot,
+) {
+  final inGroup = group.items.where((item) => item.id == modelId).firstOrNull;
+  if (inGroup != null || creationSlot != null) return inGroup;
+  final spec = ModelSpecResolver.instance.spec(provider, modelId);
+  if (spec.type.isMedia || spec.type == ModelType.other) return null;
+  return _ModelItem(
+    providerKey: provider.id,
+    providerName: group.name,
+    id: modelId,
+    info: spec,
+    pinned: true,
+    selected: false,
+  );
 }
 
 class _ModelProcessingResult {
   final Map<String, _ProviderGroup> groups;
-  final List<_ModelItem> favItems;
   final List<String> orderedKeys;
 
-  _ModelProcessingResult({
-    required this.groups,
-    required this.favItems,
-    required this.orderedKeys,
-  });
+  _ModelProcessingResult({required this.groups, required this.orderedKeys});
 }
 
 List<String> _buildDisplayProvidersOrder(
@@ -111,56 +132,37 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
     if (cfg.enabledModels.isEmpty) return;
 
     final name = cfg.name;
-    final list = <_ModelItem>[
-      for (final mid in cfg.enabledModels)
-        () {
-          final spec = ModelSpecResolver.instance.spec(cfg, mid);
-          return _ModelItem(
-            providerKey: key,
-            providerName: name.isNotEmpty ? name : key,
-            id: mid,
-            info: spec,
-            pinned: data.pinnedModels.contains('$key::$mid'),
-            selected: data.currentModelKey == '$key::$mid',
-          );
-        }(),
-    ];
+    final list = <_ModelItem>[];
+    for (final mid in cfg.enabledModels) {
+      final spec = ModelSpecResolver.instance.spec(cfg, mid);
+      final slot = data.creationSlot;
+      if (slot == null) {
+        if (spec.type.isMedia || spec.type == ModelType.other) continue;
+      } else if (slot.mode case final mode?) {
+        if (resolveMediaModel(cfg, mid, mode, resolvedSpec: spec) == null) {
+          continue;
+        }
+      } else if (spec.type != ModelType.chat ||
+          cfg.isOAuth && cfg.oauthCredentials?.requiresLogin != false) {
+        continue;
+      }
+      list.add(
+        _ModelItem(
+          providerKey: key,
+          providerName: name.isNotEmpty ? name : key,
+          id: mid,
+          info: spec,
+          pinned: data.pinnedModels.contains('$key::$mid'),
+          selected: data.currentModelKey == '$key::$mid',
+        ),
+      );
+    }
+    if (list.isEmpty) return;
     groups[key] = _ProviderGroup(
       name: name.isNotEmpty ? name : key,
       items: list,
     );
   });
-
-  // Build favorites group (duplicate items)
-  final favItems = <_ModelItem>[];
-  for (final k in data.pinnedModels) {
-    final parts = k.split('::');
-    if (parts.length < 2) continue;
-    final pk = parts[0];
-    final mid = parts.sublist(1).join('::');
-    if (data.providerConfigs[pk]?.disabledModels.contains(mid) == true) {
-      continue;
-    }
-    final g = groups[pk];
-    if (g == null) continue;
-    final found = g.items.firstWhere(
-      (e) => e.id == mid,
-      orElse: () {
-        final cfg = data.providerConfigs[pk];
-        return _ModelItem(
-          providerKey: pk,
-          providerName: g.name,
-          id: mid,
-          info: cfg == null
-              ? ModelSpec(id: mid, displayName: mid)
-              : ModelSpecResolver.instance.spec(cfg, mid),
-          pinned: true,
-          selected: data.currentModelKey == '$pk::$mid',
-        );
-      },
-    );
-    favItems.add(found.copyWith(pinned: true));
-  }
 
   // Provider sections ordered by ProvidersPage order
   final orderedKeys = <String>[];
@@ -171,11 +173,7 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
     if (!orderedKeys.contains(k)) orderedKeys.add(k);
   }
 
-  return _ModelProcessingResult(
-    groups: groups,
-    favItems: favItems,
-    orderedKeys: orderedKeys,
-  );
+  return _ModelProcessingResult(groups: groups, orderedKeys: orderedKeys);
 }
 
 /// Opens the model picker and returns the chosen model.
@@ -188,6 +186,7 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
 Future<ModelSelection?> showModelSelector(
   BuildContext context, {
   String? limitProviderKey,
+  CreationModelSlot? creationSlot,
   String? initialProviderKey,
   String? initialModelId,
   bool allowInherit = false,
@@ -204,6 +203,7 @@ Future<ModelSelection?> showModelSelector(
       return await _showDesktopModelSelector(
         context,
         limitProviderKey: limitProviderKey,
+        creationSlot: creationSlot,
         initialProviderKey: initialProviderKey,
         initialModelId: initialModelId,
         allowInherit: allowInherit,
@@ -213,12 +213,14 @@ Future<ModelSelection?> showModelSelector(
     return await showModalBottomSheet<ModelSelection>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: context.overlaySurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => _ModelSelectSheet(
         limitProviderKey: limitProviderKey,
+        creationSlot: creationSlot,
         initialProviderKey: initialProviderKey,
         initialModelId: initialModelId,
         allowInherit: allowInherit,
@@ -335,12 +337,14 @@ Future<void> showModelSelectSheet(
 class _ModelSelectSheet extends StatefulWidget {
   const _ModelSelectSheet({
     this.limitProviderKey,
+    this.creationSlot,
     this.initialProviderKey,
     this.initialModelId,
     this.allowInherit = false,
     this.inheritLabel,
   });
   final String? limitProviderKey;
+  final CreationModelSlot? creationSlot;
   final String? initialProviderKey;
   final String? initialModelId;
   final bool allowInherit;
@@ -359,11 +363,15 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
   );
   final Map<String, GlobalKey> _providerTabKeys = <String, GlobalKey>{};
   static const double _initialSize = 0.8;
-  static const double _maxSize = 0.8;
+  static const double _maxSize = 0.94;
   static const double _stickyProviderHeaderHeight = 30;
   static const double _estimatedHeaderExtent = 39;
   static const double _estimatedModelExtent = 79;
   static const double _listBottomPadding = 12;
+  static const _modelRowPadding = EdgeInsets.symmetric(
+    horizontal: 12,
+    vertical: 6,
+  );
   // static const double _currentSelectionScrollMargin = 10;
   String _lastQuery = '';
   String? _activeProviderKey;
@@ -413,6 +421,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
   ) {
     final hasInitial =
         widget.initialProviderKey != null && widget.initialModelId != null;
+    if (!hasInitial && widget.creationSlot != null) return '';
     final provider = hasInitial
         ? widget.initialProviderKey
         : assistantProvider.currentAssistant?.chatModelProvider ??
@@ -455,6 +464,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
           providerConfigs.keys,
         ),
         limitProviderKey: widget.limitProviderKey,
+        creationSlot: widget.creationSlot,
       );
 
       final result = _processModelsInBackground(processingData);
@@ -511,6 +521,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
         providerConfigs.keys,
       ),
       limitProviderKey: widget.limitProviderKey,
+      creationSlot: widget.creationSlot,
     );
 
     final result = _processModelsInBackground(processingData);
@@ -580,6 +591,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
   }
 
   Future<void> _scrollCurrentSelectionIntoView(int targetIndex) async {
+    if (_isModelCardFullyVisible(targetIndex)) return;
     await _itemScrollController.scrollTo(
       index: targetIndex,
       alignment: _currentSelectionScrollAlignment(targetIndex),
@@ -609,6 +621,31 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
       );
       return;
     }
+  }
+
+  bool _isModelCardFullyVisible(int index) {
+    if (_rows.elementAtOrNull(index) is! _ModelRow ||
+        _listViewportHeight <= 0) {
+      return false;
+    }
+    final position = _itemPositionsListener.itemPositions.value
+        .where((item) => item.index == index)
+        .firstOrNull;
+    if (position == null) return false;
+
+    final hasStickyHeader =
+        widget.limitProviderKey == null &&
+        _activeProviderKeyFromVisibleRows() != null;
+    final visibleTop = hasStickyHeader ? _stickyProviderHeaderHeight : 0.0;
+    // ItemPositionsListener rounds row edges to logical pixels and includes
+    // the padding around the card.
+    final top =
+        (position.itemLeadingEdge * _listViewportHeight).round() +
+        _modelRowPadding.top;
+    final bottom =
+        (position.itemTrailingEdge * _listViewportHeight).round() -
+        _modelRowPadding.bottom;
+    return top >= visibleTop && bottom <= _listViewportHeight.round();
   }
 
   int? _currentSelectionTargetIndex() {
@@ -844,9 +881,6 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-
     return SafeArea(
       top: false,
       child: AnimatedPadding(
@@ -855,31 +889,63 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
-        child: DraggableScrollableSheet(
-          controller: _sheetCtrl,
-          expand: false,
-          initialChildSize: _initialSize,
-          maxChildSize: _maxSize,
-          minChildSize: 0.4,
-          builder: (c, controller) {
-            return Column(
-              children: [
-                // Fixed header section with rounded corners
-                Container(
-                  key: const ValueKey('model-selector-header'),
-                  decoration: BoxDecoration(
-                    color: context.overlaySurface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      // Header drag indicator
-                      Column(
-                        children: [
-                          const SizedBox(height: 8),
-                          Container(
+        child: LayoutBuilder(builder: _buildSheet),
+      ),
+    );
+  }
+
+  Widget _buildSheet(BuildContext context, BoxConstraints viewport) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+
+    // Keep room for search, the provider tabs and a result when the keyboard
+    // shortens the viewport. A compact sheet can be dismissed by its route.
+    final available = viewport.maxHeight;
+    final labelHeight = MediaQuery.textScalerOf(context).scale(16);
+    final minContentHeight = 168 + 2 * labelHeight;
+    final minSize = available > 0
+        ? (minContentHeight / available).clamp(0.4, _maxSize)
+        : _maxSize;
+    final compact = minSize >= _initialSize;
+    final minHeight = (compact ? _maxSize : minSize) * available;
+    final gripHeight = minHeight.clamp(0.0, 32.0);
+    return DraggableScrollableSheet(
+      controller: _sheetCtrl,
+      expand: false,
+      initialChildSize: compact ? _maxSize : _initialSize,
+      maxChildSize: _maxSize,
+      minChildSize: compact ? _maxSize : minSize,
+      shouldCloseOnMinExtent: !compact,
+      builder: (c, controller) {
+        return Column(
+          children: [
+            // Fixed header section with rounded corners
+            Container(
+              key: const ValueKey('model-selector-header'),
+              decoration: BoxDecoration(
+                color: context.overlaySurface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+              ),
+              constraints: BoxConstraints(maxHeight: minHeight),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The indexed model list owns its scroll position. Give
+                  // the sheet controller its own drag surface in the header.
+                  IgnorePointer(
+                    ignoring: compact,
+                    child: SingleChildScrollView(
+                      controller: controller,
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: ClampingScrollPhysics(),
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: gripHeight,
+                        child: Center(
+                          child: Container(
                             width: 40,
                             height: 4,
                             decoration: BoxDecoration(
@@ -887,135 +953,133 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
                               borderRadius: BorderRadius.circular(999),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                        ],
+                        ),
                       ),
-                      // Fixed search field (iOS-like input style)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: TextField(
-                          controller: _search,
-                          enabled: !_isLoading,
-                          onChanged: (_) {
-                            final q = _search.text.trim();
-                            final enteringSearch =
-                                _lastQuery.isEmpty && q.isNotEmpty;
-                            setState(() {});
-                            if (enteringSearch) {
-                              WidgetsBinding.instance.addPostFrameCallback((
-                                _,
-                              ) async {
-                                if (!mounted) return;
-                                await _scrollToFirstSearchGroup();
-                              });
-                            }
-                            _lastQuery = q;
-                          },
-                          // Ensure high-contrast input text in both themes
-                          style: TextStyle(color: cs.onSurface),
-                          cursorColor: cs.primary,
-                          decoration: InputDecoration(
-                            hintText: l10n.modelSelectSheetSearchHint,
-                            prefixIcon: Icon(
-                              Lucide.Search,
-                              size: 18,
-                              color: cs.onSurface.withValues(
-                                alpha: _isLoading ? 0.35 : 0.6,
-                              ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: TextField(
+                        controller: _search,
+                        enabled: !_isLoading,
+                        onChanged: (_) {
+                          final q = _search.text.trim();
+                          final enteringSearch =
+                              _lastQuery.isEmpty && q.isNotEmpty;
+                          setState(() {});
+                          if (enteringSearch) {
+                            WidgetsBinding.instance.addPostFrameCallback((
+                              _,
+                            ) async {
+                              if (!mounted) return;
+                              await _scrollToFirstSearchGroup();
+                            });
+                          }
+                          _lastQuery = q;
+                        },
+                        // Ensure high-contrast input text in both themes
+                        style: TextStyle(color: cs.onSurface),
+                        cursorColor: cs.primary,
+                        decoration: InputDecoration(
+                          hintText: l10n.modelSelectSheetSearchHint,
+                          prefixIcon: Icon(
+                            Lucide.Search,
+                            size: 18,
+                            color: cs.onSurface.withValues(
+                              alpha: _isLoading ? 0.35 : 0.6,
                             ),
-                            // Use IconButton for reliable alignment at the far right
-                            suffixIcon:
-                                (widget.limitProviderKey == null &&
-                                    context
-                                        .watch<SettingsProvider>()
-                                        .pinnedModels
-                                        .isNotEmpty)
-                                ? ExcludeSemantics(
-                                    child: IconButton(
-                                      icon: Icon(
-                                        Lucide.Bookmark,
-                                        size: 18,
-                                        color: cs.onSurface.withValues(
-                                          alpha: _isLoading ? 0.35 : 0.7,
-                                        ),
+                          ),
+                          // Use IconButton for reliable alignment at the far right
+                          suffixIcon:
+                              (widget.limitProviderKey == null &&
+                                  context
+                                      .watch<SettingsProvider>()
+                                      .pinnedModels
+                                      .isNotEmpty)
+                              ? ExcludeSemantics(
+                                  child: IconButton(
+                                    icon: Icon(
+                                      Lucide.Bookmark,
+                                      size: 18,
+                                      color: cs.onSurface.withValues(
+                                        alpha: _isLoading ? 0.35 : 0.7,
                                       ),
-                                      onPressed: _isLoading
-                                          ? null
-                                          : _jumpToFavorites,
-                                      splashColor: Colors.transparent,
-                                      highlightColor: Colors.transparent,
-                                      hoverColor: Colors.transparent,
-                                      tooltip:
-                                          l10n.modelSelectSheetFavoritesSection,
                                     ),
-                                  )
-                                : null,
-                            suffixIconConstraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
+                                    onPressed: _isLoading
+                                        ? null
+                                        : _jumpToFavorites,
+                                    splashColor: Colors.transparent,
+                                    highlightColor: Colors.transparent,
+                                    hoverColor: Colors.transparent,
+                                    tooltip:
+                                        l10n.modelSelectSheetFavoritesSection,
+                                  ),
+                                )
+                              : null,
+                          suffixIconConstraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
+                          ),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          filled: true,
+                          fillColor: context.appColors.surfaceFill,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.4),
                             ),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.4),
                             ),
-                            filled: true,
-                            fillColor: context.appColors.surfaceFill,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: cs.outlineVariant.withValues(alpha: 0.4),
-                              ),
+                          ),
+                          disabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.25),
                             ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: cs.outlineVariant.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            disabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: cs.outlineVariant.withValues(
-                                  alpha: 0.25,
-                                ),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: cs.primary.withValues(alpha: 0.5),
-                              ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: cs.primary.withValues(alpha: 0.5),
                             ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                // Scrollable content
-                Expanded(
-                  child: Container(
-                    key: const ValueKey('model-selector-list'),
-                    // Ensure background color continuity
-                    color: context.overlaySurface,
-                    child: _isLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : _buildContent(context),
-                  ),
-                ),
-                // Fixed bottom tabs
-                Container(
-                  key: const ValueKey('model-selector-bottom-tabs'),
-                  // Ensure background color continuity
-                  color: context.overlaySurface,
-                  child: _buildBottomTabs(context),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+                ],
+              ),
+            ),
+            // Scrollable content
+            Expanded(
+              child: Container(
+                key: const ValueKey('model-selector-list'),
+                // Ensure background color continuity
+                color: context.overlaySurface,
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _buildContent(context),
+              ),
+            ),
+            if (minHeight >= minContentHeight - 32)
+              Container(
+                key: const ValueKey('model-selector-bottom-tabs'),
+                // Ensure background color continuity
+                color: context.overlaySurface,
+                child: _buildBottomTabs(context),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -1055,21 +1119,14 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
           }
           final g = _groups[pk];
           if (g == null) continue;
-          final found = g.items.firstWhere(
-            (e) => e.id == mid,
-            orElse: () => _ModelItem(
-              providerKey: pk,
-              providerName: g.name,
-              id: mid,
-              info: ModelSpecResolver.instance.spec(
-                settings.getProviderConfig(pk),
-                mid,
-              ),
-              pinned: true,
-              selected: false,
-            ),
+          final found = _favoriteModel(
+            g,
+            mid,
+            settings.getProviderConfig(pk),
+            widget.creationSlot,
           );
-          if (_matchesSearch(query, found, found.providerName)) {
+          if (found != null &&
+              _matchesSearch(query, found, found.providerName)) {
             favs.add(found.copyWith(pinned: true));
             favMatchedKeys.add('$pk::$mid');
           }
@@ -1397,7 +1454,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
               : cs.primary.withValues(alpha: 0.08))
         : sheetTileColor(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: _modelRowPadding,
       child: RepaintBoundary(
         child: IosCardPress(
           baseColor: bg,
@@ -1735,6 +1792,7 @@ class _InheritRow extends _ListRow {
 Future<ModelSelection?> _showDesktopModelSelector(
   BuildContext context, {
   String? limitProviderKey,
+  CreationModelSlot? creationSlot,
   String? initialProviderKey,
   String? initialModelId,
   bool allowInherit = false,
@@ -1746,7 +1804,12 @@ Future<ModelSelection?> _showDesktopModelSelector(
     barrierLabel: 'model-select-desktop',
     barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.25),
     pageBuilder: (ctx, _, __) => _DesktopModelSelectDialogBody(
+      onOpenProvider: (providerKey) {
+        Navigator.of(ctx).pop();
+        if (context.mounted) openDesktopProviderSettings(context, providerKey);
+      },
       limitProviderKey: limitProviderKey,
+      creationSlot: creationSlot,
       initialProviderKey: initialProviderKey,
       initialModelId: initialModelId,
       allowInherit: allowInherit,
@@ -1767,13 +1830,17 @@ Future<ModelSelection?> _showDesktopModelSelector(
 
 class _DesktopModelSelectDialogBody extends StatefulWidget {
   const _DesktopModelSelectDialogBody({
+    required this.onOpenProvider,
     this.limitProviderKey,
+    this.creationSlot,
     this.initialProviderKey,
     this.initialModelId,
     this.allowInherit = false,
     this.inheritLabel,
   });
+  final ValueChanged<String> onOpenProvider;
   final String? limitProviderKey;
+  final CreationModelSlot? creationSlot;
   final String? initialProviderKey;
   final String? initialModelId;
   final bool allowInherit;
@@ -1840,6 +1907,7 @@ class _DesktopModelSelectDialogBodyState
   ) {
     final hasInitial =
         widget.initialProviderKey != null && widget.initialModelId != null;
+    if (!hasInitial && widget.creationSlot != null) return '';
     final provider = hasInitial
         ? widget.initialProviderKey
         : assistantProvider.currentAssistant?.chatModelProvider ??
@@ -1866,6 +1934,7 @@ class _DesktopModelSelectDialogBodyState
         providerConfigs.keys,
       ),
       limitProviderKey: widget.limitProviderKey,
+      creationSlot: widget.creationSlot,
     );
     // Synchronous processing is fast enough here
     final result = _processModelsInBackground(data);
@@ -1947,21 +2016,14 @@ class _DesktopModelSelectDialogBodyState
           }
           final g = _groups[pk];
           if (g == null) continue;
-          final found = g.items.firstWhere(
-            (e) => e.id == mid,
-            orElse: () => _ModelItem(
-              providerKey: pk,
-              providerName: g.name,
-              id: mid,
-              info: ModelSpecResolver.instance.spec(
-                settings.getProviderConfig(pk),
-                mid,
-              ),
-              pinned: true,
-              selected: false,
-            ),
+          final found = _favoriteModel(
+            g,
+            mid,
+            settings.getProviderConfig(pk),
+            widget.creationSlot,
           );
-          if (_matchesSearch(query, found, found.providerName)) {
+          if (found != null &&
+              _matchesSearch(query, found, found.providerName)) {
             favs.add(found.copyWith(pinned: true));
             favMatchedKeys.add('$pk::$mid');
           }
@@ -2452,34 +2514,7 @@ class _DesktopModelSelectDialogBodyState
                 icon: Lucide.Settings2,
                 size: 16,
                 color: cs.onSurface.withValues(alpha: 0.8),
-                onTap: () async {
-                  final nav = Navigator.of(context);
-                  // Close model dialog first
-                  nav.pop();
-                  // Then navigate to DesktopHomePage with Settings tab open and provider preselected
-                  Future.microtask(() {
-                    nav.push(
-                      PageRouteBuilder(
-                        pageBuilder: (_, __, ___) => DesktopHomePage(
-                          initialTabIndex: 3,
-                          initialProviderKey: providerKey,
-                        ),
-                        transitionDuration: const Duration(milliseconds: 220),
-                        reverseTransitionDuration: const Duration(
-                          milliseconds: 200,
-                        ),
-                        transitionsBuilder: (ctx, anim, sec, child) {
-                          final curved = CurvedAnimation(
-                            parent: anim,
-                            curve: Curves.easeOutCubic,
-                            reverseCurve: Curves.easeInCubic,
-                          );
-                          return FadeTransition(opacity: curved, child: child);
-                        },
-                      ),
-                    );
-                  });
-                },
+                onTap: () => widget.onOpenProvider(providerKey),
               ),
             ),
         ],

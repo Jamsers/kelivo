@@ -1,6 +1,8 @@
 import '../widgets/settings_search_target.dart';
+import '../widgets/text_attachment_limit_row.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'mobile_background_settings_page.dart';
+import 'sidebar_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -11,12 +13,14 @@ import '../../../core/providers/settings_provider.dart';
 import 'auto_retry_page.dart';
 import 'google_fonts_picker_page.dart';
 import 'image_settings_page.dart';
+import 'token_usage_display_page.dart';
 import 'message_style_settings_page.dart';
 import 'theme_settings_page.dart';
 import '../../../theme/palettes.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/app_language.dart';
 import '../../../shared/widgets/ios_switch.dart';
+import '../../../shared/widgets/option_sheet.dart';
 import '../../../shared/widgets/tip_icon.dart';
 import '../../../core/services/haptics.dart';
 import 'package:file_picker/file_picker.dart';
@@ -99,6 +103,13 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
                   await _showLanguageSheet(context);
                   if (mounted) setState(() {});
                 },
+              ),
+              _iosDivider(context),
+              _iosNavRow(
+                context,
+                icon: Lucide.panelLeft,
+                label: l10n.sidebarSettingsTitle,
+                onTap: () => openSidebarSettings(context),
               ),
               _iosDivider(context),
               _iosNavRow(
@@ -327,7 +338,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
               ),
             ],
           ),
-          // Inline cards replaced by sheet-triggering rows above.
         ],
       ),
     );
@@ -1410,14 +1420,15 @@ class ChatItemDisplaySettingsPage extends StatelessWidget {
                     context.read<SettingsProvider>().setShowTokenStats(v),
               ),
               _iosDivider(context),
-              _iosSwitchRow(
+              _iosNavRow(
                 context,
                 icon: Lucide.Calculator,
-                label: l10n.displaySettingsPageShowTotalTokensTitle,
-                tip: l10n.displaySettingsPageShowTotalTokensSubtitle,
-                value: sp.showTotalTokens,
-                onChanged: (v) =>
-                    context.read<SettingsProvider>().setShowTotalTokens(v),
+                label: l10n.tokenUsageDisplayTitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TokenUsageDisplayPage(),
+                  ),
+                ),
               ),
               _iosDivider(context),
               _iosSwitchRow(
@@ -1438,6 +1449,30 @@ class ChatItemDisplaySettingsPage extends StatelessWidget {
                 value: sp.showToolCards,
                 onChanged: (v) =>
                     context.read<SettingsProvider>().setShowToolCards(v),
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: Lucide.Image,
+                label: l10n.displayChatImagesAtToolCall,
+                value: sp.inlineChatImages,
+                onChanged: sp.setInlineChatImages,
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: Lucide.info,
+                label: l10n.displayChatImageInfo,
+                value: sp.showChatImageInfo,
+                onChanged: sp.setShowChatImageInfo,
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: Lucide.ExternalLink,
+                label: l10n.displayChatImageLink,
+                value: sp.showChatImageLink,
+                onChanged: sp.setShowChatImageLink,
               ),
               _iosDivider(context),
               _iosSwitchRow(
@@ -1511,6 +1546,34 @@ class RenderingSettingsPage extends StatelessWidget {
                     context.read<SettingsProvider>().setEnableMathRendering(v),
               ),
               _iosDivider(context),
+              _iosNavRow(
+                context,
+                icon: Lucide.Type,
+                label: l10n.displaySettingsPageMathFontTitle,
+                detailText: l10n.displaySettingsPageMathFontName(
+                  sp.chatMathFont.name,
+                ),
+                onTap: () async {
+                  final font = await showOptionSheet<ChatMathFont>(
+                    context,
+                    title: l10n.displaySettingsPageMathFontTitle,
+                    selected: sp.chatMathFont,
+                    items: [
+                      for (final font in ChatMathFont.values)
+                        OptionSheetItem(
+                          value: font,
+                          label: l10n.displaySettingsPageMathFontName(
+                            font.name,
+                          ),
+                        ),
+                    ],
+                  );
+                  if (font != null && context.mounted) {
+                    await sp.setChatMathFont(font);
+                  }
+                },
+              ),
+              _iosDivider(context),
               _iosSwitchRow(
                 context,
                 icon: Lucide.Code,
@@ -1531,6 +1594,17 @@ class RenderingSettingsPage extends StatelessWidget {
                 onChanged: (value) => context
                     .read<SettingsProvider>()
                     .setUseLegacyCodeBlockStyle(value),
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: Lucide.FoldVertical,
+                label: l10n.displaySettingsPageUseLegacyDetailsBlockStyleTitle,
+                tip: l10n.displaySettingsPageUseLegacyDetailsBlockStyleSubtitle,
+                value: sp.useLegacyDetailsBlockStyle,
+                onChanged: (value) => context
+                    .read<SettingsProvider>()
+                    .setUseLegacyDetailsBlockStyle(value),
               ),
               _iosDivider(context),
               _iosSwitchRow(
@@ -1919,15 +1993,6 @@ class BehaviorStartupSettingsPage extends StatelessWidget {
                     .read<SettingsProvider>()
                     .setKeepThinkingAndToolCardsWhenEditingAssistant(v),
               ),
-              _iosDivider(context),
-              _iosSwitchRow(
-                context,
-                icon: Lucide.BadgeInfo,
-                label: l10n.displaySettingsPageShowUpdatesTitle,
-                value: sp.showAppUpdates,
-                onChanged: (v) =>
-                    context.read<SettingsProvider>().setShowAppUpdates(v),
-              ),
               if (defaultTargetPlatform == TargetPlatform.android ||
                   defaultTargetPlatform == TargetPlatform.iOS) ...[
                 _iosDivider(context),
@@ -2051,6 +2116,8 @@ class BehaviorStartupSettingsPage extends StatelessWidget {
                 _iosDivider(context),
                 const _LongPasteAsFileThresholdRow(),
               ],
+              _iosDivider(context),
+              const TextAttachmentLimitRow(),
             ],
           ),
         ],

@@ -1,4 +1,5 @@
 import '../../../core/services/tools/view_image_tool.dart';
+import '../../../core/services/tools/generate_image_tool.dart';
 import '../../../core/models/native_compaction.dart';
 import '../../../core/models/compression_config.dart';
 import '../../../core/models/carried_original.dart';
@@ -45,6 +46,7 @@ import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/workspace/workspace_tools_service.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
 import '../../../utils/sandbox_path_resolver.dart';
+import '../../../utils/kelivo_file_uri.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../core/models/assistant_regex.dart';
 import '../controllers/stream_controller.dart' as stream_ctrl;
@@ -189,6 +191,7 @@ class MessageGenerationService {
     Set<String> imageFilteredRevisions = const {},
     String? requiredAttachmentMessageId,
     bool syncWorkspaceAttachments = true,
+    bool discoverWorkspaceTools = false,
     bool persistWorldBookActivation = true,
     void Function(int before, int after)? onWorldBookActivationPersisted,
   }) async {
@@ -383,9 +386,12 @@ class MessageGenerationService {
       afterNewSection: addedWorkspace || addedSkills,
     );
 
-    final mcpRouteSnapshot = generationController.captureMcpToolRoutes(
+    final mcpRouteSnapshot = await generationController.captureMcpToolRoutes(
       assistant,
       conversationId: currentConversation?.id,
+      discoverWorkspaceTools:
+          discoverWorkspaceTools &&
+          ModelSpecResolver.instance.spec(cfg, modelId).supportsTool,
     );
     final toolDefs = generationController.buildToolDefinitions(
       settings,
@@ -597,9 +603,7 @@ class MessageGenerationService {
       messages,
       imageSettings.excluded,
     );
-    final imageContext =
-        ChatApiService.supportsOpenAIImagesApiRouting(packed.cfg, modelId) ||
-            shouldUseZhipuLayoutParsing(packed.cfg, modelId)
+    final imageContext = shouldUseZhipuLayoutParsing(packed.cfg, modelId)
         ? null
         : await _imageContext(
             conversationId,
@@ -615,6 +619,9 @@ class MessageGenerationService {
         const [],
         parseMarkdownImages: settings.sendMarkdownImageLinksAsImages,
         allowRemoteImages: imageContext.allowsRemoteUserImages,
+        includeGeneratedReferences: packed.toolDefs.any(
+          GenerateImageTool.acceptsReferences,
+        ),
       );
     }
     final imagePreview = await imageContext?.preview();
@@ -680,6 +687,11 @@ class MessageGenerationService {
         chatService.getConversation(conversationId)?.extras ??
             const <String, dynamic>{},
       ).autoConvert,
+      ownsCreationImage: (uri) async =>
+          await chatService.chatRepositoryOrNull?.mediaRepository.ownsImage(
+            uri,
+          ) ==
+          true,
       images: await RequestImageContext.collectHistory(
         history,
         parseMarkdownImages: settings.sendMarkdownImageLinksAsImages,
@@ -762,6 +774,7 @@ class MessageGenerationService {
     final requestMessages = excludedAttachments.messages;
     final packed = await assembleUnprocessedRequestContext(
       messages: requestMessages,
+      discoverWorkspaceTools: true,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       versionSelections: versionSelections,
       currentConversation: currentConversation,
@@ -861,9 +874,7 @@ class MessageGenerationService {
     );
     RequestImageContext? imageContext;
     if (currentConversation != null &&
-        (omitImages ||
-            (!ChatApiService.supportsOpenAIImagesApiRouting(cfg, modelId) &&
-                !shouldUseZhipuLayoutParsing(cfg, modelId)))) {
+        (omitImages || !shouldUseZhipuLayoutParsing(cfg, modelId))) {
       imageContext = await _imageContext(
         currentConversation.id,
         messages,
@@ -878,6 +889,9 @@ class MessageGenerationService {
         lastUserImagePaths,
         parseMarkdownImages: settings.sendMarkdownImageLinksAsImages,
         allowRemoteImages: imageContext.allowsRemoteUserImages,
+        includeGeneratedReferences: packed.toolDefs.any(
+          GenerateImageTool.acceptsReferences,
+        ),
       );
     } else {
       await messageBuilderService.inlineLocalImages(apiMessages);
@@ -907,9 +921,15 @@ class MessageGenerationService {
           )
         : null;
 
+    final currentImageIds = imageContext?.currentGenerationReferenceIds;
     return PreparedGeneration(
       apiMessages: apiMessages,
-      toolDefs: toolDefs,
+      toolDefs: currentImageIds == null || currentImageIds.isEmpty
+          ? toolDefs
+          : [
+              for (final tool in toolDefs)
+                GenerateImageTool.withCurrentAttachments(tool, currentImageIds),
+            ],
       onToolCall: onToolCall,
       hasBuiltInSearch: hasBuiltInSearch,
       lastUserImagePaths: lastUserImagePaths,
@@ -1114,9 +1134,11 @@ class MessageGenerationService {
 
     final parts = <MessagePart>[TextPart(processedUserText)];
     for (final path in input.imagePaths) {
+      final uri = SandboxPathResolver.canonicalize(path);
       parts.add(
         ImagePart(
-          uri: SandboxPathResolver.canonicalize(path),
+          uri: uri,
+          generationItemId: KelivoFileUri.generationImageItemId(uri),
           mime: await inferAttachmentMime(uri: path),
         ),
       );
@@ -1192,7 +1214,6 @@ class MessageGenerationService {
     required ChatMessage assistantMessage,
     required PreparedGeneration prepared,
     required List<String> userImagePaths,
-    required bool allowImagesApiRouting,
     required String providerKey,
     required String modelId,
     required Assistant? assistant,
@@ -1221,7 +1242,6 @@ class MessageGenerationService {
             allowRemoteImages: prepared.imageContext!.allowsRemoteUserImages,
           ) ??
           userImagePaths,
-      allowImagesApiRouting: allowImagesApiRouting,
       providerKey: providerKey,
       modelId: modelId,
       assistant: assistant,

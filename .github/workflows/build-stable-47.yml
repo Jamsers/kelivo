@@ -33,7 +33,7 @@ on:
         type: boolean
 
       build_linux:
-        description: '构建 Linux（Impeller 和 NoImpeller 两种版本）'
+        description: '构建 Linux（amd64 全部格式、arm64 DEB，均含 Impeller 和 NoImpeller）'
         required: false
         default: true
         type: boolean
@@ -291,7 +291,7 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
       - name: 🏗️ 构建 macOS
-        run: flutter build macos --release
+        run: flutter build macos --release --dart-define=KELIVO_NO_IMPELLER=${{ matrix.renderer == 'Skia' }}
 
       - name: 🔍 验证应用已关闭 Impeller
         if: matrix.renderer == 'Skia'
@@ -413,7 +413,7 @@ jobs:
           echo "VERSION=$version" >> $env:GITHUB_ENV
           Write-Host "版本号: $version"
       - name: 🏗️ 构建 Windows
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=KELIVO_NO_IMPELLER=${{ matrix.renderer == 'Skia' }}
 
       - name: 📦 打包 ZIP
         shell: pwsh
@@ -473,6 +473,9 @@ jobs:
           AppName={#MyAppName}
           AppVersion={#MyAppVersion}
           AppPublisher={#MyAppPublisher}
+          PrivilegesRequired=admin
+          ; dialog 让双击升级沿用已有安装范围和目录，也支持应用内更新的命令行参数。
+          PrivilegesRequiredOverridesAllowed=dialog
           DefaultDirName={autopf}\{#MyAppName}
           DefaultGroupName={#MyAppName}
           OutputDir=.
@@ -494,6 +497,15 @@ jobs:
           Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
           [Run]
           Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+          Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+          [Code]
+          function ShouldRelaunch: Boolean;
+          var I: Integer;
+          begin
+            Result := False;
+            for I := 1 to ParamCount do
+              if CompareText(ParamStr(I), '/RELAUNCH') = 0 then Result := True;
+          end;
           "@
 
           # 使用 UTF-8 BOM 以确保中文字符在 Inno Setup 中正确解析
@@ -526,19 +538,36 @@ jobs:
   # Linux 构建
   linux:
     if: ${{ github.event.inputs.build_linux == 'true' }}
-    name: 构建 Linux (${{ matrix.renderer }})
-    runs-on: ubuntu-22.04
+    name: 构建 Linux (${{ matrix.arch }}, ${{ matrix.renderer }})
+    runs-on: ${{ matrix.runner }}
     permissions: write-all
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        renderer: [Impeller, Skia]
         include:
+          - arch: amd64
+            runner: ubuntu-22.04
+            bundle_arch: x64
+            deb_artifact: Linux-DEB
+            release_files: |
+              Kelivo_linux_*.tar.gz
+              Kelivo-*-x86_64.AppImage
+              Kelivo_linux_*_amd64.deb
+              Kelivo_linux_*.rpm
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+            bundle_arch: arm64
+            deb_artifact: Linux-ARM64-DEB
+            release_files: Kelivo_linux_*_arm64.deb
           - renderer: Impeller
             suffix: ''
           - renderer: Skia
             suffix: '-NoImpeller'
     env:
       PACKAGE_SUFFIX: ${{ matrix.suffix }}
+      BUNDLE_DIR: build/linux/${{ matrix.bundle_arch }}/release/bundle
 
     steps:
       - name: 📦 检出代码
@@ -551,18 +580,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
-            fcitx5-frontend-gtk3 ibus-gtk3 \
             libgstreamer1.0-dev libunwind-dev libgstreamer-plugins-base1.0-dev \
+            libkeybinder-3.0-dev libayatana-appindicator3-dev
+      - name: 🔧 安装 AppImage 和 RPM 打包依赖
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get install -y \
+            fcitx5-frontend-gtk3 ibus-gtk3 \
             gstreamer1.0-plugins-base gstreamer1.0-tools \
             gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-            rpm patchelf libfuse2 file \
-            libkeybinder-3.0-dev libayatana-appindicator3-dev
+            rpm patchelf libfuse2 file
       - name: 🐦 安装 Flutter
+        if: matrix.arch == 'amd64'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+
+      # 从标签启动 Flutter 时会下载对应的 Linux ARM64 Dart SDK 和引擎。
+      - name: 🐦 从版本标签安装 Flutter（ARM64）
+        if: matrix.arch == 'arm64'
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - name: 🔧 关闭 Impeller（Skia 构建）
         if: matrix.renderer == 'Skia'
@@ -599,16 +640,20 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "VERSION_NUMBER=$(echo $RAW_VERSION | cut -d'+' -f1)" >> $GITHUB_ENV
       - name: 🏗️ 构建 Linux
-        run: flutter build linux --release
+        run: flutter build linux --release --dart-define=KELIVO_NO_IMPELLER=${{ matrix.renderer == 'Skia' }}
 
       - name: 📦 打包 tar.gz
+        if: matrix.arch == 'amd64'
         run: |
           cd build/linux/x64/release/bundle
-          tar -czf "../../../../../Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}.tar.gz" .
+          echo tar.gz > "$RUNNER_TEMP/kelivo-package-format"
+          tar -czf "../../../../../Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}.tar.gz" . -C "$RUNNER_TEMP" kelivo-package-format
       - name: 📦 创建 AppImage
+        if: matrix.arch == 'amd64'
         run: bash tool/build_appimage.sh build/linux/x64/release/bundle "${VERSION}${PACKAGE_SUFFIX}"
 
       - name: 🧪 验证 AppImage 启动、GStreamer 及输入法依赖
+        if: matrix.arch == 'amd64'
         run: bash tool/test_appimage.sh "Kelivo-${VERSION}${PACKAGE_SUFFIX}-x86_64.AppImage"
 
       - name: 📦 创建 DEB 包
@@ -620,7 +665,8 @@ jobs:
           mkdir -p deb/usr/share/icons/hicolor/256x256/apps
 
           # 复制文件
-          cp -r build/linux/x64/release/bundle/* deb/opt/kelivo/
+          cp -a "$BUNDLE_DIR/." deb/opt/kelivo/
+          echo deb > deb/opt/kelivo/kelivo-package-format
 
           # 创建 /usr/bin 软链接
           mkdir -p deb/usr/bin
@@ -632,9 +678,11 @@ jobs:
           Version: ${VERSION_NUMBER}
           Section: utils
           Priority: optional
-          Architecture: amd64
+          Architecture: ${{ matrix.arch }}
           Maintainer: Psyche <your@email.com>
-          Depends: libsecret-1-0, libgtk-3-0, libstdc++6, libglu1-mesa, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libglib2.0-0, libc6
+          Depends: libsecret-1-0, libgtk-3-0, libstdc++6, libglu1-mesa, libegl1, libgles2,
+           libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libglib2.0-0,
+           libkeybinder-3.0-0, libayatana-appindicator3-1, libc6, ffmpeg
           Description: Kelivo Application
            A Flutter application for Linux
           EOF
@@ -668,8 +716,30 @@ jobs:
           chmod +x deb/opt/kelivo/kelivo.sh
 
           # 构建 DEB 包
-          dpkg-deb --build deb "Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}_amd64.deb"
+          dpkg-deb --root-owner-group --build deb "Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}_${{ matrix.arch }}.deb"
+
+      - name: 🧪 安装并启动 ARM64 DEB
+        if: matrix.arch == 'arm64'
+        run: |
+          docker run --rm -i \
+            --mount "type=bind,src=$PWD/Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}_arm64.deb,dst=/tmp/kelivo.deb,readonly" \
+            ubuntu:22.04 bash -seu <<'TEST'
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends /tmp/kelivo.deb xvfb xauth xdotool dbus-x11 libgl1-mesa-dri
+          test "$(dpkg-query -W -f='${Architecture}' kelivo)" = arm64
+          test "$(cat /opt/kelivo/kelivo-package-format)" = deb
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- bash -ec '
+            kelivo &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            timeout 45 xdotool search --sync --onlyvisible --class "[Kk]elivo"
+            kill -0 "$pid"
+          '
+          TEST
+
       - name: 📦 创建 RPM 包
+        if: matrix.arch == 'amd64'
         run: |
           # 创建 RPM 构建目录
           mkdir -p ~/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -677,6 +747,7 @@ jobs:
           # 创建源码目录
           mkdir -p kelivo-${VERSION_NUMBER}
           cp -r build/linux/x64/release/bundle/* kelivo-${VERSION_NUMBER}/
+          echo rpm > kelivo-${VERSION_NUMBER}/kelivo-package-format
           ICON_SOURCE="linux/kelivo.png"
           if [ ! -f "$ICON_SOURCE" ]; then
             ICON_SOURCE="assets/app_icon.png"
@@ -698,7 +769,7 @@ jobs:
           Source0:        %{name}-%{version}.tar.gz
           BuildArch:      x86_64
           Provides:       libonnxruntime.so(VERS_1.17.1)(64bit)
-          Requires:       gtk3, libstdc++ >= 6, mesa-libGLU, gstreamer1, gstreamer1-plugins-base, glib2, glibc
+          Requires:       gtk3, libstdc++ >= 6, mesa-libGLU, gstreamer1, gstreamer1-plugins-base, glib2, glibc, /usr/bin/ffmpeg
 
           %description
           A Flutter application for Linux
@@ -741,6 +812,7 @@ jobs:
           rpmbuild -bb ~/rpmbuild/SPECS/kelivo.spec
           cp ~/rpmbuild/RPMS/x86_64/kelivo-${VERSION_NUMBER}-1.*.rpm "Kelivo_linux_${VERSION}${PACKAGE_SUFFIX}.rpm"
       - name: 🔍 RPM 元数据（调试）
+        if: matrix.arch == 'amd64'
         shell: bash
         run: |
           set -euxo pipefail
@@ -751,6 +823,7 @@ jobs:
           rpm -qp --requires "${RPM_FILE}" | tee rpm-requires.txt
           rpm -qp --provides "${RPM_FILE}" | tee rpm-provides.txt
       - name: 📤 上传 RPM 元数据（调试）
+        if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: Linux-RPM-Metadata${{ matrix.suffix }}
@@ -760,6 +833,7 @@ jobs:
             rpm-requires.txt
             rpm-provides.txt
       - name: 🧪 Fedora 43 安装测试
+        if: matrix.arch == 'amd64'
         shell: bash
         run: |
           set -euxo pipefail
@@ -772,18 +846,17 @@ jobs:
           tag_name: ${{ github.event.inputs.release_tag }}
           name: ${{ github.event.inputs.release_tag }}
           prerelease: ${{ github.event.inputs.prerelease }}
-          files: |
-            Kelivo_linux_*.tar.gz
-            Kelivo-*-x86_64.AppImage
-            Kelivo_linux_*_amd64.deb
-            Kelivo_linux_*.rpm
+          files: ${{ matrix.release_files }}
+          fail_on_unmatched_files: true
       - name: 📤 上传构建产物 (tar.gz)
+        if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: Linux-tar.gz${{ matrix.suffix }}
           path: Kelivo_linux_*.tar.gz
 
       - name: 📤 上传构建产物 (AppImage)
+        if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: Linux-AppImage${{ matrix.suffix }}
@@ -792,10 +865,12 @@ jobs:
       - name: 📤 上传构建产物 (DEB)
         uses: actions/upload-artifact@v4
         with:
-          name: Linux-DEB${{ matrix.suffix }}
-          path: Kelivo_linux_*_amd64.deb
+          name: ${{ matrix.deb_artifact }}${{ matrix.suffix }}
+          path: Kelivo_linux_*_${{ matrix.arch }}.deb
+          if-no-files-found: error
 
       - name: 📤 上传构建产物 (RPM)
+        if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: Linux-RPM${{ matrix.suffix }}

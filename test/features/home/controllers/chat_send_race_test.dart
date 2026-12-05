@@ -3,6 +3,7 @@ import 'package:Kelivo/features/home/controllers/stream_controller.dart'
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/compression_repository.dart';
 import 'package:Kelivo/core/database/generation_run.dart';
+import 'package:Kelivo/core/database/message_timeline_index.dart';
 import 'package:Kelivo/shared/widgets/snackbar.dart';
 import 'package:Kelivo/core/models/compression_config.dart';
 import 'package:Kelivo/core/models/instruction_injection.dart';
@@ -25,9 +26,12 @@ import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../../support/business_test_harness.dart';
 import '../../../support/gated_xfile.dart';
+import '../../../support/native_message_input_harness.dart';
+import 'package:Kelivo/shared/text_input/message_editing_controller.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
 import 'package:Kelivo/core/database/business_preferences.dart';
 import 'package:Kelivo/core/models/chat_input_data.dart';
@@ -43,6 +47,7 @@ import 'package:Kelivo/core/providers/instruction_injection_provider.dart';
 import 'package:Kelivo/core/providers/mcp_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
+import 'package:Kelivo/core/services/storage/attachment_file_lock.dart';
 import 'package:Kelivo/core/services/app_exit_flush.dart';
 import 'package:Kelivo/core/services/api/providers/openai/responses_history.dart';
 import 'package:Kelivo/core/services/api/providers/claude/claude_history.dart';
@@ -58,7 +63,7 @@ import 'package:Kelivo/features/home/services/ask_user_interaction_service.dart'
 import 'package:Kelivo/features/home/services/chat_suggestion_service.dart';
 import 'package:Kelivo/features/home/utils/model_display_helper.dart';
 import 'package:Kelivo/features/home/widgets/chat_input_bar.dart';
-import 'package:Kelivo/features/search/services/global_session_search_service.dart';
+import '../../../support/conversation_search_probe.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
 
@@ -208,6 +213,7 @@ class _GatedChatService extends ChatService {
   final terminalCommitted = Completer<GenerationRun>();
   final releaseTerminal = Completer<void>();
   final terminalWrites = <GenerationRunState>[];
+  void Function()? onTerminalWrite;
   bool holdBeforeFailedWrite = false;
   final beforeFailedWrite = Completer<String>();
   bool failContextRead = false;
@@ -296,6 +302,7 @@ class _GatedChatService extends ChatService {
       beforeFailedWrite.complete(generationRunId!);
       await releaseTerminal.future;
     }
+    onTerminalWrite?.call();
     final run = await super.finalizeGenerationRunSilent(
       message: message,
       toolEvents: toolEvents,
@@ -598,7 +605,6 @@ void main() {
 
   tearDown(() async {
     AppExitFlush.debugReset();
-    PathProviderPlatform.instance = previousPathProvider;
     try {
       await server.close(force: true);
     } catch (_) {}
@@ -608,6 +614,7 @@ void main() {
     try {
       await repository.close().timeout(const Duration(seconds: 10));
     } catch (_) {}
+    PathProviderPlatform.instance = previousPathProvider;
     if (await directory.exists()) await directory.delete(recursive: true);
   });
 
@@ -615,12 +622,14 @@ void main() {
     WidgetTester tester, {
     bool withSuggestions = false,
     bool withComposer = false,
+    bool nativeInput = false,
     List<dynamic>? storedAssistants,
     BusinessPreferences? assistantPreferences,
     bool withInstructionInjections = false,
   }) async {
     HomePageController? controller;
     InstructionInjectionProvider? injections;
+    late McpProvider mcp;
     late Zone sendZone;
     final baseUrl = 'http://${server.address.address}:${server.port}/v1';
     // Futures only complete for awaits on the zone that created them, and the
@@ -663,6 +672,9 @@ void main() {
       }
       assistantProvider = AssistantProvider(preferences: assistantPrefs);
       await assistantProvider.loaded;
+      mcp = McpProvider(preferences: createBusinessTestPreferences());
+      addTearDown(mcp.dispose);
+      await mcp.loaded;
       if (withInstructionInjections) {
         final provider = InstructionInjectionProvider(
           preferences: assistantPrefs,
@@ -693,10 +705,7 @@ void main() {
             ChangeNotifierProvider<InstructionInjectionProvider>.value(
               value: injections!,
             ),
-          ChangeNotifierProvider<McpProvider>(
-            create: (_) =>
-                McpProvider(preferences: createBusinessTestPreferences()),
-          ),
+          ChangeNotifierProvider<McpProvider>.value(value: mcp),
           ChangeNotifierProvider<McpToolService>(
             create: (_) => McpToolService(),
           ),
@@ -707,6 +716,7 @@ void main() {
           home: _ControllerHarness(
             onCreated: (value) => controller = value,
             withComposer: withComposer,
+            nativeInput: nativeInput,
             onSend: (input) =>
                 sendZone.run(() => controller!.sendMessage(input)),
           ),
@@ -976,6 +986,178 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     },
+  );
+
+  for (final history in ['indexed', 'restored', 'legacy cutoff']) {
+    testWidgets(
+      'opens $history history while the source terminal write waits for SQLite',
+      (tester) async {
+        final controller = await pumpHarness(tester);
+        await tester.runAsync(() async {
+          await settings.disableTitleGeneration();
+          await settings.disableSuggestionGeneration();
+          final origin = await openConversation(controller);
+          final other = await service.createConversation(
+            title: 'Other',
+            activate: false,
+          );
+          final saved = await service.addMessage(
+            conversationId: other.id,
+            role: 'user',
+            content: 'Saved history',
+          );
+          await service.addMessage(
+            conversationId: other.id,
+            role: 'user',
+            content: 'Other version',
+            groupId: saved.id,
+            version: 1,
+          );
+          await service.setSelectedVersion(other.id, saved.id, 0);
+          if (history == 'legacy cutoff') {
+            await repository.database.customStatement(
+              'UPDATE conversation_rows SET truncate_index=1 WHERE id=?',
+              [other.id],
+            );
+          } else {
+            await service.clearConversationContext(other.id);
+          }
+          await service.close();
+          await service.init();
+          if (history == 'restored') {
+            for (final sql in MessageTimelineIndex.discardStatements) {
+              await repository.database.customStatement(sql);
+            }
+            final page = await repository.timelineReader
+                .loadLinearMessageWindow(
+                  conversationId: other.id,
+                  aroundRevisionId: saved.id,
+                );
+            expect(page.slots.single.revisionId, saved.id);
+            expect(page.slots.single.versionCount, 2);
+          }
+          await controller.chatController.setCurrentConversationAndLoad(origin);
+          final writer = sqlite.sqlite3.open(repository.databaseFile!.path);
+          final terminalStarted = Completer<void>();
+          service.onTerminalWrite = () {
+            writer.execute('BEGIN IMMEDIATE');
+            terminalStarted.complete();
+          };
+          late String boundaryId;
+          try {
+            await controller.sendMessage(const ChatInputData(text: 'Start'));
+            await terminalStarted.future.timeout(const Duration(seconds: 5));
+            await controller
+                .switchConversationAnimated(other.id)
+                .timeout(const Duration(seconds: 3));
+            expect(controller.currentConversation?.id, other.id);
+            expect(controller.messages.single.id, saved.id);
+            expect(controller.messages.single.content, 'Saved history');
+            expect(controller.chatController.versionSelections[saved.id], 0);
+            expect(service.getContextStartIndex(other.id), 1);
+            boundaryId = service.contextOperationsFor(other.id).single.id;
+            if (history == 'legacy cutoff') {
+              expect(
+                writer.select(
+                  'SELECT truncate_index FROM conversation_rows WHERE id=?',
+                  [other.id],
+                ).single['truncate_index'],
+                1,
+              );
+            }
+            expect(controller.loadingConversationIds, contains(origin.id));
+          } finally {
+            service.onTerminalWrite = null;
+            writer.close();
+            await waitFor(
+              () => !controller.loadingConversationIds.contains(origin.id),
+              'background reply',
+            );
+          }
+          expect(
+            (await repository.getMessagesRange(
+              origin.id,
+              start: 0,
+              limit: 2,
+            )).last.content,
+            'ok',
+          );
+          if (history == 'legacy cutoff') {
+            await service.setAutoCompressionEnabled(other.id, true);
+            await service.renameConversation(other.id, 'Renamed');
+            expect(
+              (await repository.getConversation(other.id))!.truncateIndex,
+              -1,
+            );
+            final persisted = (await repository.readContextOperations(
+              other.id,
+            )).single;
+            expect(persisted.id, boundaryId);
+            expect(persisted.anchorGroupId, saved.id);
+          }
+        });
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
+
+  testWidgets(
+    'completed replies release the composer while asset cleanup waits',
+    (tester) async {
+      final controller = await pumpHarness(tester);
+      await tester.runAsync(() async {
+        await settings.disableTitleGeneration();
+        await settings.disableSuggestionGeneration();
+        final conversation = await openConversation(controller);
+        final reply = streamHold = Completer<void>();
+        await controller.sendMessage(const ChatInputData(text: 'First'));
+        await waitFor(() => streamRequestCount == 1, 'first request');
+        final lease = await AttachmentFileLock.acquire();
+        try {
+          await repository.registerAsset(
+            id: 'expired',
+            contentHash: 'expired',
+            path: '${directory.path}/upload/expired.txt',
+            byteSize: 0,
+          );
+          await repository.scheduleUnreferencedAssetGc(
+            notBefore: DateTime.now(),
+          );
+          expect(await repository.hasDueAssetGc(), isTrue);
+          reply.complete();
+          await waitFor(
+            () => !controller.isCurrentConversationLoading,
+            'completed reply',
+          );
+          expect(controller.messages.last.content, 'ok');
+          expect(controller.messages.last.isStreaming, isFalse);
+          expect(
+            controller.loadingConversationIds,
+            isNot(contains(conversation.id)),
+          );
+          expect(
+            await controller.sendMessage(const ChatInputData(text: 'Next')),
+            ChatInputSubmissionResult.sent,
+          );
+          await waitFor(
+            () =>
+                streamRequestCount == 2 &&
+                !controller.isCurrentConversationLoading,
+            'next reply while attachment maintenance is still waiting',
+          );
+        } finally {
+          if (!reply.isCompleted) reply.complete();
+          lease.release();
+          await waitFor(
+            () => !controller.isCurrentConversationLoading,
+            'reply teardown',
+          );
+        }
+      });
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets('an already prepared switch skips a deleted conversation', (
@@ -2022,10 +2204,7 @@ void main() {
         content: 'preserved history',
       );
       expect(
-        await GlobalSessionSearchService.search(
-          chatService: service,
-          query: 'preserved history',
-        ),
+        await probeConversationSearch(service, 'preserved history'),
         hasLength(1),
       );
       await controller.initChat();
@@ -3861,7 +4040,11 @@ WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'terminal write failed'); EN
           await controller.startUserMessageEdit(original);
         });
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(EditableText), 'submitted edit');
+        const submittedText = 'first line\nsecond line\nsubmitted edit';
+        await tester.enterText(find.byType(EditableText), submittedText);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Expand'));
+        await tester.pumpAndSettle();
         service.versionSaveHold = Completer<void>();
         service.holdAfterVersionSave = afterCommit;
         if (laterInput == 'cleared') {
@@ -3922,7 +4105,7 @@ WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'terminal write failed'); EN
                 .where((m) => m.role == 'user' && m.version == 1)
                 .single
                 .content,
-            'submitted edit',
+            submittedText,
           );
         });
         await tester.pumpAndSettle();
@@ -3932,8 +4115,10 @@ WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'terminal write failed'); EN
         if (laterInput == 'none' || laterInput == 'cleared') {
           expect(controller.isUserMessageEditActive, isFalse);
           expect(state._inputController.text, 'ordinary draft');
+          expect(find.byTooltip('Collapse'), findsNothing);
         } else {
           expect(controller.userMessageEditState?.messageId, original.id);
+          expect(find.byTooltip('Collapse'), findsOneWidget);
           if (laterInput == 'text') {
             expect(state._inputController.text, 'typed after submit');
             expect(draft.edit!.text, 'typed after submit');
@@ -3957,6 +4142,79 @@ WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'terminal write failed'); EN
       },
     );
   }
+
+  testWidgets(
+    'edit completion preserves native input delivered during retirement',
+    (tester) async {
+      final native = NativeMessageInputHarness(tester);
+      addTearDown(native.dispose);
+      final controller = await pumpHarness(
+        tester,
+        withComposer: true,
+        nativeInput: true,
+      );
+      final state = tester.state<_ControllerHarnessState>(
+        find.byType(_ControllerHarness),
+      );
+      final document = state._inputController as MessageEditingController;
+      late Conversation conversation;
+      late ChatMessage original;
+      await tester.runAsync(() async {
+        conversation = await service.createConversation(title: 'Native edit');
+        original = await service.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: 'long line\n' * 300,
+        );
+        await controller.debugViewModel.switchConversation(conversation.id);
+        await waitFor(
+          () => state._mediaController.draftOwnerId == conversation.id,
+          'composer',
+        );
+        document.text = 'ordinary draft';
+        await controller.startUserMessageEdit(original);
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Expand'));
+      await tester.pumpAndSettle();
+      expect(document.hasNativeInput, isTrue);
+      await document.performCommand('submit');
+      expect(document.text, isEmpty);
+      native.holdDelivery = true;
+      await native.commit('later input');
+      await waitForWidget(
+        tester,
+        () =>
+            service.versionSaveEntered &&
+            !service.composerDrafts!.submitting.contains(conversation.id) &&
+            document.isDraining,
+        'committed edit awaiting native input',
+      );
+      await native.release();
+      await waitForWidget(
+        tester,
+        () => !document.isDraining,
+        'native input drain',
+      );
+      await tester.pumpAndSettle();
+
+      final draft = service.composerDrafts!.peek(conversation.id)!;
+      expect(controller.userMessageEditState?.messageId, original.id);
+      expect(document.text, 'later input');
+      expect(draft.edit?.text, document.text);
+      expect(draft.compose.text, 'ordinary draft');
+      expect(find.byTooltip('Collapse'), findsOneWidget);
+      await waitForWidget(
+        tester,
+        () =>
+            streamRequestCount == 1 &&
+            !controller.chatController.isConversationLoading(conversation.id),
+        'regeneration completion',
+      );
+      await tester.pumpWidget(const SizedBox());
+      await finishWidget(tester, service.composerDrafts!.flush());
+    },
+  );
 
   testWidgets(
     'find reads presented text and reasoning before the streaming checkpoint',
@@ -6569,11 +6827,13 @@ class _ControllerHarness extends StatefulWidget {
   const _ControllerHarness({
     required this.onCreated,
     this.withComposer = false,
+    this.nativeInput = false,
     this.onSend,
   });
 
   final ValueChanged<HomePageController> onCreated;
   final bool withComposer;
+  final bool nativeInput;
   final Future<ChatInputSubmissionResult> Function(ChatInputData)? onSend;
 
   @override
@@ -6585,7 +6845,9 @@ class _ControllerHarnessState extends State<_ControllerHarness>
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _inputBarKey = GlobalKey();
   final _inputFocus = FocusNode();
-  final _inputController = TextEditingController();
+  late final TextEditingController _inputController = widget.nativeInput
+      ? MessageEditingController(nativeInputEnabled: true)
+      : TextEditingController();
   final _mediaController = ChatInputBarController();
   final _scrollController = ChatAutoFollowScrollController();
   late final HomePageController _controller;

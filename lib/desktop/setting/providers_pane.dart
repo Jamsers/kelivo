@@ -2,9 +2,51 @@ part of '../desktop_settings_page.dart';
 
 // ===== Providers (Desktop right content) =====
 
+void openDesktopProviderSettings(BuildContext context, String providerKey) {
+  final route = ModalRoute.of(context);
+  if (route != null &&
+      route.isFirst &&
+      route.isCurrent &&
+      route.navigator == Navigator.of(context, rootNavigator: true)) {
+    DesktopSettingsNavigationBus.instance.openProviders(
+      providerKey: providerKey,
+    );
+    return;
+  }
+
+  _showDesktopProviderDialog(context, providerKey);
+}
+
+// Keep an open editor and its unsaved changes underneath the provider details.
+void _showDesktopProviderDialog(BuildContext context, String providerKey) {
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => DesktopFormDialog(
+        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 800),
+        child: Column(
+          children: [
+            DesktopFormDialogHeader(
+              title: AppLocalizations.of(ctx)!.settingsPageProviders,
+              closeTooltip: AppLocalizations.of(ctx)!.commonClose,
+              onClose: () => Navigator.of(ctx).pop(),
+            ),
+            Expanded(child: _DesktopProvidersBody(providerKey: providerKey)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _DesktopProvidersBody extends StatefulWidget {
-  const _DesktopProvidersBody({super.key, this.initialSelectedKey});
-  final String? initialSelectedKey;
+  const _DesktopProvidersBody({
+    super.key,
+    this.providerKey,
+    this.navigationRevision = 0,
+  });
+  final String? providerKey;
+  final int navigationRevision;
   @override
   State<_DesktopProvidersBody> createState() => _DesktopProvidersBodyState();
 }
@@ -15,7 +57,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
   static const Duration _groupReorderCollapseDelay = Duration(milliseconds: 32);
 
   String? _selectedKey;
-  final GlobalKey<_DesktopProviderDetailPaneState> _detailKey =
+  GlobalKey<_DesktopProviderDetailPaneState> _detailKey =
       GlobalKey<_DesktopProviderDetailPaneState>();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -30,8 +72,33 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
   @override
   void initState() {
     super.initState();
-    _showDetail = widget.initialSelectedKey != null;
+    _selectedKey = widget.providerKey;
+    _showDetail = _selectedKey != null;
     unawaited(ModelCatalogService.instance.ensureLoaded());
+  }
+
+  @override
+  void didUpdateWidget(covariant _DesktopProvidersBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationRevision == widget.navigationRevision) return;
+    final key = widget.providerKey;
+    if (key != null) _resetDetailFor(key);
+    _showDetail = key != null;
+    _searchQuery = '';
+    _searchController.clear();
+  }
+
+  void _resetDetailFor(String? providerKey) {
+    _selectedKey = providerKey;
+    // Revealed credentials, filters and in-flight controls belong to this provider.
+    _detailKey = GlobalKey<_DesktopProviderDetailPaneState>();
+  }
+
+  void _openProvider(String providerKey) {
+    setState(() {
+      if (_selectedKey != providerKey) _resetDetailFor(providerKey);
+      _showDetail = true;
+    });
   }
 
   @override
@@ -209,7 +276,6 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
   Widget _buildDesktopProviderRow({
     required ({String name, String key}) item,
     required SettingsProvider settings,
-    required List<({String name, String key})> ordered,
     required Set<String> baseKeys,
     required ColorScheme colorScheme,
   }) {
@@ -228,24 +294,15 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
           (cfg.oauthCredentials == null || cfg.oauthCredentials!.requiresLogin),
       selected: selected,
       background: bg,
-      onTap: () => setState(() {
-        _selectedKey = item.key;
-        _showDetail = true;
-      }),
+      onTap: () => _openProvider(item.key),
       onEdit: () {
-        setState(() {
-          _selectedKey = item.key;
-          _showDetail = true;
-        });
+        _openProvider(item.key);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _detailKey.currentState?._showProviderSettingsDialog(context);
         });
       },
       onShare: () {
-        setState(() {
-          _selectedKey = item.key;
-          _showDetail = true;
-        });
+        _openProvider(item.key);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _showShareDialog(
             item.key,
@@ -296,12 +353,6 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                 );
               } catch (_) {}
               await settings.removeProviderConfig(item.key);
-              if (!mounted) return;
-              setState(() {
-                if (_selectedKey == item.key) {
-                  _selectedKey = ordered.isNotEmpty ? ordered.first.key : null;
-                }
-              });
             },
     );
   }
@@ -320,10 +371,13 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
       (name: 'OpenRouter', key: 'OpenRouter'),
       (name: 'KelivoIN', key: 'KelivoIN'),
       (name: '10dian-API', key: '10dian-API'),
+      (name: 'Sean AI', key: 'Sean AI'),
       (name: 'DeepSeek', key: 'DeepSeek'),
       (name: l10n.providersPageSiliconFlowName, key: 'SiliconFlow'),
       (name: 'AIhubmix', key: 'AIhubmix'),
       (name: '随想AI中转站', key: '随想AI中转站'),
+      (name: 'Mumu API', key: 'Mumu API'),
+      (name: '芯云', key: '芯云'),
       (name: 'MaruCode', key: 'MaruCode'),
       (name: '砂糖酒馆', key: '砂糖酒馆'),
       (name: 'Vercel AI Gateway', key: 'Vercel'),
@@ -333,6 +387,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
       (name: 'Claude', key: 'Claude'),
       (name: 'Grok', key: 'Grok'),
       (name: l10n.providersPageByteDanceName, key: 'ByteDance'),
+      (name: 'fal', key: 'fal'),
     ];
 
     final cfgs = settings.providerConfigs;
@@ -373,9 +428,9 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
           )
         : const <_DesktopProviderGroupingRowVM>[];
 
-    _selectedKey ??=
-        (widget.initialSelectedKey ??
-        (ordered.isNotEmpty ? ordered.first.key : null));
+    if (!baseKeys.contains(_selectedKey) && !cfgs.containsKey(_selectedKey)) {
+      _resetDetailFor(ordered.firstOrNull?.key);
+    }
     final selectedKey = _selectedKey;
     final selectedName = cfgs[selectedKey]?.name;
     final rightPane = selectedKey == null
@@ -464,10 +519,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                             if (!mounted || keys == null || keys.isEmpty) {
                               return;
                             }
-                            setState(() {
-                              _selectedKey = keys.first;
-                              _showDetail = true;
-                            });
+                            _openProvider(keys.first);
                           },
                         ),
                       ),
@@ -690,7 +742,6 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                                                 ? _buildDesktopProviderRow(
                                                     item: row.item,
                                                     settings: settings,
-                                                    ordered: ordered,
                                                     baseKeys: baseKeys,
                                                     colorScheme: cs,
                                                   )
@@ -700,7 +751,6 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                                                         _buildDesktopProviderRow(
                                                           item: row.item,
                                                           settings: settings,
-                                                          ordered: ordered,
                                                           baseKeys: baseKeys,
                                                           colorScheme: cs,
                                                         ),
@@ -743,7 +793,6 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                               final row = _buildDesktopProviderRow(
                                 item: item,
                                 settings: settings,
-                                ordered: ordered,
                                 baseKeys: baseKeys,
                                 colorScheme: cs,
                               );
@@ -773,10 +822,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
                       );
                       if (!mounted) return;
                       if (created != null && created.isNotEmpty) {
-                        setState(() {
-                          _selectedKey = created;
-                          _showDetail = true;
-                        });
+                        _openProvider(created);
                       }
                     },
                   ),
@@ -1072,7 +1118,7 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
       _syncCtrl(_baseUrlCtrl, cfg.baseUrl);
       _baseEditor = ProviderUrlEditor(
         _baseUrlCtrl,
-        autoVersionDisabled: cfg.autoVersionDisabled,
+        autoVersionDisabled: cfg.isFal || cfg.autoVersionDisabled,
       );
     } else {
       _baseEditor!.sync(cfg);
@@ -1634,7 +1680,9 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                     obscure: !_showApiKey,
                     enableSuggestions: false,
                     mono: _showApiKey,
-                    hint: l10n.providerDetailPageApiKeyExample,
+                    hint: cfg.isFal
+                        ? l10n.creationFalKeyHint
+                        : l10n.providerDetailPageApiKeyExample,
                     trailing: TrailingKind.eye,
                     onTrailingTap: () =>
                         setState(() => _showApiKey = !_showApiKey),
@@ -1919,6 +1967,7 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
 
               // API Path (OpenAI chat)
               if (kind == ProviderKind.openai &&
+                  !cfg.isFal &&
                   (cfg.useResponseApi != true)) ...[
                 const SizedBox(height: 14),
                 Focus(
@@ -2190,6 +2239,17 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                           icon: lucide.Lucide.RefreshCcwDot,
                           label: l10n.providerDetailPageFetchModelsButton,
                           onTap: () async {
+                            final current = sp.getProviderConfig(
+                              widget.providerKey,
+                            );
+                            if (current.isFal) {
+                              await showFalModelPicker(
+                                context,
+                                current,
+                                desktop: true,
+                              );
+                              return;
+                            }
                             final providerName = widget.displayName;
                             await showModelFetchDialog(
                               context,
@@ -2229,6 +2289,10 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                 },
               ),
 
+              if (cfg.isFal) ...[
+                const SizedBox(height: 8),
+                const FalCatalogNotice(),
+              ],
               const SizedBox(height: 6),
               // Accordion groups
               for (final entry in groups.entries)
@@ -2301,6 +2365,20 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                         context,
                       )!.providerDetailPageEditTooltip,
                       onTap: () => _showProviderSettingsDialog(context),
+                    ),
+                    const SizedBox(width: 4),
+                    IosIconButton(
+                      icon: lucide.Lucide.Coins,
+                      size: 18,
+                      minSize: 28,
+                      padding: const EdgeInsets.all(5),
+                      tooltip: AppLocalizations.of(
+                        context,
+                      )!.providerPricingEntry,
+                      onTap: () => showProviderPricing(
+                        context,
+                        providerKey: widget.providerKey,
+                      ),
                     ),
                     if (cfg.balanceEnabled == true) ...[
                       const SizedBox(width: 8),
@@ -3054,22 +3132,23 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                               OAuthConnectionInfo(config: cfgNow, desktop: true)
                             else ...[
                               // 2) Provider type
-                              row(
-                                l10n.providerDetailPageProviderTypeTitle,
-                                _ProviderTypeDropdown(
-                                  value: kindNow,
-                                  onChanged: (k) async {
-                                    final old = spWatch.getProviderConfig(
-                                      widget.providerKey,
-                                      defaultName: widget.displayName,
-                                    );
-                                    await spWatch.setProviderConfig(
-                                      widget.providerKey,
-                                      old.copyWith(providerType: k),
-                                    );
-                                  },
+                              if (!cfgNow.isFal)
+                                row(
+                                  l10n.providerDetailPageProviderTypeTitle,
+                                  _ProviderTypeDropdown(
+                                    value: kindNow,
+                                    onChanged: (k) async {
+                                      final old = spWatch.getProviderConfig(
+                                        widget.providerKey,
+                                        defaultName: widget.displayName,
+                                      );
+                                      await spWatch.setProviderConfig(
+                                        widget.providerKey,
+                                        old.copyWith(providerType: k),
+                                      );
+                                    },
+                                  ),
                                 ),
-                              ),
                               const SizedBox(height: 4),
                               // 3) Multi-Key
                               row(
@@ -3093,70 +3172,74 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                               ),
                               const SizedBox(height: 4),
                               // 4) Response (OpenAI) or Vertex (Google). Hide for Claude, with animation.
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                child: () {
-                                  if (kindNow == ProviderKind.openai) {
-                                    return KeyedSubtree(
-                                      key: const ValueKey('openai-resp'),
-                                      child: row(
-                                        l10n.providerDetailPageResponseApiTitle,
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: IosSwitch(
-                                            value: respNow,
-                                            onChanged: (v) async {
-                                              final old = spWatch
-                                                  .getProviderConfig(
-                                                    widget.providerKey,
-                                                    defaultName:
-                                                        widget.displayName,
-                                                  );
-                                              await spWatch.setProviderConfig(
-                                                widget.providerKey,
-                                                old.copyWith(useResponseApi: v),
-                                              );
-                                            },
+                              if (!cfgNow.isFal)
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  child: () {
+                                    if (kindNow == ProviderKind.openai) {
+                                      return KeyedSubtree(
+                                        key: const ValueKey('openai-resp'),
+                                        child: row(
+                                          l10n.providerDetailPageResponseApiTitle,
+                                          Align(
+                                            alignment: Alignment.centerRight,
+                                            child: IosSwitch(
+                                              value: respNow,
+                                              onChanged: (v) async {
+                                                final old = spWatch
+                                                    .getProviderConfig(
+                                                      widget.providerKey,
+                                                      defaultName:
+                                                          widget.displayName,
+                                                    );
+                                                await spWatch.setProviderConfig(
+                                                  widget.providerKey,
+                                                  old.copyWith(
+                                                    useResponseApi: v,
+                                                  ),
+                                                );
+                                              },
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  }
-                                  if (kindNow == ProviderKind.google) {
-                                    return KeyedSubtree(
-                                      key: const ValueKey('google-vertex'),
-                                      child: row(
-                                        l10n.providerDetailPageVertexAiTitle,
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: IosSwitch(
-                                            value: vertexNow,
-                                            onChanged: (v) async {
-                                              final old = spWatch
-                                                  .getProviderConfig(
-                                                    widget.providerKey,
-                                                    defaultName:
-                                                        widget.displayName,
-                                                  );
-                                              await spWatch.setProviderConfig(
-                                                widget.providerKey,
-                                                old.copyWith(vertexAI: v),
-                                              );
-                                            },
+                                      );
+                                    }
+                                    if (kindNow == ProviderKind.google) {
+                                      return KeyedSubtree(
+                                        key: const ValueKey('google-vertex'),
+                                        child: row(
+                                          l10n.providerDetailPageVertexAiTitle,
+                                          Align(
+                                            alignment: Alignment.centerRight,
+                                            child: IosSwitch(
+                                              value: vertexNow,
+                                              onChanged: (v) async {
+                                                final old = spWatch
+                                                    .getProviderConfig(
+                                                      widget.providerKey,
+                                                      defaultName:
+                                                          widget.displayName,
+                                                    );
+                                                await spWatch.setProviderConfig(
+                                                  widget.providerKey,
+                                                  old.copyWith(vertexAI: v),
+                                                );
+                                              },
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                      );
+                                    }
+                                    return const SizedBox.shrink(
+                                      key: ValueKey('none'),
                                     );
-                                  }
-                                  return const SizedBox.shrink(
-                                    key: ValueKey('none'),
-                                  );
-                                }(),
-                              ),
+                                  }(),
+                                ),
                               const SizedBox(height: 4),
-                              if (kindNow == ProviderKind.openai) ...[
+                              if (!cfgNow.isFal &&
+                                  kindNow == ProviderKind.openai) ...[
                                 row(
                                   l10n.providerDetailPagePromptCacheKeyTitle,
                                   Row(
@@ -3233,43 +3316,45 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      row(
-                                        l10n.providerDetailPageBalanceApiPathLabel,
-                                        TextField(
-                                          key: const ValueKey(
-                                            'provider-balance-api-path',
+                                      if (!cfgNow.isFal)
+                                        row(
+                                          l10n.providerDetailPageBalanceApiPathLabel,
+                                          TextField(
+                                            key: const ValueKey(
+                                              'provider-balance-api-path',
+                                            ),
+                                            controller: _balanceApiPathCtrl,
+                                            style: TextStyle(fontSize: 13),
+                                            decoration: _proxyInputDecoration(
+                                              ctx,
+                                            ),
+                                            onChanged: (_) async {
+                                              if (_balanceApiPathCtrl
+                                                  .value
+                                                  .composing
+                                                  .isValid) {
+                                                return;
+                                              }
+                                              final old = spWatch
+                                                  .getProviderConfig(
+                                                    widget.providerKey,
+                                                    defaultName:
+                                                        widget.displayName,
+                                                  );
+                                              await spWatch.setProviderConfig(
+                                                widget.providerKey,
+                                                old.copyWith(
+                                                  balanceApiPath:
+                                                      _balanceApiPathCtrl.text
+                                                          .trim(),
+                                                ),
+                                              );
+                                            },
                                           ),
-                                          controller: _balanceApiPathCtrl,
-                                          style: TextStyle(fontSize: 13),
-                                          decoration: _proxyInputDecoration(
-                                            ctx,
-                                          ),
-                                          onChanged: (_) async {
-                                            if (_balanceApiPathCtrl
-                                                .value
-                                                .composing
-                                                .isValid) {
-                                              return;
-                                            }
-                                            final old = spWatch
-                                                .getProviderConfig(
-                                                  widget.providerKey,
-                                                  defaultName:
-                                                      widget.displayName,
-                                                );
-                                            await spWatch.setProviderConfig(
-                                              widget.providerKey,
-                                              old.copyWith(
-                                                balanceApiPath:
-                                                    _balanceApiPathCtrl.text
-                                                        .trim(),
-                                              ),
-                                            );
-                                          },
                                         ),
-                                      ),
                                       const SizedBox(height: 12),
                                       ProviderBalanceRequestEditor(
+                                        fal: cfgNow.isFal,
                                         method: cfgNow.balanceMethod,
                                         headers: cfgNow.balanceHeaders,
                                         bodyController: _balanceBodyCtrl,
@@ -3307,41 +3392,50 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                                         },
                                       ),
                                       const SizedBox(height: 4),
-                                      row(
-                                        l10n.providerDetailPageBalanceResultPathLabel,
-                                        TextField(
-                                          key: const ValueKey(
-                                            'provider-balance-result-path',
+                                      if (!cfgNow.isFal)
+                                        row(
+                                          l10n.providerDetailPageBalanceResultPathLabel,
+                                          TextField(
+                                            key: const ValueKey(
+                                              'provider-balance-result-path',
+                                            ),
+                                            controller: _balanceResultPathCtrl,
+                                            style: TextStyle(fontSize: 13),
+                                            decoration:
+                                                _proxyInputDecoration(
+                                                  ctx,
+                                                ).copyWith(
+                                                  helperText: l10n
+                                                      .providerDetailPageBalanceResultPathHint(
+                                                        'data.quota / 500000',
+                                                      ),
+                                                  helperMaxLines: 3,
+                                                ),
+                                            onChanged: (_) async {
+                                              if (_balanceResultPathCtrl
+                                                  .value
+                                                  .composing
+                                                  .isValid) {
+                                                return;
+                                              }
+                                              final old = spWatch
+                                                  .getProviderConfig(
+                                                    widget.providerKey,
+                                                    defaultName:
+                                                        widget.displayName,
+                                                  );
+                                              await spWatch.setProviderConfig(
+                                                widget.providerKey,
+                                                old.copyWith(
+                                                  balanceResultPath:
+                                                      _balanceResultPathCtrl
+                                                          .text
+                                                          .trim(),
+                                                ),
+                                              );
+                                            },
                                           ),
-                                          controller: _balanceResultPathCtrl,
-                                          style: TextStyle(fontSize: 13),
-                                          decoration: _proxyInputDecoration(
-                                            ctx,
-                                          ),
-                                          onChanged: (_) async {
-                                            if (_balanceResultPathCtrl
-                                                .value
-                                                .composing
-                                                .isValid) {
-                                              return;
-                                            }
-                                            final old = spWatch
-                                                .getProviderConfig(
-                                                  widget.providerKey,
-                                                  defaultName:
-                                                      widget.displayName,
-                                                );
-                                            await spWatch.setProviderConfig(
-                                              widget.providerKey,
-                                              old.copyWith(
-                                                balanceResultPath:
-                                                    _balanceResultPathCtrl.text
-                                                        .trim(),
-                                              ),
-                                            );
-                                          },
                                         ),
-                                      ),
                                       const SizedBox(height: 4),
                                       row(
                                         l10n.providerDetailPageBalanceTitle,
@@ -7074,7 +7168,9 @@ class _ModelRow extends StatelessWidget {
     final resolved = ModelSpecResolver.instance.resolve(cfg, modelId);
     final info = resolved.spec;
     final baseId = info.upstreamId;
-    final displayName = resolved.override.displayName ?? baseId;
+    final displayName = cfg.isFal
+        ? info.displayName
+        : resolved.override.displayName ?? baseId;
 
     return GestureDetector(
       onTap: isSelectionMode
@@ -7130,7 +7226,7 @@ class _ModelRow extends StatelessWidget {
                           maxWidth: constraints.maxWidth / 2,
                         ),
                         child: ModelCapsulesRow(
-                          model: info,
+                          model: mediaCapsuleModel(cfg, info),
                           alignment: WrapAlignment.end,
                         ),
                       ),

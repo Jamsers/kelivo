@@ -15,6 +15,7 @@ import 'interfaces/renderers.dart';
 import 'render/block_builder.dart';
 import 'render/block_list.dart';
 import 'render/chrome.dart';
+import 'render/link_pointer.dart';
 import 'performance_limits.dart';
 import 'render/paragraph_run.dart';
 import 'prose_direction_resolver.dart';
@@ -176,7 +177,7 @@ class _MarkstreamViewState extends State<MarkstreamView> {
 
   TapGestureRecognizer _recognizerFor(LinkNode node, VoidCallback onTap) {
     final key = (node.span.start, node.span.end, node.destination);
-    return (_recognizers[key] ??= TapGestureRecognizer())..onTap = onTap;
+    return (_recognizers[key] ??= LinkTapGestureRecognizer())..onTap = onTap;
   }
 
   @override
@@ -363,9 +364,10 @@ class _MarkstreamViewState extends State<MarkstreamView> {
               padding: EdgeInsets.only(
                 top: index == 0
                     ? 0
-                    : entries[index - 1].nodes.last is HeadingNode
-                    ? theme.blockSpacing.clamp(0, 8)
-                    : theme.blockSpacing,
+                    : _renderer.spacingBetween(
+                        entries[index - 1].nodes.last,
+                        entries[index].node,
+                      ),
               ),
               child: batching && batchable(entries[index].node)
                   ? ParagraphRun(

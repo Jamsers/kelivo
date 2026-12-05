@@ -89,6 +89,66 @@ void main() {
     expect(reloaded.providersOrder.take(2), <String>['Gemini', 'OpenAI']);
   });
 
+  test('fresh installations offer Sean AI without selecting a model', () async {
+    final settings = SettingsProvider(BusinessPreferences(repository));
+    addTearDown(settings.dispose);
+    await settings.loaded;
+
+    expect(settings.currentModelKey, isNull);
+    expect(settings.providerConfigs['Sean AI']?.enabled, isTrue);
+    expect(settings.providerConfigs['Sean AI']?.enabledModels, hasLength(4));
+
+    final reloaded = SettingsProvider(BusinessPreferences(repository));
+    addTearDown(reloaded.dispose);
+    await reloaded.loaded;
+
+    expect(reloaded.currentModelKey, isNull);
+  });
+
+  test(
+    'adds missing sponsors in place and preserves existing choices',
+    () async {
+      final openai = ProviderConfig.defaultsFor(
+        'OpenAI',
+      ).copyWith(models: ['gpt-4o']);
+      await repository.replaceSnapshot(
+        BusinessSettingsRouter.normalizeAndRoute({
+          'provider_configs_v1': jsonEncode({'OpenAI': openai.toJson()}),
+          'providers_order_v1': ['随想AI中转站', 'OpenAI', '10dian-API', 'Gemini'],
+          'selected_model_v1': 'OpenAI::gpt-4o',
+        }),
+      );
+      final settings = SettingsProvider(BusinessPreferences(repository));
+      addTearDown(settings.dispose);
+      await settings.loaded;
+
+      const sponsorOrder = [
+        '随想AI中转站',
+        'Mumu API',
+        '芯云',
+        'OpenAI',
+        '10dian-API',
+        'Sean AI',
+        'Gemini',
+      ];
+      expect(settings.providersOrder.take(sponsorOrder.length), sponsorOrder);
+      expect(settings.currentModelKey, 'OpenAI::gpt-4o');
+      expect(settings.providerConfigs['Sean AI']?.enabledModels.length, 4);
+
+      final sean = settings
+          .getProviderConfig('Sean AI')
+          .copyWith(enabled: false);
+      await settings.setProviderConfig('Sean AI', sean);
+      final reloaded = SettingsProvider(BusinessPreferences(repository));
+      addTearDown(reloaded.dispose);
+      await reloaded.loaded;
+
+      expect(reloaded.providersOrder.take(sponsorOrder.length), sponsorOrder);
+      expect(reloaded.currentModelKey, 'OpenAI::gpt-4o');
+      expect(reloaded.providerConfigs['Sean AI']?.enabled, isFalse);
+    },
+  );
+
   test(
     'replaces retired KelivoIN settings and persists the new provider',
     () async {
@@ -187,6 +247,34 @@ void main() {
   );
 
   test(
+    'creation adapters show only fal by default and retain customized providers on reload',
+    () async {
+      const former = ['Replicate', 'ModelScope', 'BytePlus'];
+      expect(former.where(SettingsProvider.isBuiltInProvider), isEmpty);
+      expect(SettingsProvider.isBuiltInProvider('fal'), isTrue);
+      final custom = ProviderConfig.defaultsFor(
+        'ModelScope',
+      ).copyWith(models: ['my-model']);
+      final settings = SettingsProvider(BusinessPreferences(repository));
+      await settings.loaded;
+      expect(settings.providersOrder, isNot(contains('Replicate')));
+      await settings.setProviderConfig(
+        'Replicate',
+        ProviderConfig.defaultsFor('Replicate'),
+      );
+      await settings.setProviderConfig('ModelScope', custom);
+      final loaded = SettingsProvider(BusinessPreferences(repository));
+      await loaded.loaded;
+      expect(loaded.providerConfigs.containsKey('Replicate'), isFalse);
+      expect(loaded.providersOrder, contains('ModelScope'));
+      expect(loaded.getProviderConfig('ModelScope').models, ['my-model']);
+      expect(loaded.providersOrder, isNot(contains('BytePlus')));
+      settings.dispose();
+      loaded.dispose();
+    },
+  );
+
+  test(
     'migrated order-only provider state survives startup seeding and reload',
     () async {
       const legacyOrder = <String>[
@@ -208,10 +296,14 @@ void main() {
         ...legacyOrder,
         'STA1N API',
         '10dian-API',
+        'Sean AI',
         '随想AI中转站',
+        'Mumu API',
+        '芯云',
         'MaruCode',
         '砂糖酒馆',
         'Vercel',
+        'fal',
       ];
       await repository.replaceSnapshot(
         BusinessSettingsRouter.normalizeAndRoute({
