@@ -5,16 +5,21 @@ import 'dart:io';
 
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/media_repository.dart';
+import 'package:Kelivo/core/database/usage_ledger_repository.dart';
+import 'package:Kelivo/core/services/usage/usage_recorder.dart';
 import 'package:Kelivo/core/models/media_creation.dart';
+import 'package:Kelivo/core/models/creation_response_note.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/media/media_file_store.dart';
 import 'package:Kelivo/core/services/media/media_adapter.dart';
 import 'package:Kelivo/core/services/media/media_generation_runner.dart';
+import 'package:Kelivo/core/utils/model_cost.dart' show ModelCost;
 import 'package:Kelivo/core/services/media/media_adapter_resolver.dart';
 import 'package:Kelivo/core/services/media/adapters/veo_video.dart';
 import 'package:Kelivo/core/services/media/media_request.dart';
 import 'package:Kelivo/core/services/storage/storage_usage_service.dart';
 import 'package:Kelivo/utils/kelivo_file_uri.dart';
+import 'package:Kelivo/utils/sandbox_path_resolver.dart';
 import 'package:drift/native.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +95,371 @@ void main() {
     await database.close();
     await root.delete(recursive: true);
   });
+
+  UsageLedgerRepository attachLedger() {
+    final ledger = UsageLedgerRepository(database);
+    UsageRecorder.instance.attach(ledger);
+    addTearDown(UsageRecorder.instance.detach);
+    return ledger;
+  }
+
+  test(
+    'Ark video references keep their roles and ratio on retry and cannot mix with frames',
+    () async {
+      const id = 'doubao-seedance-2-5-260628';
+      final config = provider('ark').copyWith(
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+        models: [id],
+      );
+      final original = SandboxPathResolver.docsDir;
+      final support = SandboxPathResolver.supportDir;
+      SandboxPathResolver.debugSetDirs(docsDir: root.path);
+      addTearDown(
+        () => SandboxPathResolver.debugSetDirs(
+          docsDir: original,
+          supportDir: support,
+        ),
+      );
+      final file = await File(
+        p.join(root.path, 'ref.png'),
+      ).writeAsBytes(base64Decode(png));
+      final requests = <Map<String, dynamic>>[];
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        delay: (_) async {},
+        clientFactory: (_, _) => MockClient((req) async {
+          if (req.method == 'POST') {
+            requests.add(jsonDecode(req.body) as Map<String, dynamic>);
+            if (requests.length == 1) {
+              return http.Response('{"error":{"message":"fixture"}}', 400);
+            }
+            return http.Response('{"id":"job"}', 200);
+          }
+          if (req.url.host == 'cdn.test') {
+            return http.Response.bytes([
+              0,
+              0,
+              0,
+              24,
+              ...ascii.encode('ftypisom'),
+            ], 200);
+          }
+          return http.Response(
+            '{"status":"succeeded","content":{"video_url":"https://cdn.test/movie.mp4"}}',
+            200,
+          );
+        }),
+      );
+      addTearDown(runner.shutdown);
+      MediaRequest video(List<MediaReference> refs) => MediaRequest(
+        modelId: id,
+        mode: MediaMode.video,
+        prompt: 'Pan across the product',
+        aspectRatio: '9:16',
+        references: refs,
+      );
+      final ref = MediaReference(file.path);
+      final first = MediaReference(
+        file.path,
+        role: MediaReferenceRole.firstFrame,
+      );
+      final last = MediaReference(
+        file.path,
+        role: MediaReferenceRole.lastFrame,
+      );
+      for (final invalid in [
+        [ref, first],
+        [last],
+        [first, first],
+        List.filled(31, ref),
+      ]) {
+        await expectLater(
+          runner.enqueue(provider: config, request: video(invalid)),
+          throwsA(
+            isA<MediaFailure>().having(
+              (e) => e.kind,
+              'kind',
+              MediaFailureKind.parameters,
+            ),
+          ),
+        );
+      }
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: video([ref, ref]),
+      );
+      expect(await ticket.completed, GenerationStatus.failed);
+      final saved = MediaRequest.fromBatch(
+        (await repository.batch(ticket.batchId))!,
+      );
+      expect(saved.inputImages.map((r) => r.role), [
+        MediaReferenceRole.image,
+        MediaReferenceRole.image,
+      ]);
+      expect(
+        await (await runner.retry(ticket.batchId, config))!.completed,
+        GenerationStatus.succeeded,
+      );
+      expect(requests[1], requests[0]);
+      expect(requests[0]['ratio'], '9:16');
+      Iterable<Object?> roles(Map<String, dynamic> body) =>
+          (body['content'] as List).skip(1).map((part) => part['role']);
+      expect(roles(requests[0]), ['reference_image', 'reference_image']);
+      final framed = await runner.enqueue(
+        provider: config,
+        request: video([first, last]),
+      );
+      expect(await framed.completed, GenerationStatus.succeeded);
+      expect(roles(requests.last), ['first_frame', 'last_frame']);
+      expect(requests.last['ratio'], 'adaptive');
+    },
+  );
+
+  test(
+    'SVG batches save editable originals and raster thumbnails; edits snapshot a PNG',
+    () async {
+      const id = 'gpt-image-2.6-sunburst';
+      const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320"><rect width="640" height="320" fill="green"/></svg>';
+      final config = provider('vector').copyWith(
+        models: [id],
+        modelOverrides: {
+          id: {
+            'body': [
+              {'key': 'output_format', 'value': 'svg'},
+            ],
+          },
+        },
+      );
+      final originalRoot = SandboxPathResolver.docsDir,
+          originalSupport = SandboxPathResolver.supportDir;
+      SandboxPathResolver.debugSetDirs(docsDir: root.path);
+      addTearDown(
+        () => SandboxPathResolver.debugSetDirs(
+          docsDir: originalRoot,
+          supportDir: originalSupport,
+        ),
+      );
+      var sent = 0;
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        clientFactory: (_, _) => MockClient((req) async {
+          sent++;
+          final body = jsonDecode(req.body);
+          expect(body, containsPair('n', 1));
+          expect(body, containsPair('output_format', 'svg'));
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'b64_json': base64Encode(utf8.encode(svg))},
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(runner.dispose);
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: const MediaRequest(
+          modelId: id,
+          mode: MediaMode.image,
+          prompt: 'A rectangle',
+          count: 2,
+        ),
+      );
+      expect(await ticket.completed, GenerationStatus.succeeded);
+      expect(sent, 2);
+      final items = await repository.itemsForBatch(ticket.batchId);
+      expect(items, hasLength(2));
+      final item = items.first;
+      File absolute(String uri) =>
+          File(KelivoFileUri.resolveToAbsolute(uri, root: root.path)!);
+      expect(item.mime, 'image/svg+xml');
+      expect((item.width, item.height), (640, 320));
+      expect(KelivoFileUri.generationImageItemId(item.path), item.id);
+      expect(await absolute(item.path).readAsString(), svg);
+      final thumbnail = image.decodePng(
+        await absolute(item.thumbnailPath!).readAsBytes(),
+      )!;
+      expect((thumbnail.width, thumbnail.height), (512, 256));
+      final ref = (await files.snapshotReferences('edit', [
+        MediaReference(item.path),
+      ], ownsImage: repository.ownsImage)).single;
+      expect(ref.path, endsWith('refs/0.png'));
+      final raster = image.decodePng(await absolute(ref.path).readAsBytes())!;
+      expect((raster.width, raster.height), (640, 320));
+    },
+  );
+
+  test('GIF generation keeps every frame in the stored original', () async {
+    const id = 'gpt-image-2.6-flare';
+    final config = provider('animation').copyWith(models: [id]);
+    final animation = image.Image(width: 8, height: 8);
+    animation.addFrame(
+      image.fill(
+        image.Image(width: 8, height: 8),
+        color: image.ColorRgb8(255, 0, 0),
+      ),
+    );
+    final gif = image.encodeGif(animation);
+    final runner = MediaGenerationRunner(
+      repository: repository,
+      files: files,
+      clientFactory: (_, _) => MockClient((req) async {
+        expect(jsonDecode(req.body), containsPair('frame_count', 2));
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {'b64_json': base64Encode(gif)},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(runner.dispose);
+    final ticket = await runner.enqueue(
+      provider: config,
+      request: const MediaRequest(
+        modelId: id,
+        mode: MediaMode.image,
+        prompt: 'Blink',
+        parameters: {
+          'format': 'gif',
+          'frame_count': 2,
+          'frame_duration_ms': 150,
+        },
+      ),
+    );
+    expect(await ticket.completed, GenerationStatus.succeeded);
+    final item = (await repository.itemsForBatch(ticket.batchId)).single;
+    expect(item.mime, 'image/gif');
+    final stored = await File(
+      KelivoFileUri.resolveToAbsolute(item.path, root: root.path)!,
+    ).readAsBytes();
+    expect(stored, gif);
+    expect(image.decodeGif(stored)!.numFrames, 2);
+  });
+
+  test(
+    'Gemini response notes survive storage, and a retry replaces the text-only result',
+    () async {
+      final ledger = attachLedger();
+      const id = 'gemini-nano-banana-2.1';
+      final config = ProviderConfig.defaultsFor('Gemini').copyWith(
+        models: [id],
+        enabled: true,
+        apiKey: 'fixture',
+        modelOverrides: {
+          id: {
+            'mediaPricing': {
+              'output': {'unit': 'millionTokens', 'price': 10},
+            },
+          },
+        },
+      );
+      var sent = 0;
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        clientFactory: (_, _) => MockClient((req) async {
+          sent++;
+          return http.Response(
+            jsonEncode({
+              'usageMetadata': {
+                'candidatesTokenCount': 100,
+                'thoughtsTokenCount': 20,
+              },
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'text': sent == 1
+                            ? 'Please clarify the subject.'
+                            : 'A red kite.',
+                      },
+                      if (sent > 1)
+                        // Keep the response caption even when only one image was requested.
+                        for (var i = 0; i < 2; i++)
+                          {
+                            'inlineData': {
+                              'mimeType': 'image/png',
+                              'data': png,
+                            },
+                          },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(runner.dispose);
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: const MediaRequest(
+          modelId: id,
+          mode: MediaMode.image,
+          prompt: 'Draw',
+          parameters: {'responseModalities': 'mixed'},
+        ),
+      );
+      expect(await ticket.completed, GenerationStatus.failed);
+      Future<List<String>> readNotes() async {
+        final batch = (await repository.batch(ticket.batchId))!;
+        final stored = jsonDecode(batch.paramsJson) as Map<String, dynamic>;
+        final notes = CreationResponseNote.decode(
+          stored.remove(CreationResponseNote.storageKey),
+        );
+        final replay = MediaRequest.fromBatch(batch);
+        expect(
+          replay.parameters,
+          isNot(contains(CreationResponseNote.storageKey)),
+        );
+        expect(replay.parameters['responseModalities'], 'mixed');
+        expect(stored, replay.storedParameters);
+        return notes.values.map((note) => note.text).toList();
+      }
+
+      expect(await readNotes(), ['Please clarify the subject.']);
+      expect(
+        (await ledger.queryRequests(
+          dayStart: null,
+          dayEnd: null,
+        )).single.costMicros,
+        1200,
+      );
+      await ledger.reprice(
+        dayStart: null,
+        dayEnd: null,
+        priceOf: (_, _) => null,
+        mediaCostOf: (_, _, media) => ModelCost(
+          amount: media.tokenUsage.completionTokens * 5 / 1000000,
+          currency: 'USD',
+        ),
+      );
+      expect(
+        (await ledger.queryRequests(
+          dayStart: null,
+          dayEnd: null,
+        )).single.costMicros,
+        600,
+      );
+      expect(
+        await (await runner.retry(ticket.batchId, config))!.completed,
+        GenerationStatus.succeeded,
+      );
+      expect(await readNotes(), ['A red kite.']);
+      expect(await repository.itemsForBatch(ticket.batchId), hasLength(1));
+      expect(sent, 2);
+    },
+  );
 
   test(
     'a saved public fal endpoint without a verified result never submits a data-only job',
@@ -498,13 +868,122 @@ void main() {
   );
 
   test(
+    'a failed Replicate reference upload is not a generation request',
+    () async {
+      final ledger = attachLedger();
+      const id = 'bytedance/seedance-1-pro';
+      final config = ProviderConfig.defaultsFor(
+        'Replicate',
+      ).copyWith(enabled: true, models: [id]);
+      final originalDocs = SandboxPathResolver.docsDir,
+          originalSupport = SandboxPathResolver.supportDir;
+      SandboxPathResolver.debugSetDirs(docsDir: root.path);
+      addTearDown(
+        () => SandboxPathResolver.debugSetDirs(
+          docsDir: originalDocs,
+          supportDir: originalSupport,
+        ),
+      );
+      final reference = File(p.join(root.path, 'reference.png'));
+      await reference.writeAsBytes([
+        ...base64Decode(png),
+        ...List.filled(300000, 0),
+      ]);
+      final paths = <String>[];
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        clientFactory: (_, _) => MockClient((req) async {
+          paths.add(req.url.path);
+          return http.Response('unauthorized', 401);
+        }),
+      );
+      addTearDown(runner.dispose);
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: MediaRequest(
+          modelId: id,
+          mode: MediaMode.video,
+          prompt: 'pan',
+          durationSec: 5,
+          resolution: '1080p',
+          aspectRatio: '16:9',
+          references: [
+            MediaReference(reference.path, role: MediaReferenceRole.firstFrame),
+          ],
+        ),
+      );
+      expect(await ticket.completed, GenerationStatus.failed);
+      expect(paths, ['/v1/files']);
+      expect(await ledger.queryRequests(dayStart: null, dayEnd: null), isEmpty);
+      expect(
+        await files.referenceMegapixels([MediaReference(reference.path)]),
+        closeTo(12 * 8 / 1000000, 1e-12),
+      );
+    },
+  );
+
+  test(
+    'provider output counts survive a failed download, while a rejected generation has no fee',
+    () async {
+      final ledger = attachLedger();
+      final config = provider('fixture').copyWith(
+        modelOverrides: {
+          model: {
+            'mediaPricing': {
+              'output': {'unit': 'item', 'price': 0.3},
+            },
+          },
+        },
+      );
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        delay: (_) async {},
+        clientFactory: (_, _) => MockClient((request) async {
+          if (request.method == 'GET') return http.Response('gone', 404);
+          final body = jsonDecode(request.body) as Map;
+          if (body['prompt'] == 'rejected') {
+            return http.Response('{"error":{"message":"rejected"}}', 400);
+          }
+          return http.Response(
+            '{"data":[{"url":"https://cdn.test/one.png"},{"url":"https://cdn.test/two.png"}]}',
+            200,
+          );
+        }),
+      );
+      addTearDown(runner.dispose);
+      for (final prompt in ['overdelivered', 'rejected']) {
+        final ticket = await runner.enqueue(
+          provider: config,
+          request: MediaRequest(
+            modelId: model,
+            mode: MediaMode.image,
+            prompt: prompt,
+          ),
+        );
+        expect(await ticket.completed, GenerationStatus.failed);
+      }
+      final rows = await ledger.queryRequests(dayStart: null, dayEnd: null);
+      expect(rows, hasLength(2));
+      expect(rows.first.costMicros, isNull);
+      expect(rows.first.media?.count, 0);
+      expect(rows.last.media?.count, 2);
+      expect(rows.last.costMicros, 600000);
+    },
+  );
+
+  test(
     'one logical batch retries a rate limit, splits the count and saves files',
     () async {
+      final ledger = attachLedger();
       final counts = <int>[];
       final delays = <Duration>[];
       final runner = MediaGenerationRunner(
         repository: repository,
         files: files,
+        assistantForConversation: (id) =>
+            id == 'chat-id' ? 'drawing-assistant' : null,
         delay: (value) async => delays.add(value),
         clientFactory: (_, _) => MockClient((sent) async {
           expect(sent.url.path, '/v1/images/generations');
@@ -528,13 +1007,32 @@ void main() {
       final subscription = runner.mediaOutputsSaved.listen(saved.add);
       addTearDown(subscription.cancel);
       final ticket = await runner.enqueue(
-        provider: provider('first'),
+        provider: provider('first').copyWith(
+          modelOverrides: {
+            model: {
+              'mediaPricing': {
+                'output': {'unit': 'request', 'price': 0.2},
+                'currency': 'CNY',
+              },
+            },
+          },
+        ),
         request: request,
+        conversationId: 'chat-id',
+        messageId: 'tool-message',
       );
       expect(await ticket.completed, GenerationStatus.succeeded);
       await Future<void>.delayed(Duration.zero);
       expect(saved, ['first']);
       expect(counts, [10, 10, 2]);
+      await UsageRecorder.instance.flush();
+      final requests = await ledger.queryRequests(dayStart: null, dayEnd: null);
+      expect(requests.map((r) => r.media?.count), unorderedEquals([10, 2]));
+      expect(requests.map((r) => r.costMicros), [200000, 200000]);
+      expect(requests.map((r) => r.currency), ['CNY', 'CNY']);
+      final day = (await database.select(database.usageDayRows).get()).single;
+      expect(day.assistantId, 'drawing-assistant');
+      expect(day.imageCount, 12);
       expect(delays, [const Duration(seconds: 3)]);
       final stored = await repository.itemsForBatch(ticket.batchId);
       expect(stored.length, 12);
@@ -644,21 +1142,25 @@ void main() {
     );
   });
 
-  test('oversized combined references are rejected before copying', () async {
-    final sources = <MediaReference>[];
-    for (var index = 0; index < 2; index++) {
-      final file = File(p.join(root.path, 'reference-$index.png'));
+  test('reference size limits apply per file before copying', () async {
+    Future<MediaReference> reference(String name, int size) async {
+      final file = File(p.join(root.path, name));
       final handle = await file.open(mode: FileMode.write);
-      await handle.truncate(11 * 1024 * 1024);
+      await handle.truncate(size);
       await handle.close();
-      sources.add(MediaReference(file.path));
+      return MediaReference(file.path);
     }
+
+    const limit = 30 * 1024 * 1024;
+    final first = await reference('first.png', limit);
+    final second = await reference('second.png', limit);
+    await files.validateReferences([first, second]);
+    final oversized = await reference('oversized.png', limit + 1);
     await expectLater(
-      files.snapshotReferences(
-        'too-large',
-        sources,
-        ownsImage: (_) async => false,
-      ),
+      files.snapshotReferences('too-large', [
+        first,
+        oversized,
+      ], ownsImage: (_) async => false),
       throwsA(
         isA<MediaFailure>().having(
           (failure) => failure.kind,
@@ -748,12 +1250,16 @@ void main() {
   test(
     'New API retries an interrupted result download without resubmitting its billable job',
     () async {
+      final ledger = attachLedger();
       const id = 'private-video';
       final cfg = provider('custom-new-api').copyWith(
         models: [id],
         modelOverrides: {
           id: {
             'type': 'video',
+            'mediaPricing': {
+              'output': {'unit': 'second', 'price': 0.05},
+            },
             'media': {'protocol': 'newApiVideo'},
           },
         },
@@ -814,6 +1320,13 @@ void main() {
       ]);
       final item = (await repository.itemsForBatch(ticket.batchId)).single;
       expect(item.durationMs, 5000);
+      await UsageRecorder.instance.flush();
+      final row = (await ledger.queryRequests(
+        dayStart: null,
+        dayEnd: null,
+      )).single;
+      expect(row.media?.seconds, 5);
+      expect(row.costMicros, 250000);
       expect(item.mime, 'video/mp4');
       expect(
         await File(

@@ -37,7 +37,7 @@ void main() {
             : TargetPlatform.macOS;
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = mobile
-            ? const Size(393, 852)
+            ? const Size(360, 800)
             : const Size(1200, 800);
         late SettingsProvider settings;
         late AssistantProvider assistants;
@@ -207,14 +207,26 @@ void main() {
         }
 
         await screenshot('manual');
-        // Both daily controls must be usable directly from the first screen.
-        await tester.tap(find.text('Claude Sonnet 4'));
+        expect(
+          find.widgetWithText(TextField, l10n.compressionFocus),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.compressionTemplate), findsOneWidget);
+        expect(find.text(l10n.compressionFollowChat), findsOneWidget);
+        expect(find.text(l10n.compressionCarryTitle), findsNothing);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settleCompressionOptions(tester);
+        final modelRow = find.text(l10n.compressContextModelLabel);
+        await tester.ensureVisible(modelRow);
+        await settleCompressionOptions(tester);
+        await tester.tap(modelRow);
         await waitFor(find.text('Claude Haiku 4.5'));
         await tester.tap(find.text('Claude Haiku 4.5'));
         await settleCompressionOptions(tester);
         expect(find.text('Claude Haiku 4.5'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text(l10n.compressionManage));
+        await tester.ensureVisible(find.text(l10n.compressionTemplate));
+        await tester.tap(find.text(l10n.compressionTemplate));
         await waitFor(
           find.descendant(
             of: library,
@@ -379,15 +391,15 @@ void main() {
         expect(
           find.byWidgetPredicate(
             (w) =>
-                w is CompressionTemplateChoice &&
-                w.selected &&
-                w.label == l10n.compressionCode,
+                w is CompressionSettingRow &&
+                w.label == l10n.compressionTemplate &&
+                w.value == l10n.compressionCode,
           ),
           findsOneWidget,
         );
-        await tester.tap(find.text(l10n.compressionManage));
+        await tester.tap(find.text(l10n.compressionTemplate));
         await waitFor(library);
-        await tester.tap(find.text(l10n.compressionNewTemplate));
+        await tester.tap(find.byTooltip(l10n.compressionNewTemplate));
         await settleCompressionOptions(tester);
         await tester.enterText(
           field(l10n.compressionTemplateName),
@@ -421,16 +433,12 @@ void main() {
         await settleCompressionOptions(tester);
         expect(find.byType(CompressionTemplateLibrary), findsNothing);
         expect(find.text('Project notes'), findsOneWidget);
-        // Cover both a persisted default and a selection not saved yet.
         if (dark) {
-          await tester.ensureVisible(find.text(l10n.compressionMore));
-          await tester.tap(find.text(l10n.compressionMore));
-          await settleCompressionOptions(tester);
-          await saveForm();
-          await waitFor(find.text(l10n.compressionManage));
+          await toggleCompressionSources(tester);
+          await toggleCompressionSources(tester);
         }
-        await tester.ensureVisible(find.text(l10n.compressionManage));
-        await tester.tap(find.text(l10n.compressionManage));
+        await tester.ensureVisible(find.text(l10n.compressionTemplate));
+        await tester.tap(find.text(l10n.compressionTemplate));
         await waitFor(library);
         await tester.enterText(
           find.descendant(of: library, matching: find.byType(TextField)),
@@ -482,14 +490,14 @@ void main() {
         );
         final selectedReplacement = find.byWidgetPredicate(
           (w) =>
-              w is CompressionTemplateChoice &&
-              w.selected &&
-              (w.label == l10n.compressionGeneral ||
-                  w.label == l10n.compressionCode),
+              w is CompressionSettingRow &&
+              w.label == l10n.compressionTemplate &&
+              (w.value == l10n.compressionGeneral ||
+                  w.value == l10n.compressionCode),
         );
         await waitFor(selectedReplacement);
         expect(
-          tester.widget<CompressionTemplateChoice>(selectedReplacement).label,
+          tester.widget<CompressionSettingRow>(selectedReplacement).value,
           l10n.compressionCode,
         );
         expect(find.byType(ChoiceChip), findsNothing);
@@ -508,75 +516,34 @@ void main() {
             extentOffset: keepField.controller!.text.length,
           ),
         );
-        await tester.ensureVisible(find.text(l10n.compressionMore));
-        await tester.tap(find.text(l10n.compressionMore));
-        await settleCompressionOptions(tester);
-        expect(tester.takeException(), isNull);
-        expect(field(l10n.compressionKeepTurns), findsNothing);
-        await screenshot('settings');
-        expect(field(l10n.compressionTrigger), findsNothing);
-        expect(field(l10n.compressionTarget), findsNothing);
-        await tester.ensureVisible(find.text(l10n.compressionAutoNotify));
-        await tester.tap(find.text(l10n.compressionAutoNotify));
-        await settleCompressionOptions(tester);
-        expect(field(l10n.compressionTrigger), findsOneWidget);
-        expect(field(l10n.compressionTarget), findsNothing);
-        await tester.enterText(field(l10n.compressionTrigger), '75');
-        await tester.tap(find.text(l10n.compressionAutoOn));
-        await settleCompressionOptions(tester);
-        await tester.ensureVisible(field(l10n.compressionTarget));
-        await tester.enterText(field(l10n.compressionTarget), '55');
-        await settleCompressionOptions(tester);
-        expect(tester.takeException(), isNull);
-        await screenshot('settings-auto');
-        await tester.ensureVisible(find.text(l10n.compressionAutoOff));
-        await tester.tap(find.text(l10n.compressionAutoOff));
-        await settleCompressionOptions(tester);
-        expect(field(l10n.compressionTrigger), findsNothing);
-        await tester.ensureVisible(find.text(l10n.compressionAdvancedOptions));
-        await tester.tap(find.text(l10n.compressionAdvancedOptions));
-        await settleCompressionOptions(tester);
-        await screenshot('settings-details');
-        final injections = find.text(l10n.compressionInstructionInjections);
-        final references = find.text(l10n.compressionReference);
-        await tester.ensureVisible(injections);
-        await tester.tap(injections);
-        await tester.ensureVisible(references);
-        await tester.tap(references);
-        await settleCompressionOptions(tester);
-        expect(injections, findsNothing);
-        await tester.tap(references);
-        await settleCompressionOptions(tester);
-        expect(injections, findsOneWidget);
-        await tester.ensureVisible(field(l10n.compressionWindow));
-        await tester.enterText(field(l10n.compressionWindow), '64000');
-        await tester.ensureVisible(find.text(l10n.compressionAdvancedOptions));
-        await tester.tap(find.text(l10n.compressionAdvancedOptions));
-        await settleCompressionOptions(tester);
-        expect(field(l10n.compressionWindow), findsNothing);
-        await saveForm();
-        await waitFor(find.text(l10n.compressionManage));
-        expect(settings.compressionDefaults.modelId, haikuModelId);
-        expect(settings.compressionDefaults.providerId, 'preview');
-        expect(settings.compressionDefaults.triggerInputRatio, .75);
-        expect(settings.compressionDefaults.targetInputRatio, .55);
-        expect(settings.compressionDefaults.planningWindow, 64000);
-        expect(settings.compressionDefaults.includeReference, isTrue);
+        await toggleCompressionSources(tester);
+        expect(field(l10n.compressionKeepTurns), findsOneWidget);
         expect(
-          settings.compressionDefaults.includeInstructionInjections,
-          isFalse,
+          find.widgetWithText(TextField, l10n.compressionFocus),
+          findsOneWidget,
         );
+        await screenshot('settings');
+        await toggleCompressionSources(tester);
+        expect(settings.compressionDefaults.modelId, isNull);
+        expect(settings.compressionDefaults.triggerInputRatio, .8);
         final selected = await tester.runAsync(
           () => chat.chatRepositoryOrNull!.compression.templates(),
         );
         expect(settings.compressionDefaults.templateId, 'code');
         expect(selected!.where((t) => t.name == 'Project notes'), isEmpty);
         // Resetting the override immediately restores the current chat model.
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settleCompressionOptions(tester);
+        await tester.ensureVisible(modelRow);
+        await settleCompressionOptions(tester);
+        await tester.tap(modelRow);
+        await settleCompressionOptions(tester);
+        expect(find.text(l10n.compressionChatModel), findsOneWidget);
         await tester.ensureVisible(find.text(l10n.compressionChatModel).first);
         await settleCompressionOptions(tester);
         await tester.tap(find.text(l10n.compressionChatModel).first);
         await settleCompressionOptions(tester);
-        expect(find.text('Claude Sonnet 4'), findsOneWidget);
+        expect(find.text(l10n.compressionFollowChat), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         debugDefaultTargetPlatformOverride = null;
       });

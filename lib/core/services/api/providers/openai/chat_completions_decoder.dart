@@ -1,6 +1,9 @@
+import 'dart:io';
+import '../../../../../utils/inline_image_file.dart';
 import 'dart:convert';
 
 import '../../../../models/token_usage.dart';
+import '../../../../utils/token_estimator.dart';
 import '../../stream/sse_event.dart';
 import '../../stream/stream_chunk.dart';
 import '../../stream/stream_chunk_decoder.dart';
@@ -13,6 +16,7 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
   ChatCompletionsStreamDecoder({
     this.wantsImageOutput = false,
     this.needsReasoningEcho = false,
+    this.retainAssistantContent = true,
     this.allowReasoningSnapshots = true,
     this.initialUsage,
     String sourceId = 'stream',
@@ -20,6 +24,7 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
 
   final bool wantsImageOutput;
   final bool needsReasoningEcho;
+  final bool retainAssistantContent;
   final bool allowReasoningSnapshots;
   final TokenUsage? initialUsage;
   final StreamChunkIds _ids;
@@ -29,9 +34,68 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
   TokenUsage? get usage => _round?.asSnapshot() ?? initialUsage;
 
   String? finishReason;
-  int approxCompletionChars = 0;
-  String reasoningEcho = '';
-  String assistantContent = '';
+  final completionSize = TokenTextSize();
+  final _reasoningEcho = StringBuffer();
+  String get reasoningEcho => _reasoningEcho.toString();
+  final _assistantContent = StringBuffer();
+  String get assistantContent => _assistantContent.toString();
+
+  /// The wire needs the unmodified assistant text only if tools actually ran.
+  /// Spill large turns while streaming so Markdown images cannot accumulate
+  /// here a second time behind the chat's file-backed preview.
+  Stream<StreamChunk> captureToolReplay(Stream<StreamChunk> chunks) async* {
+    final small = StringBuffer();
+    Directory? dir;
+    File? file;
+    IOSink? writer;
+    StringConversionSink? encoder;
+    try {
+      await for (final chunk in chunks) {
+        if (chunk case TextDelta(:final text)) {
+          if (encoder == null &&
+              small.length + text.length <= inlineImageBlockSize) {
+            small.write(text);
+          } else {
+            if (encoder == null) {
+              dir = await Directory.systemTemp.createTemp(
+                'kelivo-tool-replay-',
+              );
+              file = File.fromUri(dir.uri.resolve('text'));
+              writer = file.openWrite();
+              encoder = utf8.encoder.startChunkedConversion(writer);
+              encoder.add(small.toString());
+              small.clear();
+            }
+            for (final block in inlineImageBlocks(text)) {
+              encoder.add(block);
+              await writer!.flush();
+            }
+          }
+        }
+        yield chunk;
+      }
+      if (toolCalls.isNotEmpty) {
+        if (file == null) {
+          _assistantContent.write(small.toString());
+        } else {
+          encoder!.close();
+          encoder = null;
+          await writer!.done;
+          _assistantContent.write(
+            await file.openRead().transform(utf8.decoder).join(),
+          );
+        }
+      }
+    } finally {
+      try {
+        encoder?.close();
+        await writer?.done;
+      } finally {
+        await dir?.delete(recursive: true);
+      }
+    }
+  }
+
   final Map<int, Map<String, dynamic>> toolCalls =
       <int, Map<String, dynamic>>{};
 
@@ -114,12 +178,12 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
           final deltaContent = _extractDeltaText(delta);
           if (deltaContent.isNotEmpty) {
             content += deltaContent;
-            approxCompletionChars += deltaContent.length;
+            completionSize.add(deltaContent);
           }
           final rc = delta['reasoning_content'] ?? delta['reasoning'];
           if (rc is String && rc.isNotEmpty) {
             reasoning = rc;
-            if (needsReasoningEcho) reasoningEcho += rc;
+            if (needsReasoningEcho) _reasoningEcho.write(rc);
           }
           final rdDelta = delta['reasoning_details'];
           if (rdDelta is List && rdDelta.isNotEmpty) {
@@ -137,14 +201,14 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
           }
           final rcMsg = message['reasoning_content'] ?? message['reasoning'];
           if (rcMsg is String && rcMsg.isNotEmpty) {
-            if (needsReasoningEcho) reasoningEcho += rcMsg;
+            if (needsReasoningEcho) _reasoningEcho.write(rcMsg);
             reasoning ??= rcMsg;
           }
           if (message['content'] != null) {
             final messageContent = _messageText(message['content']);
             if (messageContent.isNotEmpty) {
               content += messageContent;
-              approxCompletionChars += messageContent.length;
+              completionSize.add(messageContent);
             }
             if (wantsImageOutput && message['content'] is List) {
               pendingImages.addAll([
@@ -211,7 +275,7 @@ class ChatCompletionsStreamDecoder implements StreamChunkDecoder {
       chunks.add(ReasoningDelta(id: _ids.reasoning(), text: reasoning));
     }
     if (content.isNotEmpty) {
-      assistantContent += content;
+      if (retainAssistantContent) _assistantContent.write(content);
       chunks.add(TextDelta(id: _ids.text(), text: content));
     }
     if (pendingImages.isNotEmpty) {

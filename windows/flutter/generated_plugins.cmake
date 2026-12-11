@@ -9,6 +9,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   desktop_drop
   dynamic_color
   fc_native_video_thumbnail
+  ffmpeg_kit_flutter_new_converter_gpl
   file_selector_windows
   flutter_inappwebview_windows
   flutter_secure_storage_windows

@@ -1,7 +1,7 @@
 import '../../../utils/media_config_resolver.dart';
+import '../../../core/services/chat/context_compression_service.dart';
+import '../../safe_launch/safe_launch.dart' show SafeChatStart;
 import '../../../shared/utils/attachment_read_labels.dart';
-import '../../../core/models/context_compression_task.dart'
-    show CompressionRequestPreview;
 import '../../chat/widgets/context_compression_status.dart';
 import '../../../core/models/compression_config.dart';
 import '../../chat/controllers/quote_editing_controller.dart';
@@ -60,6 +60,7 @@ import '../../../core/models/context_operation.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
 import '../../chat/widgets/message_edit_sheet.dart';
 import '../../chat/widgets/message_more_sheet.dart';
+import '../../../core/providers/message_favorites_provider.dart';
 import '../../chat/widgets/message_export_sheet.dart';
 import '../../../desktop/message_edit_dialog.dart';
 import '../../../desktop/hotkeys/chat_action_bus.dart';
@@ -274,6 +275,9 @@ class HomePageController extends ChangeNotifier {
   bool _chatInitialized = false;
   bool _openingNotificationConversation = false;
   String? _pendingNotificationConversationId;
+  bool _safeLaunchMenuOpen = false;
+  Future<Conversation?>? _startupNewEntry;
+  Future<void>? _chatBindings;
 
   // Sidebar state (tablet/desktop)
   bool _tabletSidebarOpen = true;
@@ -972,29 +976,31 @@ class HomePageController extends ChangeNotifier {
 
   void _wireViewModelCallbacks() {
     _viewModel.onContextOverflow = (message, error, originalParts) {
-      if (!_context.mounted) return;
-      final l10n = AppLocalizations.of(_context)!;
-      showAppSnackBar(
-        _context,
-        message: _localizeGenerationError(l10n, error),
-        type: NotificationType.warning,
-        actionLabel: l10n.compressionOverflowAction,
-        onAction: () => _viewModel.compressAndRetryContext(
-          message,
+      _chatService.contextCompression.showNotice(
+        message.conversationId,
+        CompressionNotice(
+          CompressionNoticeKind.overflow,
+          failedMessage: message,
           originalParts: originalParts,
         ),
       );
     };
     _viewModel.onError = (error) {
       final l10n = AppLocalizations.of(_context)!;
+      final taskError = _chatService.contextCompression
+          .taskFor(currentConversation?.id ?? '')
+          ?.error;
       final compressionFailure =
           error != 'compression_near_limit' &&
-          (error.contains('compression_') ||
+          (error == taskError ||
+              error.contains('compression_') ||
               error.contains('native_compaction_'));
       showAppSnackBar(
         _context,
         message: error == 'compression_near_limit'
             ? l10n.compressionNearLimit
+            : compressionFailure
+            ? compressionErrorLabel(l10n, error)
             : _localizeGenerationError(l10n, error),
         type: error == 'compression_near_limit'
             ? NotificationType.info
@@ -1216,9 +1222,12 @@ class HomePageController extends ChangeNotifier {
   }
 
   String? _visibleBackgroundConversation() =>
-      _context.mounted && _homeRouteVisible ? currentConversation?.id : null;
+      _context.mounted && _homeRouteVisible && !_safeLaunchMenuOpen
+      ? currentConversation?.id
+      : null;
 
   void _handleNotificationConversationTap(String conversationId) {
+    if (_safeLaunchMenuOpen) return;
     _pendingNotificationConversationId = conversationId;
     if (_context.mounted) {
       final homeRoute = _readHomeRoute();
@@ -1235,6 +1244,7 @@ class HomePageController extends ChangeNotifier {
 
   Future<void> _openPendingNotificationConversation() async {
     if (!_chatInitialized ||
+        _safeLaunchMenuOpen ||
         !_homeRouteVisible ||
         _openingNotificationConversation) {
       return;
@@ -1242,6 +1252,7 @@ class HomePageController extends ChangeNotifier {
     _openingNotificationConversation = true;
     try {
       while (_pendingNotificationConversationId != null &&
+          !_safeLaunchMenuOpen &&
           _homeRouteVisible &&
           _context.mounted) {
         final conversationId = _pendingNotificationConversationId!;
@@ -1256,6 +1267,7 @@ class HomePageController extends ChangeNotifier {
         }
         onRevealConversation?.call();
         await switchConversationAnimated(conversationId);
+        if (_safeLaunchMenuOpen || !_context.mounted) return;
         if (currentConversation?.id == conversationId) {
           final composerText = NotificationService.takePendingComposerText(
             conversationId,
@@ -1485,22 +1497,92 @@ class HomePageController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> initChat() async {
+  void setSafeLaunchMenuOpen(bool open) {
+    _safeLaunchMenuOpen = open;
+    _streamController.setPresentationEnabled(
+      _homePresentationVisible && _homeAppVisible && !open,
+    );
+    if (!open) return;
+    _releaseInactiveMessageCaches();
+    _discardPendingNavigationForSafeChat();
+    _switchSerial++;
+    _warmupSerial++;
+    _startupWarmupDeferred = false;
+    _cancelMessageJump();
+    _chatController.cancelPendingWindowLoad();
+  }
+
+  void _discardPendingNavigationForSafeChat() {
+    _pendingNotificationConversationId = null;
+    ScheduledTasksService.instance.discardPendingNotificationNavigation();
+  }
+
+  Future<void> startSafeChat(String? assistantId) async {
+    _discardPendingNavigationForSafeChat();
+    final assistants = _context.read<AssistantProvider>();
+    await Future.wait([assistants.loaded, _chatService.init()]);
+    // A startup that is already committing a default draft owns that write.
+    // A history window read or a failed draft restore does not gate a fresh chat.
+    final pendingEntry = _startupNewEntry;
+    if (pendingEntry != null) {
+      try {
+        await pendingEntry;
+      } catch (_) {
+        // The old draft stays on disk. The new conversation gets its own id.
+      }
+    }
+    if (!_context.mounted) return;
+    if (assistantId != null) await assistants.setCurrentAssistant(assistantId);
+    if (!_context.mounted) return;
+    await _flushComposerDraft();
+    final conversation = await _createNewConversation(
+      assistantId: assistants.currentAssistantId,
+      fresh: true,
+    );
+    if (conversation == null) throw StateError('safe_launch_new_conversation');
+    await _activateComposerDraft();
+    _convoFadeController.value = 1;
+    // The blank chat and its draft are usable now. A scheduled-task setup
+    // failure must not turn a completed insertion into another retry/insert.
+    _discardPendingNavigationForSafeChat();
+    _chatInitialized = true;
+    unawaited(
+      _finishChatStartup().catchError((Object error) {
+        debugPrint('Scheduled chat setup failed: $error');
+      }),
+    );
+    if (_startupConversationPending && _context.mounted) {
+      _startupConversationPending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> initChat({SafeChatStart? safeStart}) async {
     final prefs = _context.read<SettingsProvider>();
     final assistantProvider = _context.read<AssistantProvider>();
+    final initialSwitch = _switchSerial;
     try {
-      // The two startups are independent of each other.
+      if (safeStart != null) {
+        _pendingNotificationConversationId = null;
+        await startSafeChat(safeStart.assistantId);
+        return;
+      }
       await Future.wait([assistantProvider.loaded, _chatService.init()]);
-      if (prefs.newChatOnLaunch) {
-        await _createNewConversation();
-      } else {
-        final conversations = _chatService.getAllConversations();
-        if (conversations.isNotEmpty) {
-          final recent = conversations.first;
+      if (!_context.mounted) return;
+      if (!_safeLaunchMenuOpen && initialSwitch == _switchSerial) {
+        final recent = prefs.newChatOnLaunch
+            ? null
+            : _chatService.getAllConversations().firstOrNull;
+        if (recent == null) {
+          await (_startupNewEntry = _createNewConversation());
+        } else {
           _chatService.setCurrentConversation(recent.id);
-          // Assistant restore and window load are independent; the message
-          // list already tolerates a one-frame missing-assistant fallback.
           final restoreAssistant = Future<void>(() async {
+            if (_safeLaunchMenuOpen ||
+                initialSwitch != _switchSerial ||
+                !_context.mounted) {
+              return;
+            }
             final assistant = assistantProvider.resolveConversationAssistant(
               recent.assistantId,
             );
@@ -1513,50 +1595,64 @@ class HomePageController extends ChangeNotifier {
           final loadWindow = _chatController.setCurrentConversationAndLoad(
             recent,
           );
-          // Rebuild while the window load is in flight so a cold load shows
-          // the skeleton instead of a blank list.
           notifyListeners();
           await Future.wait([restoreAssistant, loadWindow]);
-          _restoreMessageUiState();
-          _scrollCtrl.positionAtBottomOnOpen();
-          notifyListeners();
-          _scheduleStartupWarmup();
-        } else {
-          // No conversations exist — create a new empty one so the UI
-          // correctly shows the temporary-chat toggle button instead of
-          // falling back to "new conversation" button.
-          await _createNewConversation();
+          if (!_context.mounted) return;
+          if (!_safeLaunchMenuOpen && initialSwitch == _switchSerial) {
+            _restoreMessageUiState();
+            _scrollCtrl.positionAtBottomOnOpen();
+            notifyListeners();
+            _scheduleStartupWarmup();
+          }
         }
       }
-      await _activateComposerDraft();
-      _chatInitialized = true;
-      if (ScheduledTasksService.supported) {
-        if (ScheduledTasksService.instance.isIOS) {
-          final binding = _scheduledPreparation =
-              ScheduledTaskPreparationBinding(ScheduledTasksService.instance);
-          if (!_context.mounted) return;
-          await binding.attach(
-            _context,
-            _messageBuilderService,
-            _chatController,
-          );
-        }
-        final executor = _scheduledExecutor =
-            (task, cancellation, onConversation) => runScheduledTask(
-              _context,
-              _viewModel,
-              task,
-              cancellation,
-              onConversation,
-            );
-        await ScheduledTasksService.instance.attach(executor);
+      if (!_safeLaunchMenuOpen) {
+        await _activateComposerDraft();
+        await _finishChatStartup();
       }
     } finally {
+      _startupNewEntry = null;
       _startupConversationPending = false;
-      notifyListeners();
-      if (_chatInitialized) {
-        unawaited(_openPendingNotificationConversation());
+      if (safeStart != null) _pendingNotificationConversationId = null;
+      if (_context.mounted) {
+        notifyListeners();
+        if (_chatInitialized) unawaited(_openPendingNotificationConversation());
       }
+    }
+  }
+
+  Future<void> _finishChatStartup() =>
+      _chatBindings ??= _attachChatBindings().then<void>(
+        (_) {
+          _chatInitialized = true;
+        },
+        onError: (Object error, StackTrace stack) {
+          _chatBindings = null;
+          _scheduledPreparation?.dispose();
+          _scheduledPreparation = null;
+          Error.throwWithStackTrace(error, stack);
+        },
+      );
+
+  Future<void> _attachChatBindings() async {
+    if (!_context.mounted) return;
+    if (ScheduledTasksService.supported) {
+      if (ScheduledTasksService.instance.isIOS) {
+        final binding = _scheduledPreparation = ScheduledTaskPreparationBinding(
+          ScheduledTasksService.instance,
+        );
+        await binding.attach(_context, _messageBuilderService, _chatController);
+        if (_composerDisposed || !_context.mounted) return;
+      }
+      final executor = _scheduledExecutor =
+          (task, cancellation, onConversation) => runScheduledTask(
+            _context,
+            _viewModel,
+            task,
+            cancellation,
+            onConversation,
+          );
+      await ScheduledTasksService.instance.attach(executor);
     }
   }
 
@@ -2181,6 +2277,7 @@ class HomePageController extends ChangeNotifier {
 
   Future<Conversation?> _createNewConversation({
     bool preserveDraft = false,
+    bool fresh = false,
     String? assistantId,
   }) async {
     if (_composerDrafts == null) {
@@ -2190,6 +2287,7 @@ class HomePageController extends ChangeNotifier {
     final previousId = currentConversation?.id;
     final conversation = await _viewModel.createNewConversation(
       assistantId: assistantId,
+      fresh: fresh,
     );
     if (conversation == null || currentConversation?.id != conversation.id) {
       return conversation;
@@ -2258,6 +2356,11 @@ class HomePageController extends ChangeNotifier {
     history: history,
   );
 
+  Future<bool> retryCompressionOverflow(
+    ChatMessage failed,
+    List<MessagePart> originalParts,
+  ) => _viewModel.compressAndRetryContext(failed, originalParts: originalParts);
+
   Future<String?> compressContext({
     required CompressContextOptions options,
     String? targetConversationId,
@@ -2298,10 +2401,18 @@ class HomePageController extends ChangeNotifier {
         versions.map((version) => version.id).toSet(),
     };
     if (deletedIds.isEmpty) return;
+    final favorites = await _context
+        .read<MessageFavoritesProvider?>()
+        ?.countAmong(deletedIds);
+    if (!_context.mounted ||
+        currentConversation?.id != message.conversationId) {
+      return;
+    }
     final confirmed = await confirmMessageVersionDeletion(
       _context,
       scope,
       deletedIds.length,
+      favorites: favorites ?? 0,
     );
     if (!confirmed || !_context.mounted) return;
 
@@ -2454,81 +2565,51 @@ class HomePageController extends ChangeNotifier {
 
     final conversationId = currentConversation?.id;
     if (conversationId == null) return;
-    final selected = await _chatService.loadSelectedMessageProjections(
-      conversationId,
-    );
-    final groups = {
-      for (final m in selected)
-        if (selectedMessageIds.contains(m.id)) ContextHistory.group(m),
-    };
-    final versions = await _chatService.loadMessagesForGroups(
-      conversationId,
-      groups,
-    );
-    final removedGroups = deleteAllVersions
-        ? groups
-        : {
-            for (final group in groups)
-              if (versions
-                  .where((m) => ContextHistory.group(m) == group)
-                  .every((m) => selectedMessageIds.contains(m.id)))
-                group,
-          };
-    if (!_context.mounted) return;
-    final approved = await confirmContextSourceMutation(
-      _context,
-      deleting: true,
-      chat: _chatService,
-      conversationId: conversationId,
-      removedGroups: removedGroups,
-      groups: {
-        for (final m in selected)
-          if (selectedMessageIds.contains(m.id)) ContextHistory.group(m),
-      },
-    );
-    if (approved == null) return;
-    final keepAtBottom = _scrollCtrl.isNearBottom();
-    // Invalidate in-flight select-all before awaiting delete work.
-    _selectionEpoch++;
-    final deletedMessageIds = await _selectedMessageIdsForDeletion(
-      selectedMessageIds,
-      deleteAllVersions: deleteAllVersions,
-    );
-    for (final id in deletedMessageIds) {
-      _translations.remove(id);
-    }
-    await _viewModel.deleteMessages(
-      expectedContextState: approved,
-      messageIds: selectedMessageIds,
-      deleteAllVersions: deleteAllVersions,
-    );
-    _selecting = false;
-    _selectedItems.clear();
-    _selectableProjectionIds = null;
-    if (keepAtBottom) _scrollCtrl.positionAtBottomOnNextLayout();
-    notifyListeners();
-  }
-
-  Future<Set<String>> _selectedMessageIdsForDeletion(
-    Set<String> selectedMessageIds, {
-    required bool deleteAllVersions,
-  }) async {
-    if (!deleteAllVersions) return selectedMessageIds;
-
-    final conversation = currentConversation;
-    if (conversation == null) return const <String>{};
-    final selectedGroupIds = <String>{};
-    final projections = await _chatController
-        .loadAllCollapsedMessagesForCurrentConversation();
-    for (final message in projections) {
-      if (selectedMessageIds.contains(message.id)) {
-        selectedGroupIds.add(message.groupId ?? message.id);
+    // Retry a changed group with a fresh confirmation of its context impact.
+    // The write transaction also checks membership while an edit's publication
+    // to the service cache can still be in flight.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final plan = await _viewModel.planMessageDeletion(
+        conversationId: conversationId,
+        messageIds: selectedMessageIds,
+        deleteAllVersions: deleteAllVersions,
+      );
+      if (!_context.mounted) return;
+      final approved = await confirmContextSourceMutation(
+        _context,
+        deleting: true,
+        chat: _chatService,
+        conversationId: conversationId,
+        removedGroups: plan.clearedVersionSelectionGroupIds,
+        groups: plan.groups.keys.toSet(),
+      );
+      if (approved == null || !_context.mounted) return;
+      final keepAtBottom = _scrollCtrl.isNearBottom();
+      _selectionEpoch++;
+      final removed = await _viewModel.deleteMessages(
+        expectedContextState: approved,
+        conversationId: conversationId,
+        plan: plan,
+      );
+      if (removed.isEmpty && !plan.isEmpty) continue;
+      for (final id in removed) {
+        _translations.remove(id);
       }
+      if (currentConversation?.id != conversationId) return;
+      _selecting = false;
+      _selectedItems.clear();
+      _selectableProjectionIds = null;
+      if (keepAtBottom) _scrollCtrl.positionAtBottomOnNextLayout();
+      notifyListeners();
+      return;
     }
-    return _chatService.loadMessageIdsForGroups(
-      conversation.id,
-      selectedGroupIds,
-    );
+    if (_context.mounted && currentConversation?.id == conversationId) {
+      showAppSnackBar(
+        _context,
+        message: AppLocalizations.of(_context)!.contextChanged,
+        type: NotificationType.warning,
+      );
+    }
   }
 
   Future<void> forkConversation(ChatMessage message) async {
@@ -3650,12 +3731,15 @@ class HomePageController extends ChangeNotifier {
   Future<bool> openIncomingShareDraft(
     ChatInputData input, {
     Iterable<String> shareIds = const [],
+    Conversation? destination,
   }) async {
     final drafts = _composerDrafts;
     if (drafts != null) {
-      // Incoming shares have their own destination: the assistant's new entry.
-      // Navigating there saves the source conversation independently.
-      final target = await createNewConversationAnimated(preserveDraft: true);
+      // Ordinary shares use the assistant's new entry. Recovery has already
+      // created a separate conversation to avoid opening that earlier draft.
+      final target =
+          destination ??
+          await createNewConversationAnimated(preserveDraft: true);
       if (!_context.mounted || target == null || drafts.suspended) {
         throw StateError('composer_not_ready');
       }
@@ -3785,7 +3869,8 @@ class HomePageController extends ChangeNotifier {
     final approvedMedia = _mediaController.draftMediaIdentity;
     // Keep even an edited-message draft until the actual replacement below.
     // Conversation creation and both animations may yield while it is edited.
-    final target = await createNewConversationAnimated(preserveDraft: true);
+    final target =
+        destination ?? await createNewConversationAnimated(preserveDraft: true);
     await WidgetsBinding.instance.endOfFrame;
     if (!_context.mounted ||
         !_mediaController.isAttached ||
@@ -3826,13 +3911,18 @@ class HomePageController extends ChangeNotifier {
   Future<bool> acceptIncomingShareDraft(
     ChatInputData input, {
     Iterable<String> shareIds = const [],
+    Conversation? destination,
   }) async {
     if (_composerDrafts != null) {
-      return openIncomingShareDraft(input, shareIds: shareIds);
+      return openIncomingShareDraft(
+        input,
+        shareIds: shareIds,
+        destination: destination,
+      );
     }
     if (!_context.mounted || !await confirmIncomingShare()) return false;
     if (!_context.mounted) return false;
-    return openIncomingShareDraft(input);
+    return openIncomingShareDraft(input, destination: destination);
   }
 
   Future<void> moveSharedDraft() async {
@@ -4324,7 +4414,7 @@ class HomePageController extends ChangeNotifier {
       _releaseInactiveMessageCaches();
     }
     _streamController.setPresentationEnabled(
-      _homePresentationVisible && _homeAppVisible,
+      _homePresentationVisible && _homeAppVisible && !_safeLaunchMenuOpen,
     );
     if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.paused) {
@@ -4366,7 +4456,9 @@ class HomePageController extends ChangeNotifier {
 
   void onHomeVisibilityChanged(bool visible) {
     _homePresentationVisible = visible;
-    _streamController.setPresentationEnabled(visible && _homeAppVisible);
+    _streamController.setPresentationEnabled(
+      visible && _homeAppVisible && !_safeLaunchMenuOpen,
+    );
   }
 
   // ============================================================================
@@ -4529,8 +4621,8 @@ class HomePageController extends ChangeNotifier {
     _mediaController.onDraftChanged = null;
     _mediaController.onBeginSubmission = null;
     unawaited(_composerDrafts?.flush().catchError((Object _) {}));
+    _scheduledPreparation?.dispose();
     if (_scheduledExecutor case final executor?) {
-      _scheduledPreparation?.dispose();
       ScheduledTasksService.instance.detach(executor);
     }
     final background = MobileBackgroundCoordinator.instance;

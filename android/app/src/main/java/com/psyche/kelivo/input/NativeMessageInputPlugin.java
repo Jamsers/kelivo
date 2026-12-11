@@ -26,13 +26,15 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
   Activity activity;
   final MethodChannel channel;
   final HostView host;
+  final CursorAnchorPlugin anchors;
   final InputMethodManager imm;
   final Map<MirrorConnection,TextInputChannel.Configuration> configurations = new HashMap<>();
   final Map<String,MirrorConnection> documents = new HashMap<>();
   final HashSet<PendingReply> pendingReplies = new HashSet<>();
   MirrorConnection connection;
 
-  public NativeMessageInputPlugin(Context context, BinaryMessenger messenger) {
+  public NativeMessageInputPlugin(Context context, BinaryMessenger messenger, CursorAnchorPlugin anchors) {
+    this.anchors = anchors;
     channel = new MethodChannel(messenger, "kelivo/native_message_input");
     channel.setMethodCallHandler(this);
     Context application = context.getApplicationContext();
@@ -56,6 +58,7 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
 
   public void detachActivity(Activity previous) {
     if (activity != previous) return;
+    anchors.detach(host);
     activity = null;
     if (connection != null) connection.retireInputHandles();
     host.handledKeys.clear();
@@ -73,6 +76,7 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
   void endInput(MirrorConnection document) {
     document.retireInputHandles();
     if (connection != document) return;
+    anchors.detach(host);
     connection = null;
     host.handledKeys.clear();
     host.clearFocus();
@@ -111,17 +115,15 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
     TextInputChannel.Configuration configuration=TextInputChannel.Configuration.fromJson(new JSONObject(values));
     configurations.put(document,configuration);
     document.mimeTypes=configuration.contentCommitMimeTypes;
+    document.enterToSend = configuration.inputAction == EditorInfo.IME_ACTION_SEND;
   }
 
-  void configureHardware(MirrorConnection document, Map<String,Object> values) {
-    String enter=(String)values.get("enter");
-    if(!java.util.Set.of("newline","send","controlSend").contains(enter))throw new IllegalArgumentException("Unknown Enter behavior");
+  void configureHardware(MirrorConnection document, List<String> values) {
     HashSet<String> commands=new HashSet<>();
-    for(Object command:(List<?>)values.get("commands")) {
+    for(String command:values) {
       if(!java.util.Set.of("paste","escape","undo","redo","submit").contains(command))throw new IllegalArgumentException("Unknown owner command");
-      commands.add((String)command);
+      commands.add(command);
     }
-    document.enterMode=enter;
     document.ownerCommands.clear();
     document.ownerCommands.addAll(commands);
   }
@@ -139,7 +141,7 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
             imm.updateSelection(host,document.base(),document.extent(),document.composingStart(),document.composingEnd());
         };
         configure(document,call.argument("configuration"));
-        configureHardware(document,call.argument("hardware"));
+        configureHardware(document,call.argument("commands"));
         document.interactionSink = event -> channel.invokeMethod((String)event.get("type"),event);
         documents.put(id,document);
         document.navigationSink = request -> channel.invokeMethod("navigate",request,new MethodChannel.Result() {
@@ -163,7 +165,7 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
         throw new IllegalStateException("Unknown native document");
       }
       switch(call.method) {
-        case "hardware": configureHardware(document,call.argument("configuration")); break;
+        case "hardware": configureHardware(document,call.argument("commands")); break;
         case "command": {
           String name=call.argument("command");
           if(!document.canAccept()||!document.ownerCommands.contains(name))throw new IllegalStateException("Owner command unavailable");
@@ -183,6 +185,7 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
         case "configure":
           configure(document,call.argument("configuration"));
           if(connection==document && host.isAttachedToWindow()) {
+            anchors.detach(host);
             document.retireInputHandles();
             imm.restartInput(host);
           }
@@ -272,8 +275,13 @@ public final class NativeMessageInputPlugin implements MethodChannel.MethodCallH
       // A query does not retire a previously returned, still-served handle.
       activeInput=new SessionInputConnection(this,connection);
       SessionInputConnection handle=activeInput;
-      return InputConnectionCompat.createWrapper(handle,info,(content,flags,opts) ->
+      InputConnection target = InputConnectionCompat.createWrapper(handle,info,(content,flags,opts) ->
         !handle.closed && handle.document.insertContent(content,flags));
+      View flutterView = activity == null ? null :
+          activity.findViewById(io.flutter.embedding.android.FlutterActivity.FLUTTER_VIEW_ID);
+      return flutterView == null ? target :
+          anchors.wrap(target, connection.session, this, flutterView, connection.getEditable(),
+              () -> connection == handle.document && !handle.closed);
     }
   }
 }

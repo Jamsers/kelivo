@@ -20,14 +20,20 @@ void main() {
   final entry = find.byType(MobileSidebarSearch);
   final page = find.byType(ConversationSearchPage);
   final field = find.byType(EditableText);
-  final flyingCapsule = find.byWidgetPredicate(
-    (widget) =>
-        widget is ConversationSearchCapsule &&
-        widget.progress > 0 &&
-        widget.progress < 1,
+  final inputOpacity = find
+      .ancestor(of: find.byType(PlainTextInput), matching: find.byType(Opacity))
+      .first;
+  final flyingCapsule = find.byElementPredicate(
+    (element) =>
+        element.widget is ConversationSearchCapsule &&
+        element.findAncestorWidgetOfExactType<Hero>() == null,
   );
 
-  Future<void> openSearch(WidgetTester tester) async {
+  Future<void> pumpSidebar(
+    WidgetTester tester, {
+    Locale? locale,
+    bool centered = false,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -56,6 +62,7 @@ void main() {
           ChangeNotifierProvider.value(value: search),
         ],
         child: MaterialApp(
+          locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
@@ -64,6 +71,7 @@ void main() {
                 width: 280,
                 child: MobileSidebarSearch(
                   hint: AppLocalizations.of(context)!.conversationSearchHint,
+                  centered: centered,
                   onTap: () async =>
                       exits.add(await showConversationSearch(context)),
                 ),
@@ -73,6 +81,10 @@ void main() {
         ),
       ),
     );
+  }
+
+  Future<void> openSearch(WidgetTester tester, {bool centered = false}) async {
+    await pumpSidebar(tester, centered: centered);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(page, findsOneWidget);
@@ -90,16 +102,126 @@ void main() {
     return gesture;
   }
 
+  for (final centered in [false, true]) {
+    testWidgets(
+      'opening search preserves hint typography and caret alignment (centered: $centered)',
+      (tester) async {
+        await pumpSidebar(
+          tester,
+          locale: const Locale('zh'),
+          centered: centered,
+        );
+        final hint = tester.widget<MobileSidebarSearch>(entry).hint;
+        TextStyle hintStyle(Finder owner) => tester
+            .widget<RichText>(
+              find.descendant(
+                of: owner,
+                matching: find.text(hint, findRichText: true),
+              ),
+            )
+            .text
+            .style!;
+        final entryStyle = hintStyle(entry);
+        await tester.tap(entry);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final flight = tester.widget<ConversationSearchCapsule>(flyingCapsule);
+        expect(flight.alignment.start, centered ? inExclusiveRange(-1, 0) : -1);
+        expect(hintStyle(flyingCapsule), entryStyle);
+        await tester.pumpAndSettle();
+        final input = find.byType(PlainTextInput);
+        final hintCenterY = tester
+            .getCenter(find.descendant(of: input, matching: find.text(hint)))
+            .dy;
+        void expectCaretOnHintLine() {
+          final editable = tester.state<EditableTextState>(field);
+          final render = editable.renderEditable;
+          final caret = render.getLocalRectForCaret(
+            editable.widget.controller.selection.extent,
+          );
+          expect(
+            render.localToGlobal(caret.center).dy,
+            closeTo(hintCenterY, 2),
+          );
+        }
+
+        expect(hintStyle(input), entryStyle);
+        expectCaretOnHintLine();
+        expect(tester.getSemantics(field).hint, hint);
+        await tester.enterText(field, '话题');
+        await tester.pump();
+        expectCaretOnHintLine();
+        expect(
+          find.descendant(of: input, matching: find.text(hint)),
+          findsNothing,
+        );
+        await tester.enterText(field, '');
+        await tester.pump();
+        expectCaretOnHintLine();
+        expect(hintStyle(input), entryStyle);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+  }
+
+  testWidgets(
+    'Cancel shows one hint when search is opening or already open',
+    (tester) async {
+      await pumpSidebar(tester);
+      final l10n = AppLocalizations.of(tester.element(entry))!;
+      final capsuleHint = find.descendant(
+        of: find.byType(ConversationSearchCapsule),
+        matching: find.text(l10n.conversationSearchHint),
+      );
+      for (final finishOpening in [false, true]) {
+        await tester.tap(entry);
+        await tester.pump();
+        final route = ModalRoute.of(
+          tester.element(
+            find.byType(ConversationSearchPage, skipOffstage: false),
+          ),
+        )!;
+        await tester.pump(route.transitionDuration);
+        expect(flyingCapsule, findsOneWidget);
+        expect(tester.widget<Opacity>(inputOpacity).opacity, 0);
+        if (finishOpening) await tester.pumpAndSettle();
+
+        await tester.tap(find.text(l10n.conversationSearchCancel));
+        await tester.pump();
+        expect(flyingCapsule, finishOpening ? findsNothing : findsOneWidget);
+        expect(tester.widget<Opacity>(inputOpacity).opacity, 0);
+        expect(capsuleHint, findsOneWidget);
+
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(flyingCapsule, findsOneWidget);
+        expect(tester.widget<Opacity>(inputOpacity).opacity, 0);
+        expect(capsuleHint, findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(entry.hitTestable(), findsOneWidget);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets('an iOS back swipe reveals the drawer and cancels the search', (
     tester,
   ) async {
-    await openSearch(tester);
+    await openSearch(tester, centered: true);
     await tester.enterText(field, 'needle');
     await tester.pumpAndSettle();
 
     final gesture = await swipe(tester, 220);
     expect(tester.getTopLeft(page).dx, closeTo(220, 1));
-    expect(flyingCapsule, findsOneWidget);
+    expect(
+      tester.widget<ConversationSearchCapsule>(flyingCapsule).alignment.start,
+      inExclusiveRange(-1, 0),
+    );
     expect(exits, isEmpty);
     await gesture.up(timeStamp: const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -143,12 +265,6 @@ void main() {
     final route = ModalRoute.of(tester.element(page))!;
     expect(route.animation!.isCompleted, isTrue);
     expect(route.popGestureInProgress, isTrue);
-    final inputOpacity = find
-        .ancestor(
-          of: find.byType(PlainTextInput),
-          matching: find.byType(Opacity),
-        )
-        .first;
     expect(tester.widget<Opacity>(inputOpacity).opacity, 0);
     await gesture.up(timeStamp: const Duration(milliseconds: 600));
     await tester.pumpAndSettle();

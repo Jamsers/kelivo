@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
+import 'package:Kelivo/utils/platform_utils.dart';
 
 /// A unit or symbol beside a field's value, such as `$` or `× list price`.
 /// Pass it as [IosFormTextField.prefix] or [IosFormTextField.suffix]; a
@@ -73,10 +74,14 @@ class IosFormTextField extends StatelessWidget {
     this.suffixIconConstraints,
     this.inputFormatters,
     this.compact = false,
+    this.compactInlineHeight,
   });
 
   /// Compact painted field with an unchanged 44 dp interaction area.
   final bool compact;
+
+  /// Minimum height for a compact inline field with a separately tappable row.
+  final double? compactInlineHeight;
   final String label;
   final TextEditingController controller;
   final String? hintText;
@@ -84,10 +89,12 @@ class IosFormTextField extends StatelessWidget {
   final int? maxLines;
   final int? minLines;
   final ScrollPhysics? scrollPhysics;
+
+  /// Mobile forms stack the label above the input unless a single-line
+  /// field requests an inline width via [fieldWidth] or [fitInlineField].
   final bool? inlineLabel;
 
-  /// Sizes the inline input to its contents with [fieldWidth] as a minimum
-  /// and allows the label to wrap.
+  /// Sizes the inline input to its contents with [fieldWidth] as a minimum.
   final bool fitInlineField;
 
   final EdgeInsetsGeometry? outerPadding;
@@ -113,8 +120,6 @@ class IosFormTextField extends StatelessWidget {
   final BoxDecoration? fieldDecoration;
   final BoxConstraints? suffixIconConstraints;
   final List<TextInputFormatter>? inputFormatters;
-
-  bool get _useInlineLabel => inlineLabel ?? (maxLines == 1);
 
   TextAlign _defaultTextAlign() {
     if (keyboardType?.index == TextInputType.number.index) {
@@ -148,6 +153,13 @@ class IosFormTextField extends StatelessWidget {
       controller.selection = TextSelection.collapsed(offset: len);
     }
 
+    final mobile = PlatformUtils.isMobileTarget;
+    final useInlineLabel =
+        inlineLabel ??
+        (maxLines == 1 && (!mobile || fieldWidth != null || fitInlineField));
+    final compactHeight = useInlineLabel && compact && maxLines == 1
+        ? compactInlineHeight ?? 44.0
+        : 44.0;
     Widget field = TextField(
       controller: controller,
       focusNode: focusNode,
@@ -201,7 +213,7 @@ class IosFormTextField extends StatelessWidget {
       decoration: InputDecoration(
         isDense: true,
         constraints: compact && maxLines == 1
-            ? const BoxConstraints(minHeight: 44)
+            ? BoxConstraints(minHeight: compactHeight)
             : null,
         isCollapsed: maxLines != 1,
         hintText: hintText,
@@ -215,7 +227,7 @@ class IosFormTextField extends StatelessWidget {
             ? null
             : BoxConstraints(
                 minWidth: prefix == null ? 0 : 28,
-                minHeight: compact ? 44 : 36,
+                minHeight: compact ? compactHeight : 36,
               ),
         suffixIcon: suffix,
         suffixIconConstraints: suffix == null
@@ -255,7 +267,8 @@ class IosFormTextField extends StatelessWidget {
       );
     }
 
-    if (_useInlineLabel) {
+    if (useInlineLabel) {
+      final wrapLabel = mobile || fitInlineField;
       final labelWidget = Text(
         label,
         style: TextStyle(
@@ -263,11 +276,13 @@ class IosFormTextField extends StatelessWidget {
           fontWeight: AppFontWeights.medium,
           color: labelColor,
         ),
-        maxLines: fitInlineField ? null : 1,
-        overflow: fitInlineField ? TextOverflow.clip : TextOverflow.ellipsis,
+        maxLines: wrapLabel ? null : 1,
+        overflow: wrapLabel ? TextOverflow.clip : TextOverflow.ellipsis,
       );
       final fieldWidget = Container(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: BoxConstraints(
+          minHeight: compact && maxLines == 1 ? compactHeight : 40,
+        ),
         alignment: Alignment.center,
         decoration:
             fieldDecoration ??

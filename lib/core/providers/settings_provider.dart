@@ -37,6 +37,7 @@ import '../services/learning_mode_store.dart';
 import '../models/api_keys.dart';
 import '../models/avatar_config.dart';
 import '../models/backup.dart';
+import '../models/backup_encryption_algorithm.dart';
 import '../models/compress_context_options.dart';
 import '../models/auto_retry_options.dart';
 import '../models/provider_group.dart';
@@ -130,6 +131,7 @@ class SettingsProvider extends ChangeNotifier {
     'DeepSeek',
     'SiliconFlow',
     'AIhubmix',
+    'x6.ai',
     '随想AI中转站',
     'Mumu API',
     '芯云',
@@ -170,6 +172,7 @@ class SettingsProvider extends ChangeNotifier {
   static const String _suggestionPromptKey = 'suggestion_prompt_v1';
   static const String _suggestionInsertOnTapOnlyKey =
       'suggestion_insert_on_tap_only_v1';
+  static const String _compressionModeKey = 'auto_compression_mode_v1';
   static const String _compressionDefaultsKey = 'compression_defaults_v1';
   static const String _compressModelKey = 'compress_model_v1';
   static const String _compressPromptKey = 'compress_prompt_v1';
@@ -647,6 +650,8 @@ class SettingsProvider extends ChangeNotifier {
       _desktopTopicPosition == DesktopTopicPosition.right;
 
   Map<String, ProviderConfig> _providerConfigs = {};
+  int _pendingProviderSaves = 0;
+  final _failedProviderSaves = <String, ProviderConfig>{};
   Map<String, ProviderConfig> get providerConfigs =>
       Map.unmodifiable(_providerConfigs);
   static const _defaultBalanceRefreshOnReply = true;
@@ -781,6 +786,26 @@ class SettingsProvider extends ChangeNotifier {
       onProviderModelsRetired = null,
       _loaded = Future<void>.value();
 
+  /// Resolve the saved export encryption policy without initializing chat
+  /// providers, seeding models or running unrelated settings migrations.
+  static Future<SettingsProvider> forBackupExport(
+    BusinessPreferences preferences, {
+    SettingsProvider? current,
+  }) async {
+    if (current != null) {
+      try {
+        await current.loaded;
+        return current;
+      } catch (_) {
+        // A broken unrelated setting must not prevent a recovery export.
+      }
+    }
+    await preferences.load();
+    return SettingsProvider._withoutLoad(preferences)
+      .._backupEncryptionEnabled =
+          preferences.getBool(_backupEncryptionEnabledKey) ?? false;
+  }
+
   final BusinessPreferences _preferences;
   final Future<void> Function(String providerKey)? onProviderModelsRetired;
   late final Future<void> _loaded;
@@ -868,6 +893,21 @@ class SettingsProvider extends ChangeNotifier {
     }
     _providerUngroupedPosition =
         prefs.getInt(_providerUngroupedPositionKey) ?? _providerGroups.length;
+    final folded = prefs.get(
+      BusinessKeyRegistry.modelSelectorCollapsedGroupsKey,
+    );
+    if (folded is List) {
+      // Provider keys are nonempty. The empty entry represents Favorites.
+      _collapsedModelSelectorGroups = Set.unmodifiable(
+        folded
+            .whereType<String>()
+            .map((id) => id.isEmpty ? null : id)
+            .where(_isModelSelectorGroup),
+      );
+      if (_collapsedModelSelectorGroups.length != folded.length) {
+        await _persistCollapsedModelSelectorGroups();
+      }
+    }
     // load pinned models
     final pinned = prefs.getStringList(_pinnedModelsKey) ?? const <String>[];
     _pinnedModels
@@ -1013,11 +1053,15 @@ class SettingsProvider extends ChangeNotifier {
         CompressContextOptions.defaultMaxChars;
     final compressionDefaults = prefs.getString(_compressionDefaultsKey);
     if (compressionDefaults != null) {
-      _compressionDefaults = CompressionConfig.fromJson(
-        Map<String, dynamic>.from(jsonDecode(compressionDefaults) as Map),
-      );
+      _compressionDefaults = CompressionConfig.fromJson({
+        ...Map<String, dynamic>.from(jsonDecode(compressionDefaults) as Map),
+        'mode': prefs.getString(_compressionModeKey) ?? 'notify',
+      });
     } else {
       _compressionDefaults = CompressionConfig(
+        mode: AutoCompressionMode.values.byName(
+          prefs.getString(_compressionModeKey) ?? 'notify',
+        ),
         templateId: _compressPrompt == defaultCompressPrompt
             ? 'general'
             : 'original',
@@ -1027,7 +1071,7 @@ class SettingsProvider extends ChangeNotifier {
       );
       await prefs.setString(
         _compressionDefaultsKey,
-        jsonEncode(_compressionDefaults.toJson()),
+        jsonEncode(_compressionDefaults.toJson(includeMode: false)),
       );
     }
     // learning mode
@@ -1249,6 +1293,9 @@ class SettingsProvider extends ChangeNotifier {
       prefs.getString(BusinessKeyRegistry.mobileSidebarStyleKey),
       prefs.getStringList(BusinessKeyRegistry.mobileSidebarBlockOrderKey),
     );
+    _centerMobileSidebarSearch =
+        prefs.getBool(BusinessKeyRegistry.mobileSidebarCenterSearchKey) ??
+        false;
     _mobileSidebarEntries = decodeSidebarEntries(
       prefs.getString(BusinessKeyRegistry.mobileSidebarEntriesKey),
       defaultMobileSidebarEntries,
@@ -1411,6 +1458,11 @@ class SettingsProvider extends ChangeNotifier {
             );
     _desktopAutoSwitchTopics =
         prefs.getBool(_displayDesktopAutoSwitchTopicsKey) ?? false;
+    _macosDockIconFollowsAppearance =
+        localPreferences.getBool(
+          BusinessKeyRegistry.macosDockIconFollowsAppearanceKey,
+        ) ??
+        false;
     _linuxHideTitleBar =
         LinuxWindowService.isSupported &&
         (localPreferences.getBool(LinuxWindowService.hideTitleBarKey) ?? false);
@@ -1851,14 +1903,63 @@ class SettingsProvider extends ChangeNotifier {
   // Apply global proxy to Dart IO layer; provider-level proxies take precedence at call sites.
   String _lastProxySignature = '';
 
-  /// Whether the current app proxy routes requests to this destination.
-  static bool routesThroughGlobalProxy(Uri uri) {
-    final bypass = switch (HttpOverrides.current) {
-      _ProxyHttpOverrides(:final bypassRules) ||
-      _SocksProxyHttpOverrides(:final bypassRules) => bypassRules,
+  /// Resolves app proxy rules first, then the process proxy environment.
+  static Uri? proxyForUrl(Uri url, {Map<String, String>? environment}) {
+    final configured = switch (HttpOverrides.current) {
+      _ProxyHttpOverrides(
+        :final host,
+        :final port,
+        :final username,
+        :final password,
+        :final bypassRules,
+      ) =>
+        ('http', host, port, username, password, bypassRules),
+      _SocksProxyHttpOverrides(
+        :final host,
+        :final port,
+        :final username,
+        :final password,
+        :final bypassRules,
+      ) =>
+        ('socks5', host, port, username, password, bypassRules),
       _ => null,
     };
-    return bypass != null && !_shouldBypassProxy(uri.host, bypass);
+    if (configured != null) {
+      final (scheme, host, port, username, password, bypassRules) = configured;
+      if (_shouldBypassProxy(url.host, bypassRules)) return null;
+      return Uri(
+        scheme: scheme,
+        host: host,
+        port: port,
+        userInfo: username == null
+            ? ''
+            : '${Uri.encodeComponent(username)}:'
+                  '${Uri.encodeComponent(password ?? '')}',
+      );
+    }
+
+    final env = environment ?? Platform.environment;
+    final key = '${url.scheme}_proxy';
+    final endpoint =
+        (env[key] ??
+                env[key.toUpperCase()] ??
+                env['all_proxy'] ??
+                env['ALL_PROXY'])
+            ?.trim();
+    if (endpoint == null || endpoint.isEmpty) return null;
+    final bypass = env['no_proxy'] ?? env['NO_PROXY'] ?? '';
+    final route = HttpClient.findProxyFromEnvironment(
+      url,
+      environment: {key: endpoint, 'no_proxy': bypass},
+    );
+    if (route == 'DIRECT' ||
+        bypass.split(',').any((rule) => rule.trim() == '*')) {
+      return null;
+    }
+    // Use dart:io's port default when the environment specifies only an authority.
+    return endpoint.contains('://')
+        ? Uri.parse(endpoint)
+        : Uri.parse('http://${route.substring('PROXY '.length)}');
   }
 
   void applyGlobalProxyOverridesIfNeeded() {
@@ -2427,6 +2528,21 @@ class SettingsProvider extends ChangeNotifier {
   String? _backupEncryptionPassword;
   bool get backupEncryptionEnabled => _backupEncryptionEnabled;
 
+  BackupEncryptionAlgorithm get backupEncryptionAlgorithm =>
+      BackupEncryptionAlgorithm.fromPreference(
+        _preferences.get(BackupEncryptionAlgorithm.preferenceKey),
+      );
+
+  Future<void> setBackupEncryptionAlgorithm(
+    BackupEncryptionAlgorithm algorithm,
+  ) async {
+    await _preferences.setString(
+      BackupEncryptionAlgorithm.preferenceKey,
+      algorithm.standardName,
+    );
+    notifyListeners();
+  }
+
   final BackupSecurePasswordStore backupPasswordStore;
   static const autoBackupEnabledKey = 'backup_auto_enabled_v1';
   bool get autoBackupEnabled =>
@@ -2843,6 +2959,7 @@ class SettingsProvider extends ChangeNotifier {
       if (knownKeys.contains(k) && seen.add(k)) {
         final previous = switch (k) {
           'Sean AI' => nextOrder.indexOf('10dian-API'),
+          'x6.ai' => nextOrder.indexOf('AIhubmix'),
           'Mumu API' => nextOrder.indexOf('随想AI中转站'),
           '芯云' => nextOrder.indexOf('Mumu API'),
           _ => -1,
@@ -3693,12 +3810,70 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<void> followSystem() => setThemeMode(ThemeMode.system);
 
+  Future<void> rememberContextWindow(
+    String key,
+    ProviderConfig requestConfig,
+    String modelId,
+    int tokens,
+  ) async {
+    final current = _providerConfigs[key];
+    if (current == null) return;
+    final route = requestConfig.contextWindowRoute(modelId);
+    if (route != current.contextWindowRoute(modelId) ||
+        current.learnedContextWindows[route] == tokens) {
+      return;
+    }
+    try {
+      await setProviderConfig(
+        key,
+        current.copyWith(
+          learnedContextWindows: {
+            ...current.learnedContextWindows,
+            route: tokens,
+          },
+        ),
+      );
+    } catch (error) {
+      debugPrint(
+        '[Compression] Could not persist the reported context window: $error',
+      );
+    }
+  }
+
   Future<void> setProviderConfig(String key, ProviderConfig config) async {
+    _pendingProviderSaves++;
     _providerConfigs[key] = config;
     notifyListeners();
-    final prefs = _preferences;
-    final map = _providerConfigs.map((k, v) => MapEntry(k, v.toJson()));
-    await prefs.setString(_providerConfigsKey, jsonEncode(map));
+    try {
+      final map = _providerConfigs.map((k, v) => MapEntry(k, v.toJson()));
+      await _preferences.setString(_providerConfigsKey, jsonEncode(map));
+    } catch (_) {
+      if (identical(_providerConfigs[key], config)) {
+        _failedProviderSaves[key] = config;
+      }
+      rethrow;
+    } finally {
+      if (--_pendingProviderSaves == 0 && _failedProviderSaves.isNotEmpty) {
+        // Each write includes all providers. A later successful write may have
+        // committed an earlier edit, so use the final durable snapshot.
+        final saved =
+            jsonDecode(_preferences.getString(_providerConfigsKey) ?? '{}')
+                as Map;
+        var restored = false;
+        for (final failed in _failedProviderSaves.entries) {
+          if (!identical(_providerConfigs[failed.key], failed.value)) continue;
+          final entry = saved[failed.key];
+          if (entry is Map<String, dynamic>) {
+            _providerConfigs[failed.key] = ProviderConfig.fromJson(entry);
+          } else {
+            _providerConfigs.remove(failed.key);
+          }
+          restored = true;
+        }
+        _failedProviderSaves.clear();
+        if (restored && hasListeners) notifyListeners();
+      }
+    }
   }
 
   Future<void> setBalanceRefreshInterval(int minutes) async {
@@ -3973,10 +4148,8 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setBool(_suggestionGenerationEnabledKey, false);
       changed = true;
     }
-    if (_compressModelProvider == providerKey) {
-      _compressModelProvider = null;
-      _compressModelId = null;
-      await prefs.remove(_compressModelKey);
+    if (compressModelProvider == providerKey) {
+      await resetCompressModel();
       changed = true;
     }
     if (_memoryModelProvider == providerKey) {
@@ -4041,10 +4214,8 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setBool(_suggestionGenerationEnabledKey, false);
       changed = true;
     }
-    if (_compressModelProvider == providerKey && _compressModelId == modelId) {
-      _compressModelProvider = null;
-      _compressModelId = null;
-      await prefs.remove(_compressModelKey);
+    if (compressModelProvider == providerKey && compressModelId == modelId) {
+      await resetCompressModel();
       changed = true;
     }
     if (_memoryModelProvider == providerKey && _memoryModelId == modelId) {
@@ -4122,10 +4293,8 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.remove(_suggestionModelKey);
       await prefs.setBool(_suggestionGenerationEnabledKey, false);
     }
-    if (_compressModelProvider == key) {
-      _compressModelProvider = null;
-      _compressModelId = null;
-      await prefs.remove(_compressModelKey);
+    if (compressModelProvider == key) {
+      await resetCompressModel();
     }
     if (_memoryModelProvider == key) {
       _memoryModelProvider = null;
@@ -4133,6 +4302,9 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.remove(_memoryModelKey);
     }
 
+    if (_collapsedModelSelectorGroups.contains(key)) {
+      await setModelSelectorGroupsCollapsed([key], collapsed: false);
+    }
     // Remove pinned models for this provider
     final beforePinned = _pinnedModels.length;
     _pinnedModels.removeWhere((entry) => entry.startsWith('$key::'));
@@ -4156,6 +4328,43 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Set<String?> _collapsedModelSelectorGroups = const {};
+  Set<String?> get collapsedModelSelectorGroups =>
+      _collapsedModelSelectorGroups;
+
+  bool _isModelSelectorGroup(String? key) =>
+      key == null ||
+      _providerConfigs.containsKey(key) ||
+      _builtInProviderKeys.contains(key);
+
+  Future<void> setModelSelectorGroupsCollapsed(
+    Iterable<String?> groups, {
+    required bool collapsed,
+  }) {
+    final next = Set.of(_collapsedModelSelectorGroups);
+    if (collapsed) {
+      next.addAll(groups.where(_isModelSelectorGroup));
+    } else {
+      next.removeAll(groups);
+    }
+    // The open picker rebuilds itself. A global notification would rebuild its catalog.
+    _collapsedModelSelectorGroups = UnmodifiableSetView(next);
+    return _persistCollapsedModelSelectorGroups();
+  }
+
+  Future<void> _persistCollapsedModelSelectorGroups() async {
+    try {
+      await _preferences.setStringList(
+        BusinessKeyRegistry.modelSelectorCollapsedGroupsKey,
+        [for (final key in _collapsedModelSelectorGroups) key ?? ''],
+      );
+    } catch (error) {
+      debugPrint(
+        '[SettingsProvider] Could not save model selector groups: $error',
+      );
+    }
+  }
+
   // Favorites (pinned models)
   final Set<String> _pinnedModels = <String>{};
   Set<String> get pinnedModels => Set.unmodifiable(_pinnedModels);
@@ -4171,6 +4380,27 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = _preferences;
     await prefs.setStringList(_pinnedModelsKey, _pinnedModels.toList());
+  }
+
+  /// Reorders the displayed favorites in their existing slots. Favorites hidden
+  /// by the picker's provider, model type or capability filter keep their place.
+  Future<void> reorderPinnedModels(List<String> visibleOrder) async {
+    final visible = visibleOrder.toSet();
+    if (visible.length != visibleOrder.length ||
+        !_pinnedModels.containsAll(visible)) {
+      return;
+    }
+    var index = 0;
+    final ordered = [
+      for (final key in _pinnedModels)
+        if (visible.contains(key)) visibleOrder[index++] else key,
+    ];
+    if (listEquals(ordered, _pinnedModels.toList())) return;
+    _pinnedModels
+      ..clear()
+      ..addAll(ordered);
+    notifyListeners();
+    await _preferences.setStringList(_pinnedModelsKey, ordered);
   }
 
   // Selected model for chat
@@ -4806,12 +5036,21 @@ Requirements:
   CompressionConfig _compressionDefaults = const CompressionConfig();
   CompressionConfig get compressionDefaults => _compressionDefaults;
   Future<void> setCompressionDefaults(CompressionConfig value) async {
-    await _preferences.setString(
-      _compressionDefaultsKey,
-      jsonEncode(value.toJson()),
-    );
+    final previous = _compressionDefaults;
     _compressionDefaults = value;
     notifyListeners();
+    try {
+      await _preferences.setMany({
+        _compressionDefaultsKey: jsonEncode(value.toJson(includeMode: false)),
+        _compressionModeKey: value.mode.name,
+      });
+    } catch (_) {
+      if (identical(_compressionDefaults, value)) {
+        _compressionDefaults = previous;
+        notifyListeners();
+      }
+      rethrow;
+    }
   }
 
   String _compressPrompt = defaultCompressPrompt;
@@ -6429,6 +6668,19 @@ Requirements:
     );
   }
 
+  bool _macosDockIconFollowsAppearance = false;
+  bool get macosDockIconFollowsAppearance => _macosDockIconFollowsAppearance;
+  Future<void> setMacosDockIconFollowsAppearance(bool value) async {
+    if (_macosDockIconFollowsAppearance == value) return;
+    _macosDockIconFollowsAppearance = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(
+      BusinessKeyRegistry.macosDockIconFollowsAppearanceKey,
+      value,
+    );
+  }
+
   bool _linuxHideTitleBar = false;
   bool get linuxHideTitleBar => _linuxHideTitleBar;
   Future<void> setLinuxHideTitleBar(bool value) async {
@@ -6639,6 +6891,18 @@ Requirements:
         for (final block in layout.order) block.id,
       ],
     });
+  }
+
+  bool _centerMobileSidebarSearch = false;
+  bool get centerMobileSidebarSearch => _centerMobileSidebarSearch;
+  Future<void> setCenterMobileSidebarSearch(bool value) async {
+    if (value == _centerMobileSidebarSearch) return;
+    _centerMobileSidebarSearch = value;
+    notifyListeners();
+    await _preferences.setBool(
+      BusinessKeyRegistry.mobileSidebarCenterSearchKey,
+      value,
+    );
   }
 
   Map<SidebarEntry, SidebarVisibility> _mobileSidebarEntries =
@@ -6991,6 +7255,7 @@ Requirements:
     copy._balanceRefreshInterval = _balanceRefreshInterval;
     copy._balanceRefreshOnReply = _balanceRefreshOnReply;
     copy._pinnedModels.addAll(_pinnedModels);
+    copy._collapsedModelSelectorGroups = _collapsedModelSelectorGroups;
     copy._currentModelProvider = _currentModelProvider;
     copy._currentModelId = _currentModelId;
     copy._perChatModelEnabled = _perChatModelEnabled;
@@ -7111,6 +7376,7 @@ Requirements:
     copy._autoCheckAppUpdates = _autoCheckAppUpdates;
     copy._keepSidebarOpenOnAssistantTap = _keepSidebarOpenOnAssistantTap;
     copy._mobileSidebarLayout = _mobileSidebarLayout;
+    copy._centerMobileSidebarSearch = _centerMobileSidebarSearch;
     copy._mobileSidebarEntries = _mobileSidebarEntries;
     copy._desktopRailEntries = _desktopRailEntries;
     copy._mediaEntrySeen = _mediaEntrySeen;
@@ -7156,6 +7422,7 @@ Requirements:
     copy._collapseLongUserMessageChars = _collapseLongUserMessageChars;
     copy._desktopAutoSwitchTopics = _desktopAutoSwitchTopics;
     copy._linuxHideTitleBar = _linuxHideTitleBar;
+    copy._macosDockIconFollowsAppearance = _macosDockIconFollowsAppearance;
     copy._desktopShowWindowPinButton = _desktopShowWindowPinButton;
     copy._desktopAutostartEnabled = _desktopAutostartEnabled;
     copy._desktopAutostartSupported = _desktopAutostartSupported;
@@ -7456,19 +7723,37 @@ class ProviderConfig {
   // multiple logical models can share the same backend model with different params.
   // {'<key>': {'apiModelId': String?, 'name': String?, 'type': 'chat'|'embedding', 'input': ['text','image'], 'output': [...], 'abilities': ['tool','reasoning']}}
   final Map<String, dynamic> modelOverrides;
+  final int? defaultContextWindow;
+  final Map<String, int> learnedContextWindows;
+
+  String contextWindowRoute(String modelId, {String? apiId}) {
+    final route = forModelProtocol(modelId);
+    final raw = modelOverrides[modelId];
+    final upstream =
+        apiId ??
+        (raw is Map ? ModelSpecOverride.fromJson(raw).apiModelId : null) ??
+        modelId;
+    return jsonEncode([
+      route.baseUrl,
+      route.chatPath,
+      route.providerType?.name,
+      route.useResponseApi,
+      route.location,
+      route.projectId,
+      upstream,
+    ]);
+  }
+
   final RequestBudgetOverrides requestBudget;
 
-  RequestBudget get defaultRequestBudget =>
-      classify(id, explicitType: providerType) == ProviderKind.google
-      ? RequestBudget.google
-      : const RequestBudget();
+  RequestBudget get effectiveRequestBudget =>
+      requestBudget.applyTo(const RequestBudget());
 
   RequestBudget requestBudgetForModel(String modelId) {
-    final config = forModelProtocol(modelId);
     final override = modelOverrides[modelId];
     return RequestBudgetOverrides.fromJson(
       override is Map ? override['requestBudget'] : null,
-    ).applyTo(requestBudget.applyTo(config.defaultRequestBudget));
+    ).applyTo(effectiveRequestBudget);
   }
 
   // Per-provider custom request overrides.
@@ -7582,6 +7867,8 @@ class ProviderConfig {
     this.models = const [],
     this.disabledModels = const {},
     this.modelOverrides = const {},
+    this.defaultContextWindow,
+    this.learnedContextWindows = const {},
     this.requestBudget = const RequestBudgetOverrides(),
     this.customHeaders = const <Map<String, String>>[],
     this.customBody = const <Map<String, String>>[],
@@ -7648,6 +7935,8 @@ class ProviderConfig {
     List<String>? models,
     Set<String>? disabledModels,
     Map<String, dynamic>? modelOverrides,
+    Object? defaultContextWindow = _sentinel,
+    Map<String, int>? learnedContextWindows,
     RequestBudgetOverrides? requestBudget,
     List<Map<String, String>>? customHeaders,
     List<Map<String, String>>? customBody,
@@ -7707,6 +7996,10 @@ class ProviderConfig {
     models: models ?? this.models,
     disabledModels: disabledModels ?? this.disabledModels,
     modelOverrides: modelOverrides ?? this.modelOverrides,
+    defaultContextWindow: identical(defaultContextWindow, _sentinel)
+        ? this.defaultContextWindow
+        : defaultContextWindow as int?,
+    learnedContextWindows: learnedContextWindows ?? this.learnedContextWindows,
     requestBudget: requestBudget ?? this.requestBudget,
     customHeaders: customHeaders ?? this.customHeaders,
     customBody: customBody ?? this.customBody,
@@ -7748,6 +8041,10 @@ class ProviderConfig {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    if (defaultContextWindow != null)
+      'defaultContextWindow': defaultContextWindow,
+    if (learnedContextWindows.isNotEmpty)
+      'learnedContextWindows': learnedContextWindows,
     'enabled': enabled,
     'name': name,
     'apiKey': apiKey,
@@ -7846,6 +8143,15 @@ class ProviderConfig {
         const [],
     disabledModels:
         (json['disabledModels'] as List?)?.cast<String>().toSet() ?? const {},
+    defaultContextWindow: (json['defaultContextWindow'] as int? ?? 0) > 0
+        ? json['defaultContextWindow'] as int
+        : null,
+    learnedContextWindows: {
+      for (final e
+          in (json['learnedContextWindows'] as Map? ?? const {}).entries)
+        if (e.key is String && e.value is int && (e.value as int) > 0)
+          e.key as String: e.value as int,
+    },
     modelOverrides:
         (json['modelOverrides'] as Map?)?.map(
           (k, v) => MapEntry(k.toString(), v),
@@ -7951,6 +8257,7 @@ class ProviderConfig {
     if (k.contains('sta1n')) return 'https://sta1n.ai/v1';
     if (k.contains('10dian')) return 'https://api.10dianai.com/v1';
     if (k == 'sean ai') return 'https://speed.toter.me/v1';
+    if (k == 'x6.ai') return 'https://api.x6.ai/v1';
     if (k == 'mumu api') return 'https://api.mutoken.top/v1';
     if (k == '芯云') return 'https://xinyuntoken.com/v1';
     if (k.contains('随想')) return 'https://sui-xiang.com/v1';
@@ -8127,7 +8434,7 @@ class ProviderConfig {
               '入梦 Flash',
             ],
             'fal' => falModels.keys.toList(),
-            'modelscope' => modelScopeCreationModels,
+            'modelscope' => ModelScopeRegion.china.creationModels,
             'replicate' => [
               for (final model in ReplicateMediaModel.values) model.id,
             ],

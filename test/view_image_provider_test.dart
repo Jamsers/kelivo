@@ -388,7 +388,7 @@ void main() {
   for (final api in _Api.values) {
     for (final stream in [false, true]) {
       test(
-        '${api.name} stream=$stream keeps file viewing without redundant recall for visible images',
+        '${api.name} stream=$stream keeps the selected image tools stable across rounds',
         () async {
           final file = File('${imageRoot.path}/images/mcp_img_recall.png');
           await file.writeAsBytes(
@@ -474,13 +474,10 @@ void main() {
             ).toList();
             expect(chunks.isGenerationDone, isTrue);
             expect(requests, hasLength(2));
-            expect(
-              jsonEncode(requests.first['tools']),
-              isNot(contains('image_id')),
-            );
+            expect(requests.last['tools'], requests.first['tools']);
             expect(
               jsonEncode(requests.last['tools']).contains('image_id'),
-              isFalse,
+              allowRecall,
             );
             expect(_imagePayloads(requests.last), isNotEmpty);
             expect(context.images, isNotEmpty);
@@ -512,7 +509,7 @@ void main() {
 
   for (final api in _Api.values) {
     test(
-      '${api.name} preserves the original mixed Markdown request before eviction',
+      '${api.name} preserves the original mixed Markdown request by default',
       () async {
         final png = img.encodePng(img.Image(width: 4, height: 4));
         final file = File('${imageRoot.path}/images/attachment.png');
@@ -669,7 +666,10 @@ void main() {
           final baselineMessages = (jsonDecode(jsonEncode(messages)) as List)
               .cast<Map<String, dynamic>>();
           final imageContext = RequestImageContext(
-            settings: const ImageContextSettings(automatic: true),
+            settings: const ImageContextSettings(
+              automatic: true,
+              historyImageLimit: 13,
+            ),
             images: RequestImageContext.collect([user, old]),
             latestUserId: user.id,
             targetMessageId: 'active',
@@ -753,8 +753,8 @@ void main() {
           );
           expect(
             _imagePayloads(requests[1]).length,
-            5,
-            reason: 'one user attachment and four tool observations',
+            11,
+            reason: 'one user attachment and ten tool observations',
           );
           for (final body in requests) {
             expect(jsonEncode(body), isNot(contains('kelivo-image-ref:')));
@@ -763,7 +763,7 @@ void main() {
               expect(jsonEncode(body), contains('old text $i'));
             }
           }
-          expect('omitted'.allMatches(jsonEncode(requests[1])).length, 9);
+          expect('omitted'.allMatches(jsonEncode(requests[1])).length, 3);
           await ChatApiService.sendMessageStream(
             config: config,
             modelId: model,

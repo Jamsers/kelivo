@@ -40,6 +40,34 @@ import 'tokendance_media_protocol.dart';
 class MediaAdapterResolver {
   const MediaAdapterResolver();
 
+  static String? protocolName(MediaAdapter? adapter, String modelId) =>
+      switch (adapter) {
+        OpenAiVideosAdapter() => 'OpenAI Videos',
+        OpenAiImagesAdapter() => MediaApiProtocol.openAiImage.label,
+        ChatCompletionImagesAdapter() => MediaApiProtocol.chatImage.label,
+        ArkImagesAdapter() => MediaApiProtocol.arkImage.label,
+        ArkVideoAdapter() => MediaApiProtocol.arkVideo.label,
+        GeminiImagesAdapter()
+            when GeminiImagesAdapter.isImagen(geminiMediaName(modelId)) =>
+          'Imagen predict',
+        GeminiImagesAdapter() => MediaApiProtocol.geminiImage.label,
+        GeminiOmniVideoAdapter() => MediaApiProtocol.geminiVideo.label,
+        VeoVideoAdapter() => 'Google Veo',
+        DashScopeImagesAdapter() || DashScopeVideoAdapter() => 'DashScope',
+        ModelScopeImagesAdapter() || ModelScopeVideoAdapter() => 'ModelScope',
+        SiliconFlowImagesAdapter() ||
+        SiliconFlowVideoAdapter() => 'SiliconFlow',
+        NewApiVideoAdapter() => MediaApiProtocol.newApiVideo.label,
+        OpenRouterMediaAdapter() => 'OpenRouter',
+        ReplicateMediaAdapter() => 'Replicate',
+        FalMediaAdapter() => 'fal',
+        KlingGatewayAdapter() => 'Kling',
+        MiniMaxVideoAdapter() => 'MiniMax',
+        ZaiImagesAdapter() || ZaiVideoAdapter() => 'Z.AI',
+        XaiImageAdapter() || XaiVideoAdapter() => 'xAI',
+        _ => null,
+      };
+
   MediaAdapter? resolve(
     ProviderConfig provider,
     MediaMode mode, {
@@ -285,8 +313,9 @@ class MediaAdapterResolver {
     ProviderConfig provider,
     String modelId,
   ) {
-    final raw = provider.modelOverrides[modelId];
-    return MediaModelOverrides.fromJson(raw is Map ? raw['media'] : null);
+    return MediaModelOverrides.fromModelOverride(
+      provider.modelOverrides[modelId],
+    );
   }
 
   bool hasModelData(
@@ -301,7 +330,8 @@ class MediaAdapterResolver {
       modelId: modelId,
       protocol: protocol,
     );
-    if (TokenDanceMediaProtocol.isHost(Uri.tryParse(provider.baseUrl)?.host)) {
+    final host = Uri.tryParse(provider.baseUrl)?.host;
+    if (TokenDanceMediaProtocol.isHost(host)) {
       return adapter != null;
     }
     final upstream = apiModelId(provider, modelId).toLowerCase();
@@ -316,8 +346,7 @@ class MediaAdapterResolver {
     return switch (adapter) {
       FalMediaAdapter() =>
         FalMediaAdapter.knownModel(provider, modelId) != null,
-      OpenAiImagesAdapter() =>
-        id.startsWith('gpt-image-') || id.startsWith('dall-e-'),
+      OpenAiImagesAdapter() => OpenAiImagesAdapter.hasModelData(id),
       OpenAiVideosAdapter() => id.startsWith('sora-'),
       KlingGatewayAdapter() || MiniMaxVideoAdapter() => true,
       OpenRouterMediaAdapter(:final model) => model != null,
@@ -328,8 +357,11 @@ class MediaAdapterResolver {
       ReplicateMediaAdapter() ||
       ZaiImagesAdapter() ||
       ZaiVideoAdapter() => true,
-      ModelScopeImagesAdapter() || ModelScopeVideoAdapter() =>
-        modelScopeCreationModels.any((model) => model.toLowerCase() == id),
+      ModelScopeImagesAdapter() =>
+        ModelScopeImageModel.find(id, host: host)?.maxReferences != null,
+      ModelScopeVideoAdapter() =>
+        (ModelScopeRegion.forHost(host) ?? ModelScopeRegion.china).videoModels
+            .any((model) => model.toLowerCase() == id),
       VeoVideoAdapter() => id.startsWith('veo-'),
       ArkImagesAdapter() =>
         id.contains('seedream-') || id.contains('seededit-'),

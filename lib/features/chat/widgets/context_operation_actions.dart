@@ -600,7 +600,7 @@ Future<void> showContextCompressionMenu(
   final l10n = AppLocalizations.of(context)!;
   final failed = !task.active;
   final details = task.error != null
-      ? compressionErrorLabel(l10n, task.error!)
+      ? compressionFailureLabel(l10n, task)
       : failed
       ? compressionStatusLabel(l10n, task)
       : task.totalParts == 0
@@ -639,6 +639,7 @@ Future<void> showContextCompressionMenu(
         native: task.options.native,
         onRetry: onRetry,
         onAdjust: onAdjust,
+        resumable: task.checkpoint != null,
       ))
         ActionSheetItem(
           icon: action.onTap == onRetry
@@ -699,10 +700,7 @@ Future<void> showCompressionErrorDetails(BuildContext context, String error) =>
             Text(AppLocalizations.of(context)!.ttsServicesDialogErrorTitle),
           Flexible(
             child: SingleChildScrollView(
-              child: CompressionErrorNotice(
-                error: error,
-                initiallyExpanded: true,
-              ),
+              child: CompressionErrorNotice(error: error, showOriginal: true),
             ),
           ),
           IosTextButton(

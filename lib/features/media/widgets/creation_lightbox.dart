@@ -21,6 +21,8 @@ import 'package:super_drag_and_drop/super_drag_and_drop.dart' as drag;
 
 import '../../../core/database/app_database.dart';
 import '../../../core/services/native_file_save.dart';
+import '../../../shared/utils/save_file_picker.dart';
+import '../../../utils/svg_image_provider.dart';
 import '../../../core/models/media_creation.dart';
 import '../../../core/services/media/media_models.dart';
 import '../../../core/services/media/media_request.dart';
@@ -595,6 +597,9 @@ class _CreationLightboxState extends State<_CreationLightbox> {
               draftTopicId: widget.draftTopicId,
               includePrimary: compactTools,
               onEdit: _toggleEdit,
+              canReuseSettings:
+                  widget.draftTopicId != null || widget.canOpenTopic,
+              onSettingsReused: () => Navigator.of(context).pop(),
               onUseAsReference: () {
                 if (widget.fromChat) {
                   Navigator.of(context).pop();
@@ -1455,12 +1460,26 @@ List<ActionSheetItem> _artworkActions(
   required String? draftTopicId,
   required VoidCallback onEdit,
   required VoidCallback onDelete,
+  bool canReuseSettings = true,
+  VoidCallback? onSettingsReused,
   VoidCallback? onSendToChat,
   VoidCallback? onUseAsReference,
 }) {
   final l10n = AppLocalizations.of(context)!;
   final image = item.mode == MediaMode.image;
+  final batch = media.batch(item.batchId);
   return [
+    if (image &&
+        canReuseSettings &&
+        batch != null &&
+        batch.mode == MediaMode.image)
+      creationReuseSettingsAction(
+        context,
+        media,
+        batch,
+        draftTopicId,
+        onApplied: onSettingsReused,
+      ),
     if (includePrimary) ...[
       if (media.editingModel(item) != null)
         ActionSheetItem(
@@ -1490,7 +1509,7 @@ List<ActionSheetItem> _artworkActions(
         label: l10n.creationCopyImage,
         onTap: () => _copyArtwork(context, item),
       ),
-    if (media.batch(item.batchId) case final batch?)
+    if (batch != null)
       ActionSheetItem(
         icon: Lucide.Copy,
         label: l10n.creationCopyPrompt,
@@ -1528,6 +1547,51 @@ List<ActionSheetItem> _artworkActions(
       onTap: onDelete,
     ),
   ];
+}
+
+ActionSheetItem creationReuseSettingsAction(
+  BuildContext context,
+  MediaCreationController media,
+  GenerationBatchRow batch,
+  String? topicId, {
+  VoidCallback? onApplied,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  return ActionSheetItem(
+    icon: Lucide.SlidersHorizontal,
+    label: l10n.creationReuseSettings,
+    onTap: () => _runArtworkAction(context, () async {
+      final (:skippedReferences, :undo) = media.reuseImageSettings(
+        topicId,
+        batch.id,
+      );
+      if (undo != null || skippedReferences > 0) {
+        final navigator = Navigator.of(context, rootNavigator: true);
+        showAppSnackBar(
+          context,
+          type: skippedReferences > 0
+              ? NotificationType.warning
+              : NotificationType.info,
+          message: skippedReferences > 0
+              ? l10n.creationReuseSkippedReferences(skippedReferences)
+              : l10n.creationReuseDraftReplaced,
+          duration: Duration(seconds: undo == null ? 3 : 6),
+          actionLabel: undo == null ? null : l10n.creationReuseUndo,
+          onAction: undo == null
+              ? null
+              : () {
+                  if (!undo() && navigator.mounted) {
+                    showAppSnackBar(
+                      navigator.context,
+                      message: l10n.creationReuseUndoUnavailable,
+                    );
+                  }
+                },
+        );
+      }
+      onApplied?.call();
+    }),
+  );
 }
 
 Future<void> _runArtworkAction(
@@ -1574,7 +1638,9 @@ Future<void> saveCreationArtwork(
   required bool desktop,
 }) => _runArtworkAction(context, () async {
   final path = _filePath(item);
-  if (desktop) {
+  if (item.mime == 'image/svg+xml') {
+    if (await saveHostFileWithPicker(file: File(path)) == null) return;
+  } else if (desktop) {
     final target = await FilePicker.platform.saveFile(
       fileName: p.basename(path),
     );
@@ -1609,6 +1675,7 @@ Future<void> _copyArtwork(BuildContext context, GenerationItemRow item) =>
         'image/jpeg' => Formats.jpeg,
         'image/webp' => Formats.webp,
         'image/gif' => Formats.gif,
+        'image/svg+xml' => Formats.svg,
         _ => Formats.png,
       };
       await clipboard.write([DataWriterItem()..add(format(bytes))]);
@@ -1744,17 +1811,19 @@ class CreationFileImage extends StatelessWidget {
         return Image(
           key: ValueKey(('creation-raster', file)),
           gaplessPlayback: true,
-          image: SafeResizeImage.wrap(
-            FileImage(File(file)),
-            width: width,
-            height: height,
-            fit: fit == BoxFit.cover
-                ? SafeResizeFit.cover
-                : SafeResizeFit.contain,
-            maxSourcePixels: maxCreationSourcePixels,
-            maxEdge: 4096,
-            maxPixels: viewer ? 12 * 1024 * 1024 : 2 * 1024 * 1024,
-          ),
+          image: isSvgImageSource(file)
+              ? SvgImageProvider(file)
+              : SafeResizeImage.wrap(
+                  FileImage(File(file)),
+                  width: width,
+                  height: height,
+                  fit: fit == BoxFit.cover
+                      ? SafeResizeFit.cover
+                      : SafeResizeFit.contain,
+                  maxSourcePixels: maxCreationSourcePixels,
+                  maxEdge: 4096,
+                  maxPixels: viewer ? 12 * 1024 * 1024 : 2 * 1024 * 1024,
+                ),
           frameBuilder: MediaQuery.disableAnimationsOf(context)
               ? null
               : (context, child, frame, synchronous) {

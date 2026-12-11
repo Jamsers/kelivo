@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show TextEditingController;
 import 'package:dart_quill_delta/dart_quill_delta.dart' as quill;
 import 'package:re_editor/re_editor.dart';
+import 'android_cursor_anchor.dart';
 import 'compact_edit.dart';
 import 'text_changes.dart';
 
@@ -123,10 +124,7 @@ class NativeMessageInput with TextInputControl {
   FutureOr<void> Function(KeyboardInsertedContent content)? onContent;
   static final _commandZone = Object();
   int _commandsExecuting = 0;
-  Map<String, Object> _hardware = const {
-    'enter': 'newline',
-    'commands': <String>[],
-  };
+  List<String> _hardwareCommands = const [];
   int _nextCommand = 0;
   final _commands = <int, Completer<void>>{};
 
@@ -167,17 +165,11 @@ class NativeMessageInput with TextInputControl {
     }
   }
 
-  Future<void> configureHardware({
-    required String enter,
-    required List<String> commands,
-  }) async {
-    if (_hardware['enter'] == enter &&
-        listEquals(_hardware['commands'] as List<String>, commands)) {
-      return;
-    }
-    _hardware = {'enter': enter, 'commands': commands};
+  Future<void> configureHardware(List<String> commands) async {
+    if (listEquals(_hardwareCommands, commands)) return;
+    _hardwareCommands = commands;
     if (nativeValue != null && !_closed) {
-      await command('hardware', {'configuration': _hardware});
+      await command('hardware', {'commands': commands});
     }
   }
 
@@ -299,6 +291,11 @@ class NativeMessageInput with TextInputControl {
       _closed = _closing = false;
       _closeFuture = null;
     }
+    AndroidCursorAnchor.attach(
+      session,
+      client,
+      editingValue: () => _projectedValue,
+    );
     if (nativeValue != null && configuration != previousConfiguration) {
       unawaited(
         command('configure', {'configuration': configuration.toJson()}),
@@ -338,6 +335,7 @@ class NativeMessageInput with TextInputControl {
     refreshNavigationLayout();
     _captureDocumentCallbacks();
     _showTimer?.cancel();
+    AndroidCursorAnchor.detach(session);
     this.client = null;
     // Ending an IME attachment is not destruction of its document. Accepted
     // edits still update the independent value and the surviving app model.
@@ -506,7 +504,7 @@ class NativeMessageInput with TextInputControl {
       unawaited(
         command('open', {
           'configuration': _configuration!.toJson(),
-          'hardware': _hardware,
+          'commands': _hardwareCommands,
           'text': value.text,
           'base': value.selection.baseOffset,
           'extent': value.selection.extentOffset,

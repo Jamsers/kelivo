@@ -1,3 +1,4 @@
+import 'package:Kelivo/core/database/business_preferences.dart';
 import 'package:Kelivo/core/models/sidebar_layout.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,7 @@ void main() {
       SidebarEntry.media: SidebarVisibility.show,
       SidebarEntry.history: SidebarVisibility.hidden,
       SidebarEntry.translate: SidebarVisibility.show,
+      SidebarEntry.favorites: SidebarVisibility.hidden,
       SidebarEntry.search: SidebarVisibility.more,
     };
     final restored = decodeSidebarEntries(
@@ -60,11 +62,33 @@ void main() {
     ]);
     expect(sidebarEntriesWithVisibility(restored, SidebarVisibility.hidden), [
       SidebarEntry.history,
+      SidebarEntry.favorites,
     ]);
     expect(sidebarEntriesWithVisibility(restored, SidebarVisibility.show), [
       SidebarEntry.media,
       SidebarEntry.translate,
     ]);
+  });
+
+  test('a saved layout gains an entry introduced after it was saved', () {
+    final restored = decodeSidebarEntries(
+      encodeSidebarEntries(const {
+        SidebarEntry.translate: SidebarVisibility.show,
+        SidebarEntry.history: SidebarVisibility.hidden,
+        SidebarEntry.media: SidebarVisibility.more,
+      }),
+      defaultMobileSidebarEntries,
+    );
+    // Favorites takes its default visibility, ahead of the entry it
+    // precedes by default.
+    expect(restored.keys, [
+      SidebarEntry.favorites,
+      SidebarEntry.translate,
+      SidebarEntry.history,
+      SidebarEntry.media,
+    ]);
+    expect(restored[SidebarEntry.favorites], SidebarVisibility.show);
+    expect(restored[SidebarEntry.history], SidebarVisibility.hidden);
   });
 
   test('preset changes retain visibility and preferences reload', () async {
@@ -73,6 +97,7 @@ void main() {
     final settings = SettingsProvider(harness.preferences);
     await settings.loaded;
     expect(settings.mobileSidebarLayout.preset, SidebarPreset.current);
+    expect(settings.centerMobileSidebarSearch, isFalse);
     expect(settings.hideSidebarSingleAssistant, isFalse);
     expect(settings.showSidebarCustomizeInMore, isTrue);
 
@@ -80,17 +105,20 @@ void main() {
       SidebarEntry.translate: SidebarVisibility.more,
       SidebarEntry.media: SidebarVisibility.show,
       SidebarEntry.history: SidebarVisibility.hidden,
+      SidebarEntry.favorites: SidebarVisibility.show,
     };
     await settings.setMobileSidebarEntries(entries);
+    await settings.setCenterMobileSidebarSearch(true);
     await settings.setMobileSidebarLayout(SidebarPreset.allAtTop.layout);
     await settings.setHideSidebarSingleAssistant(true);
     await settings.setShowSidebarCustomizeInMore(false);
     settings.dispose();
 
-    final reopened = SettingsProvider(harness.preferences);
+    final reopened = SettingsProvider(BusinessPreferences(harness.repository));
     addTearDown(reopened.dispose);
     await reopened.loaded;
     expect(reopened.mobileSidebarLayout.preset, SidebarPreset.allAtTop);
+    expect(reopened.centerMobileSidebarSearch, isTrue);
     expect(reopened.mobileSidebarEntries, entries);
     expect(reopened.mobileSidebarEntries.keys, orderedEquals(entries.keys));
     expect(reopened.hideSidebarSingleAssistant, isTrue);

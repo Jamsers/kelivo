@@ -14,6 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'dart:async';
+
+import 'features/safe_launch/safe_launch.dart';
+import 'features/safe_launch/safe_launch_page.dart';
 import 'dart:ui' show AppExitResponse;
 import 'l10n/app_localizations.dart';
 import 'features/home/pages/home_page.dart';
@@ -29,6 +32,7 @@ import 'core/services/linux_window_service.dart';
 import 'desktop/desktop_tray_controller.dart';
 import 'desktop/windows_paste_fix.dart';
 import 'shared/text_input/android_ime_selection.dart';
+import 'shared/text_input/desktop_ime_connection.dart';
 // import 'package:logging/logging.dart' as logging;
 // Theme is now managed in SettingsProvider
 import 'theme/theme_factory.dart';
@@ -42,6 +46,7 @@ import 'core/providers/mcp_provider.dart';
 import 'core/providers/tts_provider.dart';
 import 'core/providers/asr_provider.dart';
 import 'core/providers/assistant_provider.dart';
+import 'core/providers/message_favorites_provider.dart';
 import 'features/search/controllers/conversation_search_controller.dart';
 import 'core/providers/tag_provider.dart';
 import 'core/providers/update_provider.dart';
@@ -240,8 +245,20 @@ void _wireWorkspaceServices(BuildContext ctx) {
 Future<void> main(List<String> arguments) async {
   await runZoned(
     () async {
+      SafeLaunchStartup? safeStartup;
+      void showSafeMenu(SafeLaunchStartup startup) =>
+          runApp(SafeLaunchApp(startup: startup));
+
       try {
         WidgetsFlutterBinding.ensureInitialized();
+        if (PlatformUtils.isMobile) {
+          await SafeLaunchShortcut.install();
+          if (SafeLaunchShortcut.takePending()) {
+            final startup = safeStartup = SafeLaunchStartup();
+            showSafeMenu(startup);
+            await startup.requested;
+          }
+        }
         // Balance polling follows the badge's visibility after each frame.
         VisibilityDetectorController.instance.updateInterval = Duration.zero;
         await DesktopStartupService.prepareLaunch(arguments);
@@ -267,6 +284,7 @@ Future<void> main(List<String> arguments) async {
         }
         final appDataDirectory = await AppDirectories.getAppDataDirectory();
         final upgradeProgress = _DatabaseUpgradePresentation();
+        final onUpgrade = safeStartup == null ? upgradeProgress.show : null;
         final retained = await AppDirectories.documentsDirectoryFor(
           appDataDirectory,
         );
@@ -275,15 +293,17 @@ Future<void> main(List<String> arguments) async {
             await PrivateDataStorage.prepare(
               source: retained,
               target: appDataDirectory,
-              onUpgradeStage: upgradeProgress.show,
-              onCopying: () => runApp(
-                _StartupProgressApp.restore(
-                  progress: ValueNotifier<RestoreStartupProgress>((
-                    stage: RestoreStartupStage.protectingData,
-                    detail: null,
-                  )),
-                ),
-              ),
+              onUpgradeStage: onUpgrade,
+              onCopying: safeStartup != null
+                  ? null
+                  : () => runApp(
+                      _StartupProgressApp.restore(
+                        progress: ValueNotifier<RestoreStartupProgress>((
+                          stage: RestoreStartupStage.protectingData,
+                          detail: null,
+                        )),
+                      ),
+                    ),
             );
             upgradeProgress.finish();
           } catch (error, stackTrace) {
@@ -318,7 +338,7 @@ Future<void> main(List<String> arguments) async {
                 detail: null,
               ))
             : null;
-        if (restoreProgress != null) {
+        if (restoreProgress != null && safeStartup == null) {
           await _showStartupWindow();
           runApp(_StartupProgressApp.restore(progress: restoreProgress));
         }
@@ -334,9 +354,7 @@ Future<void> main(List<String> arguments) async {
                   appDataDirectory: appDataDirectory,
                   businessLease: businessLease,
                   diagnostics: restoreDiagnostics,
-                  onUpgradeStage: restoreProgress == null
-                      ? upgradeProgress.show
-                      : null,
+                  onUpgradeStage: restoreProgress == null ? onUpgrade : null,
                   onStage: restoreProgress == null
                       ? null
                       : (stage) => restoreProgress.value = (
@@ -379,7 +397,9 @@ Future<void> main(List<String> arguments) async {
             );
             if (retry == null) return;
             await retry.future;
-            if (restoreProgress != null) {
+            if (safeStartup != null) {
+              showSafeMenu(safeStartup);
+            } else if (restoreProgress != null) {
               restoreProgress.value = (
                 stage: RestoreStartupStage.checkingBackup,
                 detail: null,
@@ -426,7 +446,7 @@ Future<void> main(List<String> arguments) async {
               recoverInterruptedUpgrade: (directory) =>
                   DatabaseInstallationGate.recoverPreMigrationBackups(
                     directory,
-                    onUpgradeStage: upgradeProgress.show,
+                    onUpgradeStage: onUpgrade,
                   ),
             );
             if (migrationDecision.needsMigration) {
@@ -446,7 +466,7 @@ Future<void> main(List<String> arguments) async {
             final installationReceipt =
                 await DatabaseInstallationGate.ensureReady(
                   appDataDirectory: appDataDirectory,
-                  onUpgradeStage: upgradeProgress.show,
+                  onUpgradeStage: onUpgrade,
                   allowDatabaseIdentityChange:
                       restoreOutcome?.selectedComponents.contains(
                         RestoreComponent.database,
@@ -481,6 +501,7 @@ Future<void> main(List<String> arguments) async {
                   await BusinessStartupGate.migrateAndLoad(
                     repository: databaseLease.businessRepository,
                     legacyPreferences: legacyPreferences,
+                    loadPreferences: safeStartup == null,
                   );
               if (Platform.isWindows) {
                 await BackupPartials.installationId(loadedBusinessPreferences);
@@ -539,42 +560,71 @@ Future<void> main(List<String> arguments) async {
           }
         }
         // Desktop exit hook: stop producers, drain writes, then close SQLite.
+        if (PlatformUtils.isMobile &&
+            SafeLaunchShortcut.takePending() &&
+            safeStartup == null) {
+          safeStartup = SafeLaunchStartup();
+          showSafeMenu(safeStartup);
+        }
         final chatService = ChatService(
           existingRepository: processDatabaseLease.chatRepository,
+          safeLaunch: safeStartup != null,
         );
-        UsageRecorder.instance
-          ..isTemporaryConversation = chatService.isTemporaryConversation
-          ..attach(processDatabaseLease.chatRepository.usageLedger);
-        final mediaRunner = MediaGenerationRunner(
-          repository: processDatabaseLease.mediaRepository,
-          files: const MediaFileStore(),
-        );
-        await mediaRunner.initialized;
-        try {
-          await mediaRunner.recoverBatchDeletions();
-        } on FileSystemException catch (error) {
-          stderr.writeln('[CreationCleanup] ${error.message}');
+        final lease = processDatabaseLease;
+        final preferences = businessPreferences;
+        Future<void> openApp(SafeChatStart? safeChat) async {
+          if (safeChat != null) SafeLaunchShortcut.takePending();
+          UsageRecorder.instance
+            ..isTemporaryConversation = chatService.isTemporaryConversation
+            ..attach(lease.chatRepository.usageLedger);
+          final mediaRunner = MediaGenerationRunner(
+            repository: lease.mediaRepository,
+            files: const MediaFileStore(),
+            assistantForConversation: (id) =>
+                chatService.getConversation(id)?.assistantId,
+          );
+          try {
+            await mediaRunner.initialized;
+            try {
+              await mediaRunner.recoverBatchDeletions();
+            } on FileSystemException catch (error) {
+              stderr.writeln('[CreationCleanup] ${error.message}');
+            }
+            _installExitFlush(preferences, chatService, mediaRunner);
+            ScheduledTasksService.configureDevice(preferences);
+            // Best-effort trim of archived restore runs after a few cold starts.
+            unawaited(_pruneRestoreArchive(appDataDirectory));
+            unawaited(ModelCatalogService.instance.maybeAutoRefresh());
+            // Enable edge-to-edge to allow content under system bars (Android)
+            SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+            // Start app (Flutter log capture is toggleable and off by default)
+            runApp(
+              MyApp(
+                databaseLease: lease,
+                safeChat: safeChat,
+                mediaRunner: mediaRunner,
+                chatService: chatService,
+                businessPreferences: preferences,
+                appDataDirectory: appDataDirectory,
+                restoreOutcome: restoreOutcome?.state,
+              ),
+            );
+          } catch (_) {
+            mediaRunner.dispose();
+            rethrow;
+          }
         }
-        _installExitFlush(businessPreferences, chatService, mediaRunner);
-        ScheduledTasksService.configureDevice(businessPreferences);
-        // Best-effort trim of archived restore runs after a few cold starts.
-        unawaited(_pruneRestoreArchive(appDataDirectory));
-        unawaited(ModelCatalogService.instance.maybeAutoRefresh());
-        // Enable edge-to-edge to allow content under system bars (Android)
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-        // Start app (Flutter log capture is toggleable and off by default)
-        runApp(
-          MyApp(
-            databaseLease: processDatabaseLease,
-            mediaRunner: mediaRunner,
-            chatService: chatService,
-            businessPreferences: businessPreferences,
-            appDataDirectory: appDataDirectory,
-            restoreOutcome: restoreOutcome?.state,
-          ),
-        );
+
+        if (safeStartup != null) {
+          safeStartup.admit(
+            SafeLaunchData(chatService, lease.businessRepository, preferences),
+            openApp,
+          );
+        } else {
+          await openApp(null);
+        }
       } catch (error, stackTrace) {
-        if (!DesktopStartupService.isDesktop) {
+        if (!DesktopStartupService.isDesktop && safeStartup == null) {
           Error.throwWithStackTrace(error, stackTrace);
         }
         stderr.writeln('[DesktopStartup] $error\n$stackTrace');
@@ -583,7 +633,9 @@ Future<void> main(List<String> arguments) async {
           _RestoreFailureApp(
             report: StartupFailureReport.capture(
               stage: StartupFailureStage.databaseAdmission,
-              step: 'desktop_initialization',
+              step: safeStartup == null
+                  ? 'desktop_initialization'
+                  : 'safe_launch',
               error: error,
               stackTrace: stackTrace,
             ),
@@ -903,8 +955,10 @@ class MyApp extends StatelessWidget {
     required this.businessPreferences,
     required this.appDataDirectory,
     this.restoreOutcome,
+    this.safeChat,
   });
 
+  final SafeChatStart? safeChat;
   final ChatDatabaseLease databaseLease;
   final ChatService chatService;
   final MediaGenerationRunner mediaRunner;
@@ -939,6 +993,10 @@ class MyApp extends StatelessWidget {
             assistantProvider: ctx.read<AssistantProvider>(),
             businessPreferences: businessPreferences,
           ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) =>
+              MessageFavoritesProvider(databaseLease.chatRepository.favorites),
         ),
         ChangeNotifierProvider(
           create: (ctx) {
@@ -987,16 +1045,6 @@ class MyApp extends StatelessWidget {
           create: (_) => MemoryProviderV2(
             repository: MemoryRepository(businessPreferences),
             chatRepository: databaseLease.chatRepository,
-          ),
-        ),
-        ChangeNotifierProvider(
-          create: (ctx) => ContextUsageService(
-            chatService: ctx.read<ChatService>(),
-            settings: ctx.read<SettingsProvider>(),
-            assistants: ctx.read<AssistantProvider>(),
-            instructions: ctx.read<InstructionInjectionProvider>(),
-            worldBooks: ctx.read<WorldBookProvider>(),
-            memories: ctx.read<MemoryProviderV2>(),
           ),
         ),
         ChangeNotifierProvider(
@@ -1077,6 +1125,17 @@ class MyApp extends StatelessWidget {
             workspaceRuntime: ctx.read<WorkspaceRuntimeProvider>(),
             environment: ctx.read<EnvironmentProvider>(),
             workspaces: ctx.read<WorkspaceProvider>(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => ContextUsageService(
+            chatService: ctx.read<ChatService>(),
+            settings: ctx.read<SettingsProvider>(),
+            assistants: ctx.read<AssistantProvider>(),
+            instructions: ctx.read<InstructionInjectionProvider>(),
+            worldBooks: ctx.read<WorldBookProvider>(),
+            memories: ctx.read<MemoryProviderV2>(),
+            toolChanges: ctx.read<McpProvider>(),
           ),
         ),
         ProxyProvider<_WorkspaceStackHolder, EnvironmentManager?>(
@@ -1378,7 +1437,7 @@ class MyApp extends StatelessWidget {
                 navigatorObservers: <NavigatorObserver>[routeObserver],
                 home: RestoreOutcomeNotice(
                   outcome: restoreOutcome,
-                  child: _selectHome(),
+                  child: _selectHome(safeChat),
                 ),
                 builder: (ctx, child) {
                   final appTheme = Theme.of(ctx);
@@ -1492,20 +1551,23 @@ class MyApp extends StatelessWidget {
                       child: ExternalBackupAutoScheduler(
                         child: UpdateRestartOverlay(
                           child: AppOverlays(
-                            child: child ?? const SizedBox.shrink(),
+                            child: PlatformUtils.isMobile
+                                ? SafeLaunchHost(child: child!)
+                                : child ?? const SizedBox.shrink(),
                           ),
                         ),
                       ),
                     ),
                   );
+                  final inputScope = DesktopImeConnection.wrap(appWithOverlays);
                   // Enforce app font as a default across the tree for Texts without explicit family
                   return AnnotatedRegion<SystemUiOverlayStyle>(
                     value: overlay,
                     child: effectiveAppFont == null
-                        ? appWithOverlays
+                        ? inputScope
                         : DefaultTextStyle.merge(
                             style: TextStyle(fontFamily: effectiveAppFont),
-                            child: appWithOverlays,
+                            child: inputScope,
                           ),
                   );
                 },
@@ -1518,14 +1580,14 @@ class MyApp extends StatelessWidget {
   }
 }
 
-Widget _selectHome() {
+Widget _selectHome(SafeChatStart? safeChat) {
   // Mobile remains the default platform. Desktop is an added platform.
   if (kIsWeb) return const HomePage();
   final isDesktop =
       defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.linux;
-  return isDesktop ? const DesktopHomePage() : const HomePage();
+  return isDesktop ? const DesktopHomePage() : HomePage(safeChat: safeChat);
 }
 
 // Overrides logic is implemented within SettingsProvider now.

@@ -1,4 +1,4 @@
-import 'compression_controls.dart';
+import 'conversation_compression_actions.dart';
 import 'context_dialog.dart';
 import 'context_message_count.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +14,7 @@ class ContextManagementSheet extends StatelessWidget {
   const ContextManagementSheet({
     super.key,
     this.onCompress,
+    this.onCustomCompress,
     this.onClear,
     this.conversationId,
     this.draftText = '',
@@ -22,6 +23,7 @@ class ContextManagementSheet extends StatelessWidget {
   });
 
   final VoidCallback? onCompress;
+  final VoidCallback? onCustomCompress;
   final VoidCallback? onClear;
 
   final String? conversationId;
@@ -74,16 +76,12 @@ class ContextManagementSheet extends StatelessWidget {
                     draftText: draftText,
                   ),
                   const SizedBox(height: 6),
-                  if (conversationId != null)
-                    AutoCompressionControl(conversationId: conversationId!),
-                  ContextActionRow(
-                    icon: Lucide.package2,
-                    label: l10n.compressContext,
-                    onTap: () {
-                      Haptics.light();
-                      onCompress?.call();
-                    },
-                  ),
+                  if (conversationId case final id?)
+                    ConversationCompressionActions(
+                      conversationId: id,
+                      onCompress: onCompress,
+                      onCustomize: onCustomCompress,
+                    ),
                   if (onOperations != null)
                     ContextActionRow(
                       icon: Lucide.History,

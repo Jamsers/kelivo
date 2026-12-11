@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../models/assistant.dart';
+import '../models/backup_encryption_algorithm.dart';
 import '../models/provider_balance_refresh_interval.dart';
 import '../models/world_book_grouping.dart';
 import 'business_data.dart';
@@ -23,8 +24,11 @@ final class BusinessKeyRegistry {
   static const balanceRefreshOnReplyKey = 'balance_refresh_on_reply_v1';
   static const codexClientVersionCacheKey = 'codex_client_version_v1';
   static const modelListMetadataCacheKey = 'model_list_metadata_v1';
+  static const modelSelectorCollapsedGroupsKey =
+      'model_selector_collapsed_groups_v1';
   static const mobileSidebarStyleKey = 'mobile_sidebar_style_v1';
   static const mobileSidebarBlockOrderKey = 'mobile_sidebar_block_order_v1';
+  static const mobileSidebarCenterSearchKey = 'mobile_sidebar_center_search_v1';
   static const mobileSidebarEntriesKey = 'mobile_sidebar_entries_v1';
   static const mobileSidebarShowCustomizeKey =
       'mobile_sidebar_show_customize_in_more_v1';
@@ -40,6 +44,9 @@ final class BusinessKeyRegistry {
   static const conversationSearchRecentKey = 'conversation_search_recent_v1';
   static const desktopShowWindowPinButtonKey =
       'desktop_show_window_pin_button_v1';
+  // The macOS AppDelegate reads this device preference at launch.
+  static const macosDockIconFollowsAppearanceKey =
+      'macos_dock_icon_follows_appearance_v1';
 
   static const localOnlyKeys = <String>{
     'window_width_v1',
@@ -50,6 +57,7 @@ final class BusinessKeyRegistry {
     'window_physical_pos_y_v1',
     'window_maximized_v1',
     'linux_hide_title_bar_v1',
+    macosDockIconFollowsAppearanceKey,
     desktopShowWindowPinButtonKey,
     'desktop_autostart_hidden_v1',
     'desktop_hotkeys_commands_v1',
@@ -77,6 +85,7 @@ final class BusinessKeyRegistry {
     conversationSearchRecentKey,
     mobileSidebarStyleKey,
     mobileSidebarBlockOrderKey,
+    mobileSidebarCenterSearchKey,
     mobileSidebarEntriesKey,
     mobileSidebarShowCustomizeKey,
     mobileSidebarHideSingleAssistantKey,
@@ -93,6 +102,7 @@ final class BusinessKeyRegistry {
     'selected_model_v1',
     'per_chat_model_enabled_v1',
     'pinned_models_v1',
+    modelSelectorCollapsedGroupsKey,
     'provider_group_map_v1',
     'provider_group_collapsed_v1',
     'provider_ungrouped_position_v1',
@@ -125,6 +135,7 @@ final class BusinessKeyRegistry {
     'webdav_config_v1',
     's3_config_v1',
     'backup_encryption_enabled_v1',
+    BackupEncryptionAlgorithm.preferenceKey,
     'backup_auto_enabled_v1',
     'backup_auto_destination_v1',
     'backup_auto_last_destination_v1',
@@ -179,6 +190,7 @@ final class BusinessKeyRegistry {
     'compress_prompt_v1',
     'native_compression_v1',
     'compression_defaults_v1',
+    'auto_compression_mode_v1',
     'reasoning_choice_by_model_v1',
     'image_cropper_enabled_v1',
     'image_upload_quality_v1',

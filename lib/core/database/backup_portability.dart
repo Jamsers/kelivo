@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_database.dart';
+import '../models/backup_encryption_algorithm.dart';
 import '../models/backup_scope.dart';
 import 'backup_content_filter.dart';
 import 'business_data.dart';
@@ -14,6 +15,7 @@ final class BackupPortability {
 
   static const devicePreferenceKeys = {
     'backup_encryption_enabled_v1',
+    BackupEncryptionAlgorithm.preferenceKey,
     'backup_auto_enabled_v1',
     'backup_auto_destination_v1',
     'backup_auto_last_destination_v1',
@@ -25,6 +27,7 @@ final class BackupPortability {
     'backup_password_verifier_v1',
     'backup_install_id_v1',
     'backup_outstanding_partial_v1',
+    'backup_reminder_last_backup_at_v1',
     'desktop_scheduled_tasks_v1',
     'scheduled_task_results_v1',
     'environment_state_v1',

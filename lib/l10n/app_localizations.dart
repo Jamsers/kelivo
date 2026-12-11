@@ -3502,6 +3502,54 @@ abstract class AppLocalizations {
   /// **'Repair and restart'**
   String get startupRecoveryRepairButton;
 
+  /// Short title of the Android and iOS home screen shortcut and the recovery menu that opens without restoring a chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe Launch'**
+  String get safeLaunchTitle;
+
+  /// Introductory text on the Safe Launch menu explaining that chat messages are not opened automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new chat or manage your data without opening previous conversations.'**
+  String get safeLaunchHint;
+
+  /// Safe Launch action that starts a fresh chat with the current assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new chat'**
+  String get safeLaunchNewChat;
+
+  /// Safe Launch action and picker title for selecting an assistant by name and starting a fresh chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with another assistant'**
+  String get safeLaunchChooseAssistant;
+
+  /// Safe Launch action and list title for finding a conversation by title and deleting it after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete a conversation'**
+  String get safeLaunchDeleteChat;
+
+  /// Safe Launch action that saves a restorable local backup including conversations, settings and files, using the existing encryption preference.
+  ///
+  /// In en, this message translates to:
+  /// **'Export a full backup'**
+  String get safeLaunchExport;
+
+  /// Empty assistant picker in Safe Launch on a new installation.
+  ///
+  /// In en, this message translates to:
+  /// **'No assistants yet. You can start a new chat from Safe Launch.'**
+  String get safeLaunchNoAssistants;
+
+  /// Button to load another page of conversation titles or assistant names in Safe Launch.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get safeLaunchMore;
+
   /// Action tile that exports a copy of the user's data to a safe location during startup recovery.
   ///
   /// In en, this message translates to:
@@ -5794,6 +5842,18 @@ abstract class AppLocalizations {
   /// **'Copy'**
   String get sideDrawerMenuCopy;
 
+  /// Success notification after Copy in the sidebar conversation menu finishes creating a separate conversation with the same messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation copy created'**
+  String get sideDrawerCopySucceeded;
+
+  /// Error notification when Copy in the sidebar conversation menu fails to create a separate conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t create a copy of this conversation'**
+  String get sideDrawerCopyFailed;
+
   /// Context menu item to move a conversation to another assistant/folder.
   ///
   /// In en, this message translates to:
@@ -6129,6 +6189,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set Nickname'**
   String get sideDrawerSetNicknameTitle;
+
+  /// Title of the mobile sidebar sheet where the user edits their display nickname and avatar. Also labels the button that opens this sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get sideDrawerProfileTitle;
+
+  /// Short instruction below the avatar in the mobile sidebar profile sheet. Tapping it or the avatar opens the menu for changing the avatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to change avatar'**
+  String get sideDrawerChangeAvatarHint;
 
   /// Field label for the nickname input in the nickname dialog.
   ///
@@ -7219,6 +7291,78 @@ abstract class AppLocalizations {
   /// **'Custom Body'**
   String get modelDetailSheetCustomBodyTitle;
 
+  /// Title of the provider model discovery dialog and mobile sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch models'**
+  String get modelFetchTitle;
+
+  /// Placeholder in the search field of the provider model discovery picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Search model names or API IDs'**
+  String get modelFetchSearchHint;
+
+  /// Filter chip for fetched models already in this provider’s configured model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get modelFetchAdded;
+
+  /// Short model type label for structured decision models such as Jev, used in provider model discovery filters and model details.
+  ///
+  /// In en, this message translates to:
+  /// **'Decision'**
+  String get modelTypeDecision;
+
+  /// Filter chip for fetched models not yet in this provider’s configured model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Not added'**
+  String get modelFetchNotAdded;
+
+  /// Refresh action and retry button in the provider model discovery picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch again'**
+  String get modelFetchRefresh;
+
+  /// Heading shown when the provider’s model list request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t fetch models'**
+  String get modelFetchFailed;
+
+  /// Recovery hint below a failed request for a provider’s model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the API key, the provider URL, and your connection.'**
+  String get modelFetchFailureHint;
+
+  /// Compact mobile footer showing how many models from the fetched catalog are added.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added} / {total}'**
+  String modelFetchSummary(int added, int total);
+
+  /// Desktop footer showing the count of added models in the fetched catalog and that changes take effect immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added} / {total} models · Changes saved immediately'**
+  String modelFetchDesktopSummary(int added, int total);
+
+  /// Footer when searching or filtering fetched models. Both counts refer to the matching models.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} matches · {added} added'**
+  String modelFetchFilteredSummary(int added, int total);
+
+  /// Footer action in the Added filter to remove all matching fetched models from the provider list.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all'**
+  String get modelFetchRemoveAll;
+
   /// Tooltip/button text to invert the current selection in the model fetch dialog and chat selection bar.
   ///
   /// In en, this message translates to:
@@ -7963,7 +8107,85 @@ abstract class AppLocalizations {
   /// **'Request'**
   String get modelSpecFormAdvancedSection;
 
-  /// Search field hint text in the model selection sheet, prompting to search models or providers.
+  /// Placeholder in the desktop model selector search field. ID means the model identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Search model name, ID or provider…'**
+  String get modelSelectSheetDesktopSearchHint;
+
+  /// Tooltip on the model selector button that collapses the favorites and provider sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all groups'**
+  String get modelSelectSheetCollapseAll;
+
+  /// Tooltip on the model selector button that expands the favorites and provider sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all groups'**
+  String get modelSelectSheetExpandAll;
+
+  /// Mobile model selector action beside Favorites that reveals drag handles to change favorite model order.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get modelSelectSheetSort;
+
+  /// Desktop model selector action beside Favorites and accessible label for the favorite reorder handles on both platforms.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder'**
+  String get modelSelectSheetDragToReorder;
+
+  /// Title of the empty model list when no model matches the search or capability filter.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching models'**
+  String get modelSelectSheetNoMatches;
+
+  /// Help beneath the empty search result in the model selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Try clearing your search or changing the capability filter.'**
+  String get modelSelectSheetNoMatchesHint;
+
+  /// Action in the empty model selector that clears the query and shows all capabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get modelSelectSheetResetFilters;
+
+  /// Desktop model selector keyboard hint for moving the highlighted result with the up and down arrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get modelSelectSheetKeyMove;
+
+  /// Desktop model selector keyboard hint for collapsing or expanding a provider or favorites group with the left and right arrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Fold group'**
+  String get modelSelectSheetKeyFold;
+
+  /// Mouse gesture shown as a keycap in the desktop model selector footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click'**
+  String get modelSelectSheetRightClick;
+
+  /// Desktop model selector footer hint for opening the selected model parameter editor with a secondary click.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit parameters'**
+  String get modelSelectSheetEditParameters;
+
+  /// Secondary text on the desktop model selector follow-assistant action. {model} is the display name of the model the chat would inherit.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant: {model}'**
+  String modelSelectSheetAssistantModel(String model);
+
+  /// Placeholder in the mobile model selector for searching models or providers.
   ///
   /// In en, this message translates to:
   /// **'Search models or providers'**
@@ -7975,10 +8197,10 @@ abstract class AppLocalizations {
   /// **'Favorites'**
   String get modelSelectSheetFavoritesSection;
 
-  /// Row label in the model selection sheet for inheriting the assistant's model choice.
+  /// Button in the conversation model selector that removes the model pinned to this conversation and follows the assistant default model.
   ///
   /// In en, this message translates to:
-  /// **'Follow assistant'**
+  /// **'Follow assistant default model'**
   String get modelSelectSheetFollowAssistant;
 
   /// Tooltip on the favorite/pin icon button for a model in the model selection sheet.
@@ -8106,6 +8328,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.'**
   String get providerSponsorSeanAiDescription;
+
+  /// Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration.
+  ///
+  /// In en, this message translates to:
+  /// **'One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Plans start at just \$5 a month, about 1 RMB a day. Clients for Windows, Mac, Android, iPhone, and HarmonyOS — zero setup, works out of the box, beginner-friendly. Sign up and get 20% off your first top-up.'**
+  String get providerSponsorX6AiDescription;
 
   /// Mumu API's sponsor description at the top of its provider details in Kelivo. Keep the promo code kelivo lowercase and preserve the line break.
   ///
@@ -8551,13 +8779,13 @@ abstract class AppLocalizations {
   /// **'Other'**
   String get providerDetailPageOtherModelsGroupTitle;
 
-  /// Tooltip on the group toggle when all models in the group are already added; clicking removes them.
+  /// Text action in a model discovery group header when all matching models are added. Removes only those matches.
   ///
   /// In en, this message translates to:
   /// **'Remove group'**
   String get providerDetailPageRemoveGroupTooltip;
 
-  /// Tooltip on the group toggle when not all models are added; clicking adds the whole group.
+  /// Text action in a model discovery group header. Adds all matching models in the group to this provider.
   ///
   /// In en, this message translates to:
   /// **'Add group'**
@@ -10638,6 +10866,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide system title bar'**
   String get linuxHideTitleBarTitle;
+
+  /// Label for an opt-in switch in macOS display settings that changes the Kelivo app icon in the Dock with the system's light or dark appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Match Dock icon to system appearance'**
+  String get macosDockIconFollowsAppearance;
+
+  /// Tooltip for the macOS Dock icon switch in display settings. It explains that the icon follows the operating system appearance while the app is running.
+  ///
+  /// In en, this message translates to:
+  /// **'While Kelivo is running, its Dock icon switches between light and dark with macOS.'**
+  String get macosDockIconFollowsAppearanceDescription;
 
   /// Switch in Windows and macOS display settings controlling the visibility of the button that keeps the Kelivo window above other windows.
   ///
@@ -14743,10 +14983,10 @@ abstract class AppLocalizations {
   /// **'Structured identity fields for the model'**
   String get memorySettingsProfileSubtitle;
 
-  /// Navigation row title opening the read-only legacy memories page; appears in both legacy and entries sections.
+  /// Navigation row in memory settings that opens the legacy memories page, where people can browse old memories and clean up groups belonging to deleted assistants.
   ///
   /// In en, this message translates to:
-  /// **'Legacy memories (read-only)'**
+  /// **'Legacy memories'**
   String get memorySettingsLegacyTitle;
 
   /// Subtitle under the legacy memories row; notes memories come from previous versions.
@@ -15403,10 +15643,10 @@ abstract class AppLocalizations {
   /// **'Legacy memories'**
   String get legacyMemoryPageTitle;
 
-  /// Info banner explaining legacy memories are not used in chats and can be migrated to the current system.
+  /// Info banner on the legacy memories page explaining export, migration and optional cleanup for memories of deleted assistants.
   ///
   /// In en, this message translates to:
-  /// **'These memories came from an older version and are not used in chats. You can migrate them into the current memory system.'**
+  /// **'You can export memories from an older version or migrate them to the current memory system. If an assistant has been deleted, you can also clean up its memories here.'**
   String get legacyMemoryBanner;
 
   /// Empty-state text and info snackbar shown when there are no legacy memories.
@@ -15444,6 +15684,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Assistant: {name}'**
   String legacyMemoryAssistantHeader(String name);
+
+  /// Group heading on the legacy memories page when the assistant has been deleted. {id} is its original identifier so users can distinguish several deleted assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted assistant ({id})'**
+  String legacyMemoryDeletedAssistantHeader(String id);
+
+  /// Confirmation body for cleaning up one deleted assistant's legacy memories. {count} is the total number in that group, including memories hidden by the search filter.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{This will permanently delete {count} legacy memory in this group.} other{This will permanently delete all {count} legacy memories in this group.}}'**
+  String legacyMemoryGroupCleanupConfirm(int count);
+
+  /// Error shown on the legacy memories page when deleting a deleted assistant's group of memories fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this group of legacy memories.'**
+  String get legacyMemoryGroupCleanupFailed;
 
   /// Placeholder text in the search field for filtering legacy memories.
   ///
@@ -15732,6 +15990,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Inject saved memories into chats and let this assistant write new ones'**
   String get assistantEditMemorySwitchSubtitle;
+
+  /// Switch label in the assistant's Memory settings, under Use long-term memory. It controls the assistant's access to the user's shared, structured profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Use user profile'**
+  String get assistantEditUseUserProfileTitle;
+
+  /// Tip for the Use user profile switch in the assistant's Memory settings. The shared profile contains facts such as the user's preferred name and language. The setting applies to chat context, the profile update tool, and profile updates during memory organization.
+  ///
+  /// In en, this message translates to:
+  /// **'Let this assistant read and update your shared user profile in chats and when organizing memories.'**
+  String get assistantEditUseUserProfileSubtitle;
 
   /// Label of the switch enabling automatic memory organization for the assistant.
   ///
@@ -18661,10 +18931,10 @@ abstract class AppLocalizations {
   /// **'timeout'**
   String get workspaceToolTimeout;
 
-  /// Status badge label shown on a workspace tool card when the tool call was cancelled.
+  /// Status text beside a workspace tool step in the chat timeline when the command was stopped before it finished, by the user's stop button or because the reply was cancelled.
   ///
   /// In en, this message translates to:
-  /// **'cancelled'**
+  /// **'stopped'**
   String get workspaceToolCancelled;
 
   /// Status badge label shown on a workspace tool card when the tool call was interrupted.
@@ -18853,17 +19123,107 @@ abstract class AppLocalizations {
   /// **'List directory'**
   String get workspaceToolTitleListDir;
 
-  /// Title for the glob tool card; kept as the technical term 'Glob'.
+  /// Name of the workspace tool that finds files by a name or path pattern (glob). Label of the tool in workspace tool settings, and the chat timeline step title when the pattern is not known.
   ///
   /// In en, this message translates to:
-  /// **'Glob'**
+  /// **'Find files'**
   String get workspaceToolTitleGlob;
 
-  /// Title for the grep tool card; kept as the technical term 'Grep'.
+  /// Name of the workspace tool that searches text inside files (grep). Label of the tool in workspace tool settings, and the chat timeline step title when the pattern is not known.
   ///
   /// In en, this message translates to:
-  /// **'Grep'**
+  /// **'Search in files'**
   String get workspaceToolTitleGrep;
+
+  /// Title of a chat timeline step where the AI reads a file with the read_file tool; {name} is the file name, e.g. 'Read sales.csv'.
+  ///
+  /// In en, this message translates to:
+  /// **'Read {name}'**
+  String workspaceToolStepRead(String name);
+
+  /// Title of a chat timeline step where the AI looks at an image with the view_image tool; {name} is the image file name or host.
+  ///
+  /// In en, this message translates to:
+  /// **'View {name}'**
+  String workspaceToolStepView(String name);
+
+  /// Title of a chat timeline step where the AI creates or overwrites a file with the write_file tool; {name} is the file name.
+  ///
+  /// In en, this message translates to:
+  /// **'Write {name}'**
+  String workspaceToolStepWrite(String name);
+
+  /// Title of a chat timeline step where the AI edits part of a file with the edit_file tool; {name} is the file name.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {name}'**
+  String workspaceToolStepEdit(String name);
+
+  /// Title of a chat timeline step where the AI lists a directory with the list_dir tool; {path} is the directory path.
+  ///
+  /// In en, this message translates to:
+  /// **'List {path}'**
+  String workspaceToolStepList(String path);
+
+  /// Title of a chat timeline step where the AI finds files by a glob pattern; {pattern} is the pattern, e.g. '**/*.csv'.
+  ///
+  /// In en, this message translates to:
+  /// **'Find {pattern}'**
+  String workspaceToolStepGlob(String pattern);
+
+  /// Title of a chat timeline step where the AI searches file contents; {pattern} is the text or regular expression searched for, shown in quotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Search “{pattern}”'**
+  String workspaceToolStepGrep(String pattern);
+
+  /// Title of a collapsed chat timeline row that folds several consecutive look-only workspace steps (read file, list directory, find files, search contents) into one.
+  ///
+  /// In en, this message translates to:
+  /// **'View files'**
+  String get workspaceToolGroupTitle;
+
+  /// Shown after the 'View files' group title in the chat timeline; {count} is how many workspace steps the row folds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} steps'**
+  String workspaceToolGroupSteps(int count);
+
+  /// Accessibility label and tooltip of the round stop button on a running shell command step in the chat timeline. Ends that one command; the AI keeps going with the output so far.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this command'**
+  String get workspaceToolStop;
+
+  /// Placeholder in the output area of a running shell command step before the command has printed anything.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for output…'**
+  String get workspaceToolWaitingOutput;
+
+  /// Button inside a long shell command awaiting approval. The middle of the command is folded; tapping reveals the {count} hidden lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {count} hidden lines'**
+  String workspaceToolShowHiddenLines(int count);
+
+  /// Accessibility label and tooltip of the '…' button beside Deny and Allow on a tool approval card. Opens a menu with 'Deny with reason' and 'Switch to full access'.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get workspaceToolApprovalMore;
+
+  /// Formats a tool duration of whole minutes, e.g. '15 min'. Shown beside a workspace step in the chat timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String workspaceToolDurationMin(int minutes);
+
+  /// Formats a tool duration of a minute or more with leftover seconds, e.g. '1 min 12 s'. Shown beside a workspace step in the chat timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min {seconds} s'**
+  String workspaceToolDurationMinSec(int minutes, int seconds);
 
   /// Placeholder-only string rendering a count, likely a badge or summary number for workspace tool items.
   ///
@@ -18877,16 +19237,16 @@ abstract class AppLocalizations {
   /// **'+{count}'**
   String workspaceToolMoreFiles(int count);
 
-  /// Formats a tool duration under one second as milliseconds, e.g. '450ms'.
+  /// Formats a tool duration under one second as milliseconds, e.g. '450 ms'.
   ///
   /// In en, this message translates to:
-  /// **'{ms}ms'**
+  /// **'{ms} ms'**
   String workspaceToolDurationMs(int ms);
 
-  /// Formats a tool duration of one second or more as seconds, e.g. '1.5s'.
+  /// Formats a tool duration between one second and one minute as seconds, e.g. '1.5 s'; {sec} is the already formatted number.
   ///
   /// In en, this message translates to:
-  /// **'{sec}s'**
+  /// **'{sec} s'**
   String workspaceToolDurationSec(String sec);
 
   /// Title for the sandbox environment section/page and the storage category action label.
@@ -20333,10 +20693,10 @@ abstract class AppLocalizations {
   /// **'Running'**
   String get workspaceToolRunning;
 
-  /// Status badge label for a shell tool result showing its exit code; {code} is the integer exit code.
+  /// Status text beside a failed shell step in the chat timeline showing its exit code; {code} is the integer exit code.
   ///
   /// In en, this message translates to:
-  /// **'exit {code}'**
+  /// **'exit code {code}'**
   String workspaceToolExitCode(int code);
 
   /// Status label indicating a workspace tool call is waiting for user approval before running.
@@ -23055,7 +23415,7 @@ abstract class AppLocalizations {
   /// **'Allow activation only after the conversation has at least N messages. Count individual messages, not exchanges. 0 disables this effect.'**
   String get worldBookDelayHint;
 
-  /// Tooltip on the drag handle used to reorder world-book entries.
+  /// Tooltip on the drag handle for a World Book, an entry, or a group in World Book settings.
   ///
   /// In en, this message translates to:
   /// **'Drag to reorder'**
@@ -27834,7 +28194,7 @@ abstract class AppLocalizations {
   /// **'In use'**
   String get storageSpaceImageInUse;
 
-  /// Action button label to finish/cancel world book entry selection mode.
+  /// Label for the Done button in World Book settings. It exits selection or finishes arranging books or groups.
   ///
   /// In en, this message translates to:
   /// **'Done'**
@@ -28704,11 +29064,23 @@ abstract class AppLocalizations {
   /// **'Review and manage images for this turn'**
   String get imageContextEntryDescription;
 
-  /// Description under the automatic management setting; explains keeping user attachments longer and setting aside older tool images.
+  /// Subtitle for automatic history image management in the Image context panel. Older images are set aside under count or image budget pressure, with priority for user uploads.
   ///
   /// In en, this message translates to:
-  /// **'Keep your attachments longer and set aside older tool images.'**
+  /// **'Set aside older images when the count or image budget is exceeded. Your uploads have priority.'**
   String get imageContextAutomaticDescription;
+
+  /// Row and numeric editor title in the Image context panel when automatic management is enabled. Sets the number of images that can be retained before older images are set aside in batches.
+  ///
+  /// In en, this message translates to:
+  /// **'History image limit'**
+  String get imageContextHistoryLimit;
+
+  /// Action in the history image limit editor and selected value in the Image context panel. Removes the optional history count limit and applies only the sending budget for images.
+  ///
+  /// In en, this message translates to:
+  /// **'Use image budget only'**
+  String get imageContextBudgetOnly;
 
   /// Hint above the image rows in the Image context panel summarizing the row actions: exclude an image from model requests, pin it to prioritize retention, or add it to the composer again.
   ///
@@ -28788,22 +29160,22 @@ abstract class AppLocalizations {
   /// **'Review compressions and clears, and undo them if needed.'**
   String get contextOperationsDescription;
 
-  /// Empty-state text in the context operations panel when no operations have been recorded.
+  /// Empty state in the compression and clear history when there is no current task or past operation.
   ///
   /// In en, this message translates to:
-  /// **'No compressions or clears yet.'**
+  /// **'No records yet'**
   String get contextOperationsEmpty;
 
-  /// Overview line showing the saved history size; {count} is the number of stored messages.
+  /// Secondary total in compression history when stored and effective message counts differ. {count} is the stored message count.
   ///
   /// In en, this message translates to:
-  /// **'Saved chat: {count} messages'**
+  /// **'{count} saved'**
   String contextOperationsStored(int count);
 
-  /// Overview line describing the history sent in the next request: {summaries} summaries plus {messages} original messages.
+  /// Compact compression history overview. The next request includes {messages} original messages plus {summaries} summaries. Omit the summary count when zero.
   ///
   /// In en, this message translates to:
-  /// **'The next send will include {summaries} summaries and {messages} original messages.'**
+  /// **'Next send · {summaries, plural, =0{} one{1 summary + } other{{summaries} summaries + }}{messages, plural, one{1 original message} other{{messages} original messages}}'**
   String contextOperationsEffective(int summaries, int messages);
 
   /// Explanatory note in the context operations panel: the history limit applies, other context parts add on, and records can be opened to view or undo.
@@ -28986,16 +29358,16 @@ abstract class AppLocalizations {
   /// **'More settings'**
   String get compressionMore;
 
-  /// Field label for optional focus instructions to emphasize in this compression run.
+  /// Placeholder in the manual compression form for an optional instruction about what the summary should preserve.
   ///
   /// In en, this message translates to:
-  /// **'What to keep in focus this time'**
+  /// **'Summary focus (optional)'**
   String get compressionFocus;
 
   /// Placeholder hint for the focus field, suggesting key decisions, progress or character details.
   ///
   /// In en, this message translates to:
-  /// **'Optional: key decisions, progress or character details'**
+  /// **'For example, decisions and open tasks'**
   String get compressionFocusHint;
 
   /// Label indicating compression settings apply only to the current conversation.
@@ -29034,10 +29406,10 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get compressionAutoOff;
 
-  /// Segmented tab label meaning the app only warns about context limits without compressing automatically.
+  /// Global mode that shows a nonblocking chat notice near the context limit and lets the user decide.
   ///
   /// In en, this message translates to:
-  /// **'Notify only'**
+  /// **'Ask'**
   String get compressionAutoNotify;
 
   /// Segmented tab label meaning compression runs automatically when the trigger is reached.
@@ -29088,10 +29460,10 @@ abstract class AppLocalizations {
   /// **'Auto compression planning window'**
   String get compressionWindow;
 
-  /// Main switch in the text compression details for including background information in the summary request. It also controls the availability of the instruction injection option. No placeholders.
+  /// Switch in the manual and global compression settings. Opts in to referencing the system prompt, matching world book entries and saved memory for the summarized history.
   ///
   /// In en, this message translates to:
-  /// **'Use background references'**
+  /// **'Use system prompt, world book and memory'**
   String get compressionReference;
 
   /// Help below the background references switch in text compression settings. The assistant’s system prompt, world book entries matched to the selected history, and memory snapshots saved in that range help explain context. The chat history establishes events and character knowledge. No placeholders.
@@ -29100,10 +29472,10 @@ abstract class AppLocalizations {
   /// **'The summary can draw on the assistant’s system prompt, world book entries matched to this part of the chat, and memories saved at the time. The chat history establishes what happened and what each character knows.'**
   String get compressionReferenceHint;
 
-  /// Switch under background references in text compression settings. Enables sending the instruction cards selected for the chat as reference material to the model generating a summary. No placeholders.
+  /// Nested switch that adds this chat’s enabled instruction cards to a text summary when background references are enabled. Off by default.
   ///
   /// In en, this message translates to:
-  /// **'Use instruction injections as references'**
+  /// **'Include instruction injections'**
   String get compressionInstructionInjections;
 
   /// Help below the instruction injection switch in text compression settings. Describes the selected chat instruction cards being sent as background material for the summary. No placeholders.
@@ -29112,10 +29484,10 @@ abstract class AppLocalizations {
   /// **'Send the instruction cards enabled for this chat to the summary model as background references.'**
   String get compressionInstructionInjectionsHint;
 
-  /// Switch label for replacing already-consumed tool results with references.
+  /// Optional compression setting that replaces already-read tool results with references when tools are available.
   ///
   /// In en, this message translates to:
-  /// **'Keep only references to tool results already read'**
+  /// **'Use references for read tool results'**
   String get compressionToolReferences;
 
   /// Hint noting this only applies with tool access, keeps latest unread results, and allows read-only recall.
@@ -29124,10 +29496,10 @@ abstract class AppLocalizations {
   /// **'Only applies when tools are available. The latest unread results are kept in full. Results already read are kept as references — you can look them up, but not edit them.'**
   String get compressionToolReferencesHint;
 
-  /// Switch label for including summaries in world book keyword matching.
+  /// Optional compression setting that includes summary text when matching world book keywords in this conversation.
   ///
   /// In en, this message translates to:
-  /// **'Also match world-book keywords against the summary'**
+  /// **'Match world book keywords in summaries'**
   String get compressionSummaryScan;
 
   /// Label/button meaning the compression model follows the current chat model; also shown as a subtitle.
@@ -29136,10 +29508,10 @@ abstract class AppLocalizations {
   /// **'Follow the current chat model'**
   String get compressionChatModel;
 
-  /// Button label for opening the template and recipe management screen.
+  /// Opens the compression template library to manage saved and built-in templates.
   ///
   /// In en, this message translates to:
-  /// **'Manage templates & recipes'**
+  /// **'Manage templates'**
   String get compressionManageTemplates;
 
   /// Panel title/button for previewing the request locally without calling a model.
@@ -29148,7 +29520,7 @@ abstract class AppLocalizations {
   /// **'Preview request · no model call'**
   String get compressionLocalPreview;
 
-  /// Button label for generating a trial summary, noting it consumes model tokens.
+  /// Button in the local prompt preview to generate a trial summary using model tokens.
   ///
   /// In en, this message translates to:
   /// **'Try a summary · uses model tokens'**
@@ -29166,10 +29538,10 @@ abstract class AppLocalizations {
   /// **'The new template applies to future summaries only. Existing summaries stay as they are. To fill in details, regenerate from the originals.'**
   String get compressionTemplateChanged;
 
-  /// Summary line showing how many messages will be compressed and how many user turns kept verbatim; {count} and {turns} are integers.
+  /// Short range preview in manual compression. The selected message count is {count}. Only show the retained user-turn count {turns} when positive.
   ///
   /// In en, this message translates to:
-  /// **'Summarize {count} messages · keep {turns} user turns verbatim'**
+  /// **'Summarize {count} messages{turns, plural, =0{} one{ · keep the last turn} other{ · keep the last {turns} turns}}'**
   String compressionRange(int count, int turns);
 
   /// Detail value showing the number of model calls made; {count} is an integer.
@@ -29610,7 +29982,7 @@ abstract class AppLocalizations {
   /// **'These percentages are based on the input capacity still available.'**
   String get compressionBudgetHint;
 
-  /// Button in the compression options dialog that generates a local preview.
+  /// Footer action in the manual compression form that builds a local preview of the request without contacting the model.
   ///
   /// In en, this message translates to:
   /// **'Local preview'**
@@ -29625,7 +29997,7 @@ abstract class AppLocalizations {
   /// Section title and dropdown label in compression options for choosing the scope of this compression.
   ///
   /// In en, this message translates to:
-  /// **'Scope for this compression'**
+  /// **'History range'**
   String get compressionManualRange;
 
   /// Hint describing the keep-recent scope: recent turns kept verbatim, older history summarized; turn count also used by auto-compression.
@@ -29694,6 +30066,12 @@ abstract class AppLocalizations {
   /// **'All images (MiB)'**
   String get requestBudgetTotalImages;
 
+  /// Placeholder in the provider or model request budget editor when the inherited combined image size has no local limit. Entering a positive size sets a custom limit.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get requestBudgetUnlimited;
+
   /// Field label for the maximum number of images allowed per request.
   ///
   /// In en, this message translates to:
@@ -29718,10 +30096,10 @@ abstract class AppLocalizations {
   /// **'Override local sending limits for this model. Empty fields inherit the provider settings shown. Image sizes include Base64 encoding; request size includes the complete JSON body.'**
   String get requestBudgetModelHelp;
 
-  /// Help text warning that raising budgets does not increase automatic history image retention; images must be pinned, and larger budgets use more memory.
+  /// Help in the request budget dialog explaining how these sending limits interact with the optional count in Image context and that higher budgets may use more memory.
   ///
   /// In en, this message translates to:
-  /// **'Raising these limits does not increase automatic history image retention. Pin images to keep them. Larger budgets can increase device memory use.'**
+  /// **'Automatic image management uses these limits and any image count you set in Image context. Larger budgets can increase device memory use.'**
   String get requestBudgetRetentionHelp;
 
   /// Validation error shown when a budget field is not a positive number or the image count is not a positive integer.
@@ -30095,6 +30473,17 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages'**
   String get statsPageHeatMessages;
+
+  /// Tooltip for one day in the statistics heatmap, shown on hover or long press. {date} is the localized full date, {messages} and {tokens} are formatted daily counts, and {cost} is the formatted estimated cost in the display currency.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}\nMessages: {messages}\nTokens: {tokens}\nCost: {cost}'**
+  String statsPageHeatmapDayDetails(
+    String date,
+    String messages,
+    String tokens,
+    String cost,
+  );
 
   /// Metric option on the statistics page: token count.
   ///
@@ -30942,11 +31331,29 @@ abstract class AppLocalizations {
   /// **'Image deleted'**
   String get storageAttachmentImageDeleted;
 
-  /// Hint on the Storage Space Images page explaining how to open an image’s chat sources or delete the local photo, and what bulk cleanup removes.
+  /// Hint when usage details are enabled in the Storage Space image gallery. Describes manual selection and the per-photo chat source action.
   ///
   /// In en, this message translates to:
-  /// **'Tap an image’s chat names to view the original message or delete the local image. Clean unused removes images no longer in use.'**
+  /// **'Select photos to delete. Tap a chat name below a photo to view its original message.'**
   String get storageAttachmentImagesCleanupHint;
+
+  /// Compact toggle button beside the selection actions in the Storage Space image gallery. Shows or hides chat reference details and cleanup of unused images. The image type filters are always available.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage details'**
+  String get storageImagesShowUsage;
+
+  /// Confirmation before deleting selected images from this device. count is the number eligible for removal and chats is the number of distinct affected conversations, including forks. Chat text is retained. Keep count and chats numeric in each plural form, including one for values like 21 in Russian.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count, plural, one{{count} local image} other{{count} local images}}? {chats, plural, =0{No chats use these images.} one{{chats} chat will show “Image deleted” in place of its pictures.} other{{chats} chats will show “Image deleted” in place of their pictures.}}'**
+  String storageImagesConfirmRemoval(int count, int chats);
+
+  /// Additional line in the image deletion confirmation when some selected images are protected or no longer match the selected files. count is the number skipped. Keep its numeric placeholder even in the one form.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} selected image will be kept.} other{{count} selected images will be kept.}}'**
+  String storageImagesKeptCount(int count);
 
   /// Storage Space notification after the original was removed but a conversation copy could not be cleaned. Cleanup is retried during attachment maintenance.
   ///
@@ -30993,7 +31400,7 @@ abstract class AppLocalizations {
   /// Compression options panel: Also send your earlier messages as written Refers to original user messages additionally sent with a summary; replies are optional text-only copies.
   ///
   /// In en, this message translates to:
-  /// **'Also send your earlier messages as written'**
+  /// **'Keep my messages verbatim'**
   String get compressionCarryTitle;
 
   /// Compression options panel: From the part that becomes a summary, your own messages are sent to the model as you wrote them, not just as the summary retells them. Refers to original user messages additionally sent with a summary; replies are optional text-only copies.
@@ -31644,6 +32051,18 @@ abstract class AppLocalizations {
   /// **'The password couldn’t be saved on this device. This backup will continue.'**
   String get backupManualPasswordNotSaved;
 
+  /// Label of the algorithm picker in backup settings. It selects the cipher for future encrypted backups and is also the picker title.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption algorithm'**
+  String get backupEncryptionAlgorithm;
+
+  /// Footer in the backup encryption algorithm picker. Explains the default and why someone might choose the faster option. Keep both algorithm names unchanged. The restore requirement applies to backups created with ChaCha20-Poly1305.
+  ///
+  /// In en, this message translates to:
+  /// **'AES-256-GCM is the default. ChaCha20-Poly1305 can speed up large backups. To restore them, use a version of Kelivo that supports ChaCha20-Poly1305.'**
+  String get backupEncryptionAlgorithmHint;
+
   /// Action in backup encryption settings to choose a new password for future external backups while keeping encryption enabled.
   ///
   /// In en, this message translates to:
@@ -31685,6 +32104,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Arrange injection order'**
   String get worldBookOrder;
+
+  /// Menu action and page title in World Book settings for dragging user-created groups into their preferred display order.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder groups'**
+  String get worldBookGroupOrder;
 
   /// Title in World Book settings while selecting books to move. count is the number selected across all folders.
   ///
@@ -31914,7 +32339,7 @@ abstract class AppLocalizations {
   /// **'Entry list'**
   String get sidebarLocationEntries;
 
-  /// Subtitle for the history action displayed beside the sidebar search field.
+  /// Subtitle in the sidebar customization list for an entry (chat history or favorites) that is displayed as an icon beside the sidebar search field.
   ///
   /// In en, this message translates to:
   /// **'Beside search'**
@@ -31979,6 +32404,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Also available in Settings › Preferences › Sidebar.'**
   String get sidebarShowCustomizeInMoreHint;
+
+  /// Switch in mobile Sidebar settings under Search field. When enabled, the magnifying glass and placeholder text are centered together inside the sidebar search field. By default they align to the start.
+  ///
+  /// In en, this message translates to:
+  /// **'Center the icon and hint text'**
+  String get sidebarCenterSearchContent;
 
   /// Switch for hiding the assistant selector when the user has only one assistant.
   ///
@@ -32142,11 +32573,71 @@ abstract class AppLocalizations {
   /// **'Add reference image'**
   String get creationAddReference;
 
-  /// Message displayed by the creation composer if the selected reference images exceed the combined request budget of 20 MiB.
+  /// Message shown in the creation composer when a reference image file is too large. {limit} is the maximum size of one file in MiB.
   ///
   /// In en, this message translates to:
-  /// **'Reference images must total 20 MB or less.'**
-  String get creationReferenceTooLarge;
+  /// **'Each reference image must be {limit} MiB or smaller.'**
+  String creationReferenceTooLarge(int limit);
+
+  /// Label above the reference images and video frames selector in the Create video composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Image use'**
+  String get creationImageUse;
+
+  /// Model editor label for automatic routing. The protocol placeholder is the name of the creation API actually selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto · {protocol}'**
+  String creationAutoProtocol(String protocol);
+
+  /// Model editor name for a video API that accepts only a first frame. The protocol placeholder is the API name.
+  ///
+  /// In en, this message translates to:
+  /// **'{protocol} (first frame only)'**
+  String creationProtocolFirstFrameOnly(String protocol);
+
+  /// Hint below the creation API selector for a Seedance model using a generic video gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'The name suggests a Seedance model'**
+  String get creationSeedanceProtocolHint;
+
+  /// Action in the model editor to explicitly select the Ark / Seedance video API for a custom gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Ark / Seedance'**
+  String get creationSwitchToArk;
+
+  /// Hint beside the Undo action after selecting the Ark video API on a custom gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Using Ark / Seedance. Your gateway must support the Ark API.'**
+  String get creationArkRelayHint;
+
+  /// Hint under the display name of an Ark endpoint whose model family is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the model name, such as Seedance 2.5, to identify this endpoint.'**
+  String get creationArkEndpointNameHint;
+
+  /// Confirmation below the display name of an Ark endpoint. The model placeholder is the recognized model family.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognized from the name as {model}'**
+  String creationArkEndpointRecognized(String model);
+
+  /// Help for the maximum number of ordinary reference images a video model can use independently of first and last frames.
+  ///
+  /// In en, this message translates to:
+  /// **'Set to zero to hide reference image mode for this video model.'**
+  String get creationVideoReferenceLimitHelp;
+
+  /// Tooltip for the number of images kept in the inactive video image mode. The count placeholder is the number of retained images.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} images kept'**
+  String creationKeptImageCount(int count);
 
   /// Provider model settings field that selects the wire protocol used for this model in the image or video creation workbench.
   ///
@@ -32358,6 +32849,36 @@ abstract class AppLocalizations {
   /// **'Copy prompt'**
   String get creationCopyPrompt;
 
+  /// Short menu label on an image or generation batch in Creation. Inputs are the original prompt, reference images and compatible settings placed in the current draft for editing before generating again.
+  ///
+  /// In en, this message translates to:
+  /// **'Reuse inputs'**
+  String get creationReuseSettings;
+
+  /// Creation notification after Reuse inputs replaces an unsent prompt or attached images in the target draft. Appears alongside the Undo button.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft inputs replaced'**
+  String get creationReuseDraftReplaced;
+
+  /// Button on the Creation notification after Reuse inputs replaces a nonempty draft. Restores the previous inputs in that same draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get creationReuseUndo;
+
+  /// Creation notification when the user taps Undo after the reused draft was edited, sent, or replaced again. The more recent draft is kept.
+  ///
+  /// In en, this message translates to:
+  /// **'The draft has changed. Undo is no longer available.'**
+  String get creationReuseUndoUnavailable;
+
+  /// Message after reusing an image generation when some original references are missing or have no matching input field on the selected model. The other inputs have already been placed in the draft. {count} is the number of skipped images.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{One reference image could not be added to the draft.} other{{count} reference images could not be added to the draft.}}'**
+  String creationReuseSkippedReferences(int count);
+
   /// Save a creation to a local file or the photo library.
   ///
   /// In en, this message translates to:
@@ -32477,6 +32998,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Image size'**
   String get creationImageSize;
+
+  /// Image size option in Creation for entering exact output dimensions in pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom size'**
+  String get creationCustomImageSize;
+
+  /// Placeholder in the Creation custom image size field. Both numbers are pixel dimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Width × height, e.g. 1536×864'**
+  String get creationCustomImageSizeHint;
+
+  /// Validation message under a custom GPT Image size in Creation when its shape or pixel budget is unsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Use multiples of 16, up to 3840 px per side and 8,294,400 pixels total. The ratio must be between 1:3 and 3:1. Still images need at least 655,360 pixels.'**
+  String get creationInvalidImageSize;
+
+  /// Rendering quality option for GPT Image in Creation, above High and below Max.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra high'**
+  String get creationExtraHighQuality;
+
+  /// Highest rendering quality option for GPT Image in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get creationMaxQuality;
+
+  /// Percentage slider for JPEG or WebP compression in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Output compression'**
+  String get creationOutputCompression;
+
+  /// Number of animation frames to generate for GIF output in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'GIF frames'**
+  String get creationGifFrameCount;
+
+  /// Delay in milliseconds between frames of an animated GIF in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame duration (ms)'**
+  String get creationGifFrameDuration;
+
+  /// Controls the upstream GPT Image moderation level for generation or editing in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Moderation level'**
+  String get creationImageModeration;
+
+  /// Switch in Creation allowing supported Gemini image models to look up current information with Google Search.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Search'**
+  String get creationGoogleSearch;
+
+  /// Label for selecting the response modalities of a Gemini image model in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Response content'**
+  String get creationImageResponse;
+
+  /// Gemini response option in Creation requesting images alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Images only'**
+  String get creationImagesOnly;
+
+  /// Gemini response option in Creation requesting images and accompanying text.
+  ///
+  /// In en, this message translates to:
+  /// **'Images and text'**
+  String get creationImagesAndText;
 
   /// Image rendering quality control in the creation generation options.
   ///
@@ -32987,6 +33586,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Drop to add reference images'**
   String get creationReferenceDrop;
+
+  /// Drop target on the desktop Create page when adding an image will fill the empty last frame of a video.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop to set the last frame'**
+  String get creationLastFrameDrop;
 
   /// Drag overlay in video mode when dropping a first-frame image.
   ///
@@ -34529,6 +35134,396 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Move it outside the loop so all three retries share the same key and the server can detect duplicates.'**
   String get tokenUsagePreviewDesktop;
+
+  /// Section title in the image and video model editor for the cost of generating media.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation pricing'**
+  String get mediaPricingTitle;
+
+  /// Automatic option in the media pricing unit menu. Uses the current models.dev reference price for this provider and model.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalog reference price'**
+  String get mediaPricingCatalog;
+
+  /// Label for the billing unit selector in the media model editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing unit'**
+  String get mediaPricingUnit;
+
+  /// Amount paid per selected billing unit in the image or video model editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit price'**
+  String get mediaPricingRate;
+
+  /// Media billing unit. One successful upstream generation request, including one that returns multiple outputs.
+  ///
+  /// In en, this message translates to:
+  /// **'Per request'**
+  String get mediaPricingRequest;
+
+  /// Image model billing unit, charged for each generated image.
+  ///
+  /// In en, this message translates to:
+  /// **'Per image'**
+  String get mediaPricingImage;
+
+  /// Video model billing unit, charged for each generated video.
+  ///
+  /// In en, this message translates to:
+  /// **'Per video'**
+  String get mediaPricingVideo;
+
+  /// Video pricing unit for a second of generated video duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Per second of video'**
+  String get mediaPricingSecond;
+
+  /// Image pricing unit for one million generated output pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Per megapixel'**
+  String get mediaPricingMegapixel;
+
+  /// Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates.
+  ///
+  /// In en, this message translates to:
+  /// **'Per 1M tokens'**
+  String get mediaPricingTokens;
+
+  /// Button in the media model pricing form that updates the models.dev catalog online.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh reference price'**
+  String get mediaPricingRefresh;
+
+  /// Number of generated videos in usage statistics. The count is the actual number of outputs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 video} other{{count} videos}}'**
+  String statsMediaVideoCount(int count);
+
+  /// Generated video playback duration in usage statistics. The seconds placeholder is a formatted number.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s of video'**
+  String statsMediaSeconds(String seconds);
+
+  /// Usage statistics notice when requests from count models have no known price, including media requests with no tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 model has unpriced requests} other{{count} models have unpriced requests}}'**
+  String statsMediaUnpriced(int count);
+
+  /// Action in the ··· menu under an assistant reply in a chat: stars that version of the reply so it can be found again in the Favorites list.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get messageFavoriteAdd;
+
+  /// Removes the star from an assistant reply. Shown in the ··· menu under a starred reply, as the tooltip of the star beside it, and on a row of the Favorites list.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfavorite'**
+  String get messageFavoriteRemove;
+
+  /// Toast confirming that an assistant reply was just starred.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to favorites'**
+  String get messageFavoriteAdded;
+
+  /// Toast confirming that the star was just removed from an assistant reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from favorites'**
+  String get messageFavoriteRemoved;
+
+  /// Button on the toast shown after starring a reply. Opens the Favorites list.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get messageFavoriteView;
+
+  /// Button on the toast shown after removing a star from a reply. Stars the reply again, in its earlier place in the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get messageFavoriteUndo;
+
+  /// Title of the list of starred assistant replies, and the label of the sidebar entry that opens it. Means saved chat replies, not favorite models or media.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get messageFavoritesTitle;
+
+  /// Shown beside the title of the desktop Favorites panel. {count} is the number of starred assistant replies.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 reply} other{{count} replies}}'**
+  String messageFavoritesCount(int count);
+
+  /// Title of the Favorites list when no assistant reply has been starred.
+  ///
+  /// In en, this message translates to:
+  /// **'No favorites yet'**
+  String get messageFavoritesEmptyTitle;
+
+  /// Body of the empty Favorites list. Explains where the Favorite action is (the More menu, opened by the three-dot button under an assistant reply) and that a starred reply links back to its conversation. 'Favorite' is the action label. Do not write the three dots as characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the More menu below a reply and choose Favorite. It stays here, one tap away from its conversation.'**
+  String get messageFavoritesEmptyBody;
+
+  /// Small badge on a row of the Favorites list when the starred reply is one of several regenerated versions. {index} is its position starting at 1; {count} is how many versions the reply has.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {index}/{count}'**
+  String messageFavoritesVersion(int index, int count);
+
+  /// Extra sentence in a delete confirmation dialog, shown when the messages or conversations about to be deleted contain starred replies. {count} is how many starred replies will be removed with them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This includes 1 favorited reply, which will also leave your favorites.} other{This includes {count} favorited replies, which will also leave your favorites.}}'**
+  String messageFavoritesDeleteNotice(int count);
+
+  /// Keyboard hint in the footer of the desktop Favorites panel, shown after the Enter key: it opens the conversation at the selected starred reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in chat'**
+  String get messageFavoritesKeyOpen;
+
+  /// Copies the text of a starred reply. Tooltip on a row of the desktop Favorites panel and an item in the long-press menu of a row on mobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get messageFavoritesCopy;
+
+  /// Title of the global context compression settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Context compression'**
+  String get compressionSettingsTitle;
+
+  /// Chat action that immediately summarizes earlier messages using the effective settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress now'**
+  String get compressionQuickAction;
+
+  /// Title of the manual form for choosing a summary template, model, range and destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom compression'**
+  String get compressionCustomAction;
+
+  /// Chat banner action that enables automatic compression by default and returns this conversation to the global mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable auto-compression globally'**
+  String get compressionEnableGlobal;
+
+  /// Chat banner action that turns off automatic compression for this conversation only.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop asking in this chat'**
+  String get compressionDisableChat;
+
+  /// Chat banner action that queues the current draft behind manual compression and sends it once.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress and send'**
+  String get compressionCompressAndSend;
+
+  /// Optional cost confirmation in global compression settings, off by default.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before using multiple summary requests'**
+  String get compressionConfirmMultiple;
+
+  /// Persistent chat notice before multi-request compression when cost confirmation is enabled. Count is the estimated request count and tokens is the estimated source size.
+  ///
+  /// In en, this message translates to:
+  /// **'Compression may take about {count} requests and read {tokens} tokens.'**
+  String compressionMultipleNotice(int count, String tokens);
+
+  /// Chat cost notice action that disables future confirmations and starts the requested compression.
+  ///
+  /// In en, this message translates to:
+  /// **'Always allow multiple requests'**
+  String get compressionAlwaysAllow;
+
+  /// Persistent chat notice shown after the provider rejects a request for excessive context length.
+  ///
+  /// In en, this message translates to:
+  /// **'This request exceeded the model’s context limit.'**
+  String get compressionOverflowNotice;
+
+  /// Model context-window source label when the service explicitly reported the limit in an error.
+  ///
+  /// In en, this message translates to:
+  /// **'Reported by the service'**
+  String get compressionLearnedWindow;
+
+  /// Provider setting and model specification source for the window used when model metadata is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Default context window for unknown models'**
+  String get compressionProviderWindow;
+
+  /// Placeholder for an optional provider-wide context window for unknown models.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens, optional'**
+  String get compressionProviderWindowHint;
+
+  /// Estimated token threshold in the context usage details and compression settings. Tokens is the formatted input token count.
+  ///
+  /// In en, this message translates to:
+  /// **'Compression starts at about {tokens} input tokens.'**
+  String compressionTriggerPoint(String tokens);
+
+  /// Interrupted compression status. Count is the number of completed checkpointed parts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} parts saved. Resume to continue.'**
+  String compressionProgressAvailable(int count);
+
+  /// Compression error after recovery for an output limit is exhausted.
+  ///
+  /// In en, this message translates to:
+  /// **'The model stopped before finishing the summary.'**
+  String get compressionTruncated;
+
+  /// Compression error shown for refusals or content filtering by the provider.
+  ///
+  /// In en, this message translates to:
+  /// **'The model declined to summarize this content.'**
+  String get compressionModelRefused;
+
+  /// Switch in the context window and desktop chat toolbar. Toggles automatic compression for the selected conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-compress this chat'**
+  String get compressionThisChatAuto;
+
+  /// Secondary action next to Compress now which opens the manual compression form without starting a model request.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize'**
+  String get compressionCustomize;
+
+  /// Expandable row for original messages, attachments and tool results included in this manual compression.
+  ///
+  /// In en, this message translates to:
+  /// **'Source messages and attachments'**
+  String get compressionSources;
+
+  /// Switch on the manual compression form selecting a new conversation as the destination for the summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in a new chat'**
+  String get compressionContinueInNewChat;
+
+  /// Compression method that asks the current chat provider to compact context using its OpenAI Responses endpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI server compaction'**
+  String get compressionViaServer;
+
+  /// Short value for a compression model that follows the active chat model.
+  ///
+  /// In en, this message translates to:
+  /// **'Use chat model'**
+  String get compressionFollowChat;
+
+  /// Section for trigger threshold, retained turns, cost confirmation and timeout in global compression settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic compression rules'**
+  String get compressionAutoRules;
+
+  /// Section in global compression settings for background references, tool results and retained user messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary content'**
+  String get compressionSummaryContent;
+
+  /// Source of a compression error with the HTTP response code returned by the model service. {status} is the status code.
+  ///
+  /// In en, this message translates to:
+  /// **'Model service (HTTP {status})'**
+  String compressionHttpSource(int status);
+
+  /// Source label before the actual error returned by the model service during compression.
+  ///
+  /// In en, this message translates to:
+  /// **'Model service'**
+  String get compressionProviderSource;
+
+  /// Source label for a compression failure in local storage, settings, or conversation state.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get compressionLocalSource;
+
+  /// Source label for a transport failure while connecting to the compression model.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get compressionNetworkSource;
+
+  /// Source label before an unrecognized compression error when Kelivo cannot determine its origin.
+  ///
+  /// In en, this message translates to:
+  /// **'Cause unknown'**
+  String get compressionUnknownSource;
+
+  /// Brief fallback for an HTTP 401 model service compression response without a readable message.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication failed. Check the model credentials.'**
+  String get compressionHttpAuthFailed;
+
+  /// Brief fallback for an HTTP 403 compression response without a readable message.
+  ///
+  /// In en, this message translates to:
+  /// **'Access denied.'**
+  String get compressionHttpDenied;
+
+  /// Brief fallback for a 5xx compression response without a readable message.
+  ///
+  /// In en, this message translates to:
+  /// **'Service temporarily unavailable.'**
+  String get compressionHttpUnavailable;
+
+  /// Live compression history status when length is not yet known. {count} is the number of completed parts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 part complete} other{{count} parts complete}}'**
+  String compressionPartsDone(int count);
+
+  /// Short selector in manual compression and global compression settings for text summaries or OpenAI server compaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Compression method'**
+  String get compressionMethod;
+
+  /// Compression method that asks the selected summary model to generate a text summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Text summary'**
+  String get compressionTextSummary;
+
+  /// Expandable section in manual compression for optional reference sources, tool references and world book matching in this conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Background and tools'**
+  String get compressionBackgroundAndTools;
 }
 
 class _AppLocalizationsDelegate

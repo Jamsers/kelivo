@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/services/mobile_background.dart';
 import 'media_spec.dart';
+import 'svg_image_provider.dart';
 import 'upload_dedupe.dart';
 
 class ImageCompressConfig {
@@ -51,13 +52,18 @@ class ImageCompressor {
     Future<UploadWrite> Function(String sourcePath)? renderEdits,
   }) async {
     try {
-      final bytes = await File(sourcePath).readAsBytes();
+      final file = File(sourcePath);
+      final svg = p.extension(sourcePath).toLowerCase() == '.svg';
+      final bytes = svg
+          ? await SvgImageProvider(file.absolute.path).pngBytes(scale: 1)
+          : await file.readAsBytes();
       final source =
-          (ownsSource || reuseSourceInPlace) &&
+          !svg &&
+              (ownsSource || reuseSourceInPlace) &&
               _inDirectory(sourcePath, directory)
           ? UploadWrite(sourcePath, reused: !ownsSource)
           : await _writeToUploadDir(
-              sourcePath,
+              svg ? p.setExtension(sourcePath, '.png') : sourcePath,
               directory,
               bytes,
               asJpeg: false,

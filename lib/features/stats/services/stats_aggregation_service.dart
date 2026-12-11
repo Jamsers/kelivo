@@ -31,6 +31,8 @@ class StatsAggregationService {
     ];
     var cost = 0;
     var requests = 0;
+    var images = 0, videos = 0;
+    var videoSeconds = 0.0;
     var input = 0;
     var output = 0;
     var cacheRead = 0;
@@ -43,6 +45,9 @@ class StatsAggregationService {
     for (final day in days) {
       final priced = day.currency == display;
       requests += day.requests;
+      images += day.imageCount;
+      videos += day.videoCount;
+      videoSeconds += day.videoSeconds;
       input += day.inputTokens;
       output += day.outputTokens;
       cacheRead += day.cacheReadTokens;
@@ -89,6 +94,9 @@ class StatsAggregationService {
         costMicros: cost,
         previousCostMicros: stats.previousCostMicros,
         requests: requests,
+        imageCount: images,
+        videoCount: videos,
+        videoSeconds: videoSeconds,
         inputTokens: input,
         outputTokens: output,
         cacheReadTokens: cacheRead,
@@ -265,15 +273,14 @@ class StatsAggregationService {
       !date.isAfter(today);
       date = StatsDateRange.addCalendarDays(date, 1)
     ) {
-      final day = byDay[usageLocalDay(date)];
-      final count = day == null
-          ? 0
-          : switch (metric) {
-              StatsHeatMetric.messages => day.messages,
-              StatsHeatMetric.tokens => day.tokens,
-              StatsHeatMetric.cost => day.costMicros,
-            };
-      days.add(StatsHeatmapDay(date: date, count: count));
+      final localDay = usageLocalDay(date);
+      final usage = byDay[localDay] ?? UsageHeatDay(localDay: localDay);
+      final count = switch (metric) {
+        StatsHeatMetric.messages => usage.messages,
+        StatsHeatMetric.tokens => usage.tokens,
+        StatsHeatMetric.cost => usage.costMicros,
+      };
+      days.add(StatsHeatmapDay(date: date, usage: usage, count: count));
       if (count > 0) {
         active++;
         streak++;

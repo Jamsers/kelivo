@@ -15,7 +15,17 @@ import '../media/openrouter_media_catalog.dart';
 
 typedef ModelListRow = ({String id, Map<dynamic, dynamic> json});
 typedef ModelListRefresh = Future<void> Function(Iterable<ModelListRow> rows);
+
+/// Additional catalog outputs, independent of the protocols available for sending requests.
+typedef ModelListOutputs = ({
+  bool text,
+  bool image,
+  bool video,
+  bool decision,
+  bool embedding,
+});
 typedef ModelListMetadata = ({
+  ModelListOutputs? catalogOutputs,
   int? contextWindow,
   int? maxOutput,
   ModelPricing? pricing,
@@ -93,6 +103,8 @@ class ModelListMetadataCache extends ChangeNotifier {
         if (id.isEmpty) continue;
         final metadata = parseModelListMetadata(
           row.json,
+          modelId: id,
+          host: host,
           pricingPerToken: pricingPerToken,
           advertisedProtocol: TokenDanceMediaProtocol.isHost(host)
               ? TokenDanceMediaProtocol.advertised(
@@ -196,6 +208,14 @@ class ModelListMetadataCache extends ChangeNotifier {
                       'max_output': output,
                     if (entry.value?.pricing case final pricing?)
                       'cost': pricing.toJson(),
+                    if (entry.value?.catalogOutputs case final outputs?)
+                      'output_modalities': [
+                        if (outputs.text) 'text',
+                        if (outputs.image) 'image',
+                        if (outputs.video) 'video',
+                        if (outputs.decision) 'decisions',
+                        if (outputs.embedding) 'embeddings',
+                      ],
                     if (entry.value?.mediaProtocol case final protocol?)
                       'media_protocol': protocol.name,
                     if (entry.value?.openRouterMedia case final media?)
@@ -265,12 +285,97 @@ class _ProviderModels {
   }
 }
 
+final _jevId = RegExp(
+  r'^(?:(?:bocha|ateve)-)?jev(?:[-_](?:latest|preview|v?\d+(?:[._-]\d+)*[bm]?))?(?::[a-z0-9_-]+)?$',
+  caseSensitive: false,
+);
+
+/// The catalog can advertise outputs that do not have a chat or creation adapter.
+ModelListOutputs? _catalogOutputs(
+  Map row,
+  String? id,
+  String? host,
+  OpenRouterMediaModel? media,
+) {
+  final architecture = row['architecture'];
+  final modalities = row['modalities'];
+  final raw =
+      (architecture is Map ? architecture['output_modalities'] : null) ??
+      row['output_modalities'] ??
+      (modalities is Map ? modalities['output'] : null);
+  final outputs = raw is List ? raw : const [];
+  // Compatible catalogs can use "model" as the object type for every entry.
+  final type =
+      row['model_type'] ?? (row['type'] == 'model' ? null : row['type']);
+  final protocols = row['supported_protocols'] is List
+      ? row['supported_protocols'] as List
+      : const [];
+  // The native Decisions endpoint shares its model ID with Responses and Chat.
+  final nativeLuna = host == 'api.openai.com' && id == 'gpt-6-luna';
+  final decisionType = const {
+    'decision',
+    'decisions',
+    'evaluation',
+  }.contains(type);
+  final decisionOutput =
+      outputs.contains('decision') || outputs.contains('decisions');
+  final embeddingType = type == 'embedding' || type == 'embeddings';
+  final embeddingOutput =
+      outputs.contains('embedding') || outputs.contains('embeddings');
+  final image =
+      type == 'image' ||
+      outputs.contains('image') ||
+      media?.mode == MediaMode.image;
+  final questions = switch (row['capabilities']) {
+    {'questions': final List kinds} => kinds,
+    _ => const [],
+  };
+  final idOnly = type == null && outputs.isEmpty && protocols.isEmpty;
+  final shortId = idOnly ? id?.split('/').last : null;
+  final decision =
+      nativeLuna ||
+      decisionType ||
+      decisionOutput ||
+      questions.any(const {'choice', 'score', 'noul'}.contains) ||
+      protocols.contains('typesafe:systemone') ||
+      (shortId != null &&
+          (_jevId.hasMatch(shortId) || shortId == 'gpt-6-luna-decisions'));
+  final video =
+      type == 'video' ||
+      outputs.contains('video') ||
+      media?.mode == MediaMode.video ||
+      TokenDanceMediaProtocol.advertisesVideo(protocols);
+  final embedding = embeddingType || embeddingOutput;
+  if (!decision && !video && !embedding && !image) return null;
+  final text =
+      nativeLuna ||
+      type == 'chat' ||
+      type == 'text' ||
+      type == 'language' ||
+      // Gateways can label a dedicated evaluation or embedding result as text.
+      (outputs.contains('text') &&
+          (!decisionType || decisionOutput) &&
+          (!embeddingType || embeddingOutput)) ||
+      media?.fields['chat'] == true ||
+      TokenDanceMediaProtocol.advertisesChat(protocols);
+  return (
+    text: text,
+    image: image,
+    video: video,
+    decision: decision,
+    embedding: embedding,
+  );
+}
+
 ModelListMetadata? parseModelListMetadata(
   Map row, {
+  String? modelId,
+  String? host,
   bool pricingPerToken = false,
   TokenDanceMediaProtocol? advertisedProtocol,
   OpenRouterMediaModel? openRouterMedia,
 }) {
+  final outputs = _catalogOutputs(row, modelId, host, openRouterMedia);
   final top = row['top_provider'];
   final limit = row['limit'];
   final pricing = row['pricing'];
@@ -310,7 +415,8 @@ ModelListMetadata? parseModelListMetadata(
         perToken: pricingPerToken,
       ) ??
       _price(cost is Map ? cost['output'] : null);
-  if (contextWindow == null &&
+  if (outputs == null &&
+      contextWindow == null &&
       maxOutput == null &&
       inputPrice == null &&
       outputPrice == null &&
@@ -319,6 +425,7 @@ ModelListMetadata? parseModelListMetadata(
     return null;
   }
   return (
+    catalogOutputs: outputs,
     mediaProtocol: advertisedProtocol,
     openRouterMedia: openRouterMedia,
     contextWindow: contextWindow,

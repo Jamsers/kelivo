@@ -1,22 +1,183 @@
+import '../../model/widgets/model_select_sheet.dart';
+import '../../../desktop/widgets/desktop_select_dropdown.dart';
+import '../../../shared/widgets/action_sheet.dart';
+import '../../../shared/widgets/ios_switch.dart';
+import '../../../shared/widgets/ios_text_button.dart';
 import '../../../utils/utf16_safe_cut.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:provider/provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/models/compression_config.dart';
-import '../../../core/providers/settings_provider.dart';
-import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/compression_templates.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../shared/widgets/ios_switch.dart';
 import '../../../shared/widgets/ios_tactile.dart';
-import '../../../shared/widgets/snackbar.dart';
 import '../../../shared/widgets/ios_form_text_field.dart';
 import '../../../theme/app_semantic_colors.dart';
 import '../../../theme/app_font_weights.dart';
 import 'context_dialog.dart';
 import '../../../shared/responsive/screen_type_helper.dart';
 import '../../../utils/platform_utils.dart';
+
+Future<ModelSelection?> pickCompressionModel(
+  BuildContext context, {
+  required String? provider,
+  required String? model,
+}) => showModelSelector(
+  context,
+  initialProviderKey: provider,
+  initialModelId: model,
+  allowInherit: true,
+  pinInheritAction: true,
+  inheritLabel: AppLocalizations.of(context)!.compressionChatModel,
+);
+
+/// A short list of choices. The desktop menu anchors to the value on the right.
+class CompressionSelectRow<T> extends StatelessWidget {
+  const CompressionSelectRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onSelected,
+  });
+  final String label;
+  final T value;
+  final List<DesktopSelectOption<T>> options;
+  final ValueChanged<T>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (PlatformUtils.isDesktopTarget || ResponsiveHelper.isDesktop(context)) {
+      return CompressionSettingRow(
+        label: label,
+        trailing: Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: DesktopSelectDropdown<T>(
+              semanticLabel: label,
+              value: value,
+              options: options,
+              compact: true,
+              minHeight: 32,
+              minWidth: 140,
+              enabled: onSelected != null,
+              onSelected: (value) => onSelected?.call(value),
+            ),
+          ),
+        ),
+      );
+    }
+    return CompressionSettingRow(
+      label: label,
+      value: options.firstWhere((option) => option.value == value).label,
+      onTap: onSelected == null
+          ? null
+          : () => showMobileActionSheet(
+              context,
+              title: label,
+              items: [
+                for (final option in options)
+                  ActionSheetItem(
+                    label: option.label,
+                    checked: option.value == value,
+                    onTap: () => onSelected!(option.value),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class CompressionMethodRow extends StatelessWidget {
+  const CompressionMethodRow({
+    super.key,
+    required this.native,
+    required this.onChanged,
+  });
+  final bool native;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return CompressionSelectRow<bool>(
+      label: l.compressionMethod,
+      value: native,
+      options: [
+        DesktopSelectOption(value: false, label: l.compressionTextSummary),
+        DesktopSelectOption(value: true, label: l.compressionViaServer),
+      ],
+      onSelected: onChanged,
+    );
+  }
+}
+
+/// The same optional context settings can be saved globally or for one chat.
+class CompressionReferenceSettings extends StatelessWidget {
+  const CompressionReferenceSettings({
+    super.key,
+    required this.config,
+    required this.native,
+    required this.onChanged,
+  });
+  final CompressionConfig config;
+  final bool native;
+  final ValueChanged<Map<String, dynamic>>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    Widget toggle(String label, String key, bool value, {bool enabled = true}) {
+      final editable = enabled && onChanged != null;
+      void change(bool next) => onChanged?.call({key: next});
+      return CompressionSettingRow(
+        label: label,
+        onTap: editable ? () => change(!value) : null,
+        trailing: IosSwitch(
+          semanticLabel: label,
+          value: value,
+          onChanged: editable ? change : null,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!native) ...[
+          toggle(
+            l.compressionReference,
+            'includeReference',
+            config.includeReference,
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 14),
+            child: Opacity(
+              opacity: config.includeReference ? 1 : .55,
+              child: toggle(
+                l.compressionInstructionInjections,
+                'includeInstructionInjections',
+                config.includeReference && config.includeInstructionInjections,
+                enabled: config.includeReference,
+              ),
+            ),
+          ),
+        ],
+        toggle(
+          l.compressionToolReferences,
+          'replaceConsumedTools',
+          config.replaceConsumedTools,
+        ),
+        toggle(
+          l.compressionSummaryScan,
+          'summaryInWorldBookScan',
+          config.summaryInWorldBookScan,
+        ),
+      ],
+    );
+  }
+}
 
 Future<T?> showCompressionSheetOrDialog<T>(
   BuildContext context, {
@@ -129,7 +290,8 @@ class CompressionDisclosure extends StatelessWidget {
     required this.onToggle,
     required this.child,
   });
-  final String title, description;
+  final String title;
+  final String? description;
   final bool expanded;
   final VoidCallback onToggle;
   final Widget child;
@@ -159,25 +321,79 @@ class CompressionDisclosure extends StatelessWidget {
   );
 }
 
-Future<void> showCompressionPromptPreview(
+Future<bool?> showCompressionPromptPreview(
   BuildContext context,
-  String prompt,
-) => showCompressionSheetOrDialog<void>(
+  String prompt, {
+  int? requests,
+  String? trialLabel,
+}) => showCompressionSheetOrDialog<bool>(
   context,
-  builder: (sheet) => CompressionPanel(
-    title: AppLocalizations.of(context)!.compressionLocalPreview,
-    sheet: sheet,
-    maxWidth: 760,
-    child: SingleChildScrollView(
-      child: SelectableText(
-        prompt,
-        style: TextStyle(
-          fontSize: 14,
-          height: 1.55,
-          color: Theme.of(context).colorScheme.onSurface,
+  builder: (sheet) => Builder(
+    builder: (panelContext) {
+      final l = AppLocalizations.of(panelContext)!;
+      const chunkSize = 4096;
+      return CompressionPanel(
+        title: l.compressionLocalPreview,
+        sheet: sheet,
+        maxWidth: 760,
+        actions: trialLabel == null && prompt.length <= chunkSize
+            ? null
+            : Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  if (prompt.length > chunkSize)
+                    IosIconButton(
+                      icon: LucideIcons.copy,
+                      minSize: 44,
+                      visualSize: 32,
+                      tooltip: l.selectCopyPageCopyAll,
+                      onTap: () =>
+                          Clipboard.setData(ClipboardData(text: prompt)),
+                    ),
+                  if (trialLabel != null)
+                    IosTextButton(
+                      label: trialLabel,
+                      icon: LucideIcons.play,
+                      onPressed: () => Navigator.pop(panelContext, true),
+                    ),
+                ],
+              ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (requests != null && requests > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(l.compressionPlannedCalls(requests)),
+              ),
+            Expanded(
+              // A preview may contain millions of characters. Only shape the
+              // paragraphs near the viewport, preserving every code point.
+              child: ListView.builder(
+                itemCount: (prompt.length + chunkSize - 1) ~/ chunkSize,
+                itemBuilder: (context, index) {
+                  final start = utf16SafeHeadEnd(prompt, index * chunkSize);
+                  final end = utf16SafeHeadEnd(
+                    prompt,
+                    ((index + 1) * chunkSize).clamp(0, prompt.length),
+                  );
+                  return SelectableText(
+                    prompt.substring(start, end),
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.55,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
-      ),
-    ),
+      );
+    },
   ),
 );
 
@@ -316,6 +532,9 @@ class _CompressionNumberRowState extends State<CompressionNumberRow> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final desktop =
+        PlatformUtils.isDesktopTarget || ResponsiveHelper.isDesktop(context);
+    final fieldHeight = desktop ? 32.0 : 36.0;
     final unitWidth = widget.unit == null
         ? 32.0
         : (widget.unit!.characters.length * 7.0 + 8).clamp(32.0, 88.0);
@@ -335,11 +554,15 @@ class _CompressionNumberRowState extends State<CompressionNumberRow> {
         keyboardType: TextInputType.numberWithOptions(
           decimal: widget.allowDecimal,
         ),
-        fieldWidth: 120 + unitWidth - 32,
+        fieldWidth: (desktop ? 92 : 104) + unitWidth - 32,
+        compactInlineHeight: fieldHeight,
         textAlign: TextAlign.end,
         compact: true,
         selectAllOnFocus: true,
-        outerPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        outerPadding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: (44 - fieldHeight) / 2,
+        ),
         suffix: widget.unit == null
             ? null
             : SizedBox(
@@ -355,7 +578,7 @@ class _CompressionNumberRowState extends State<CompressionNumberRow> {
               ),
         suffixIconConstraints: BoxConstraints.tightFor(
           width: unitWidth,
-          height: 44,
+          height: fieldHeight,
         ),
         onChanged: widget.onChanged,
       ),
@@ -393,55 +616,6 @@ class CompressionSectionTitle extends StatelessWidget {
   );
 }
 
-class CompressionTemplateChoice extends StatelessWidget {
-  const CompressionTemplateChoice({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: IosCardPress(
-        focusable: true,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        baseColor: selected
-            ? cs.primary.withValues(alpha: .10)
-            : context.appColors.surfaceFill,
-        border: Border.all(
-          color: selected
-              ? cs.primary.withValues(alpha: .35)
-              : Colors.transparent,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        child: Center(
-          child: Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              color: selected ? cs.primary : cs.onSurface.withValues(alpha: .8),
-              fontWeight: selected
-                  ? AppFontWeights.semibold
-                  : AppFontWeights.regular,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 IconData compressionTemplateIcon(CompressionTemplate template) =>
     switch (template.scene) {
       'code' => LucideIcons.code,
@@ -456,12 +630,13 @@ class CompressionSettingRow extends StatelessWidget {
     super.key,
     required this.label,
     this.subtitle,
+    this.value,
     this.leading,
     this.trailing,
     this.onTap,
   });
   final String label;
-  final String? subtitle;
+  final String? subtitle, value;
   final Widget? leading, trailing;
   final VoidCallback? onTap;
   @override
@@ -470,117 +645,66 @@ class CompressionSettingRow extends StatelessWidget {
     return IosCardPress(
       baseColor: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       focusable: true,
       onTap: onTap,
       haptics: false,
-      child: Row(
-        children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 12)],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: AppFontWeights.medium,
-                    color: cs.onSurface,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle!,
+                    label,
                     style: TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: cs.onSurface.withValues(alpha: .58),
+                      fontSize: 15,
+                      fontWeight: AppFontWeights.medium,
+                      color: cs.onSurface,
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: cs.onSurface.withValues(alpha: .58),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: 12),
-            trailing!,
-          ] else if (onTap != null) ...[
-            const SizedBox(width: 12),
-            Icon(
-              LucideIcons.chevronRight,
-              size: 17,
-              color: cs.onSurface.withValues(alpha: .4),
-            ),
+            if (value case final text?) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+            if (trailing != null) ...[
+              const SizedBox(width: 12),
+              trailing!,
+            ] else if (onTap != null) ...[
+              const SizedBox(width: 12),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 17,
+                color: cs.onSurface.withValues(alpha: .4),
+              ),
+            ],
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// The quick switch is conversation-scoped; advanced settings expose notify
-/// and dynamic inheritance. It does not change any template or recipe.
-class AutoCompressionControl extends StatefulWidget {
-  const AutoCompressionControl({super.key, required this.conversationId});
-  final String conversationId;
-  @override
-  State<AutoCompressionControl> createState() => _AutoCompressionControlState();
-}
-
-class _AutoCompressionControlState extends State<AutoCompressionControl> {
-  CompressionConfig? _config;
-  bool _saving = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final chat = context.read<ChatService>();
-    final settings = context.read<SettingsProvider>();
-    final value = await chat.compressionConfig(
-      widget.conversationId,
-      settings.compressionDefaults,
-    );
-    if (mounted) setState(() => _config = value);
-  }
-
-  Future<void> _toggle(bool enabled) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    final chat = context.read<ChatService>();
-    try {
-      await chat.setAutoCompressionEnabled(widget.conversationId, enabled);
-      if (mounted) await _load();
-    } catch (error) {
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          message: error.toString(),
-          type: NotificationType.error,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return ContextActionRow(
-      icon: LucideIcons.sparkles,
-      label: l10n.compressionAutoTitle,
-      onTap: _config == null || _saving
-          ? null
-          : () => _toggle(_config!.mode != AutoCompressionMode.auto),
-      trailing: IosSwitch(
-        value: _config?.mode == AutoCompressionMode.auto,
-        semanticLabel: l10n.compressionAutoTitle,
-        onChanged: _config == null || _saving ? null : _toggle,
+        ),
       ),
     );
   }

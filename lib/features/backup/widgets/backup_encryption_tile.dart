@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/models/backup_encryption_algorithm.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/backup/backup_cancel_token.dart';
 import '../../../core/services/backup/backup_encryption.dart';
@@ -13,6 +14,7 @@ import '../../../shared/widgets/snackbar.dart';
 import '../../../shared/widgets/ios_form_text_field.dart';
 import '../../../shared/widgets/ios_checkbox.dart';
 import '../../../shared/widgets/ios_settings_rows.dart';
+import '../../../shared/widgets/option_sheet.dart';
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../settings/widgets/custom_theme_widgets.dart';
 import '../../../shared/widgets/ios_switch.dart';
@@ -100,6 +102,37 @@ class _BackupEncryptionTileState extends State<BackupEncryptionTile> {
       children: [
         toggle,
         IosNavRow(
+          icon: Lucide.Shield,
+          label: l10n.backupEncryptionAlgorithm,
+          subtitle: settings.backupEncryptionAlgorithm.standardName,
+          onTap: !editable
+              ? null
+              : () => _edit(() async {
+                  final choice =
+                      await showOptionSheet<BackupEncryptionAlgorithm>(
+                        context,
+                        title: l10n.backupEncryptionAlgorithm,
+                        selected: settings.backupEncryptionAlgorithm,
+                        items: [
+                          for (final algorithm
+                              in BackupEncryptionAlgorithm.values)
+                            OptionSheetItem(
+                              value: algorithm,
+                              label: algorithm.standardName,
+                            ),
+                        ],
+                        footer: IosSectionFooter(
+                          text: l10n.backupEncryptionAlgorithmHint,
+                        ),
+                      );
+                  if (mounted &&
+                      choice != null &&
+                      choice != settings.backupEncryptionAlgorithm) {
+                    await settings.setBackupEncryptionAlgorithm(choice);
+                  }
+                }),
+        ),
+        IosNavRow(
           icon: Lucide.KeyRound,
           label: l10n.backupRememberPasswordOnDevice,
           subtitle: settings.autoBackupEnabled
@@ -124,8 +157,11 @@ class _BackupEncryptionTileState extends State<BackupEncryptionTile> {
   }
 }
 
-Future<String?> backupPasswordForExport(BuildContext context) =>
-    _resolvePassword(context, offerRemember: true);
+Future<String?> backupPasswordForExport(
+  BuildContext context, {
+  SettingsProvider? settings,
+}) =>
+    _resolvePassword(context, offerRemember: true, settingsOverride: settings);
 
 Future<String?> backupPasswordForRemembering(BuildContext context) =>
     _resolvePassword(context, offerRemember: false);
@@ -133,8 +169,9 @@ Future<String?> backupPasswordForRemembering(BuildContext context) =>
 Future<String?> _resolvePassword(
   BuildContext context, {
   required bool offerRemember,
+  SettingsProvider? settingsOverride,
 }) async {
-  final settings = context.read<SettingsProvider>();
+  final settings = settingsOverride ?? context.read<SettingsProvider>();
   var remember = false;
   final password = await settings.resolveBackupEncryptionPassword(() async {
     if (!context.mounted) return null;

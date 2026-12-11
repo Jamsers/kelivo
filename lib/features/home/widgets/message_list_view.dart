@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/providers/message_favorites_provider.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../../core/models/chat_message.dart';
@@ -145,6 +146,7 @@ class MessageListView extends StatefulWidget {
     this.onEditMessage,
     this.onDeleteMessage,
     this.onForkConversation,
+    this.onToggleFavorite,
     this.onSelectMessages,
     this.onSpeakMessage,
     this.suggestions = const <String>[],
@@ -251,6 +253,9 @@ class MessageListView extends StatefulWidget {
   final OnEditMessage? onEditMessage;
   final OnDeleteMessage? onDeleteMessage;
   final OnForkConversation? onForkConversation;
+
+  /// Stars or unstars an assistant reply; null when replies cannot be.
+  final ValueChanged<ChatMessage>? onToggleFavorite;
   final OnSelectMessages? onSelectMessages;
   final OnSpeakMessage? onSpeakMessage;
   final List<String> suggestions;
@@ -957,6 +962,7 @@ class _MessageListViewState extends State<MessageListView> {
           content: toolParts[i].content,
           metadata: toolParts[i].metadata,
           loading: toolParts[i].loading,
+          inputStreaming: toolParts[i].inputStreaming,
           memoToken: identityHashCode(toolParts[i]),
         ),
     ];
@@ -1072,10 +1078,7 @@ class _MessageListViewState extends State<MessageListView> {
       }
       if (!block.isThinking) continue;
       final collapsed = collapseTimelineSteps(
-        groupBrowserTimelineSteps(
-          block.thinkingSteps,
-          isPendingApproval: isPending,
-        ),
+        groupTimelineSteps(block.thinkingSteps, isPendingApproval: isPending),
         collapseThinkingSteps: settings.collapseThinkingSteps,
       );
       addVisible(
@@ -1124,6 +1127,8 @@ class _MessageListViewState extends State<MessageListView> {
             (settings.showBrowserPageCards
                 ? estimateBrowserGroupBodyHeight(lite: step.browserLite)
                 : 0);
+      } else if (step.workspaceTools != null) {
+        extent += _estimateCollapsedCard;
       } else {
         final tool = step.tool!;
         extent += _estimateCollapsedCard;
@@ -1132,6 +1137,8 @@ class _MessageListViewState extends State<MessageListView> {
           arguments: tool.arguments,
           content: tool.content,
           metadata: tool.metadata,
+          loading: tool.loading,
+          inputStreaming: tool.inputStreaming,
           showToolResultSummary: settings.showToolResultSummary,
           hideToolResultImages: settings.hideToolResultImages,
           pendingApproval: _isPendingApproval(
@@ -2622,6 +2629,11 @@ class _MessageListViewState extends State<MessageListView> {
     RetryStatus? retryStatus,
   }) {
     final currentIdx = availableVersions.indexOf(selectedVersion);
+    // A reply still being written has no settled version to return to.
+    final canFavorite =
+        widget.onToggleFavorite != null &&
+        message.role == 'assistant' &&
+        !message.isStreaming;
     return ChatMessageWidget(
       timelineStorage: _timelineStorage.putIfAbsent(
         message.id,
@@ -2715,6 +2727,9 @@ class _MessageListViewState extends State<MessageListView> {
               MessageVersionDeleteScope.current,
             )
           : null,
+      onToggleFavorite: canFavorite
+          ? () => widget.onToggleFavorite!(message)
+          : null,
       onMore: () async {
         final start = ContextHistory.fixedStart(widget.contextOperations);
         final action = await showMessageMoreSheet(
@@ -2725,8 +2740,16 @@ class _MessageListViewState extends State<MessageListView> {
           canSetContextStart:
               widget.onSetContextStart != null && !message.isStreaming,
           isContextStart: start?.anchorGroupId == ContextHistory.group(message),
+          favorite: canFavorite
+              ? context.read<MessageFavoritesProvider?>()?.isFavorite(
+                      message.id,
+                    ) ??
+                    false
+              : null,
         );
-        if (action == MessageMoreAction.setContextStart) {
+        if (action == MessageMoreAction.toggleFavorite) {
+          widget.onToggleFavorite?.call(message);
+        } else if (action == MessageMoreAction.setContextStart) {
           widget.onSetContextStart?.call(message);
         } else if (action == MessageMoreAction.cancelContextStart) {
           if (start != null) widget.onUndoContextOperation?.call(start);

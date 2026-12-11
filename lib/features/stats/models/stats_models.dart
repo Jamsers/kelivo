@@ -117,6 +117,9 @@ class StatsTotals {
     this.unpricedModels = 0,
     this.unpricedTokens = 0,
     this.otherCurrencyRequests = 0,
+    this.imageCount = 0,
+    this.videoCount = 0,
+    this.videoSeconds = 0,
   });
 
   /// In the display currency. Requests without a price, or priced in another
@@ -132,6 +135,14 @@ class StatsTotals {
   final int unpricedModels;
   final int unpricedTokens;
   final int otherCurrencyRequests;
+  final int imageCount, videoCount;
+  final double videoSeconds;
+
+  StatsMetric get defaultMetric {
+    if (costMicros > 0) return StatsMetric.cost;
+    if (tokens > 0 || requests == 0) return StatsMetric.tokens;
+    return StatsMetric.requests;
+  }
 
   int get tokens => inputTokens + outputTokens;
   int get uncachedInputTokens {
@@ -257,9 +268,16 @@ class StatsConversationRow {
 }
 
 class StatsHeatmapDay {
-  const StatsHeatmapDay({required this.date, required this.count});
+  const StatsHeatmapDay({
+    required this.date,
+    required this.usage,
+    required this.count,
+  });
 
   final DateTime date;
+  final UsageHeatDay usage;
+
+  /// The value of the metric used to color the cell.
   final int count;
 }
 

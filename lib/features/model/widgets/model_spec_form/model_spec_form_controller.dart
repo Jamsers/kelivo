@@ -11,11 +11,16 @@ import 'package:flutter/widgets.dart';
 import '../../../../core/models/media_creation.dart';
 import '../../../../core/models/model_spec.dart';
 import '../../../../core/services/media/adapters/native_image_size.dart';
+import '../../../../core/services/media/adapters/openai_videos.dart';
+import '../../../../core/services/media/ark_media_models.dart';
+import '../../../../core/services/media/media_adapter.dart' show MediaAdapter;
 import '../../../../core/services/media/media_adapter_resolver.dart';
 import '../../../../core/services/media/media_model_overrides.dart';
 import '../../../../core/services/media/media_request.dart';
 import '../../../../core/models/image_generation_options.dart';
 import '../../../../core/models/request_budget.dart';
+import '../../../../core/models/media_pricing.dart';
+import '../../../../core/services/model_catalog/model_catalog_service.dart';
 import '../../../../core/models/avatar_config.dart';
 import '../../../../utils/avatar_files.dart';
 import '../../../../core/providers/settings_provider.dart';
@@ -43,9 +48,20 @@ class ModelSpecFormController extends ChangeNotifier {
        isNew = isNew {
     avatar = isNew ? null : config.modelAvatar(modelKey);
     final override = isNew ? null : config.modelOverrides[modelKey];
-    media = MediaModelOverrides.fromJson(
-      override is Map ? override['media'] : null,
+    final savedPrice = MediaPricing.parse(
+      override is Map ? override['mediaPricing'] : null,
     );
+    mediaPriceUnit = savedPrice?.output.unit;
+    mediaRateController = TextEditingController(
+      text: _formatDouble(savedPrice?.output.price),
+    );
+    mediaInputRateController = TextEditingController(
+      text: _formatDouble(savedPrice?.additional['text.input']?.price),
+    );
+    mediaCurrencyController = TextEditingController(
+      text: savedPrice?.currency ?? 'USD',
+    );
+    media = MediaModelOverrides.fromModelOverride(override);
     mediaExtraController = TextEditingController(
       text: _encodePatch(media.extra),
     );
@@ -67,6 +83,7 @@ class ModelSpecFormController extends ChangeNotifier {
     base = resolved.base;
     sources = resolved.sources;
     draft = resolved.override;
+    _resetUnsupportedMediaPrice();
     apiModelIdController = TextEditingController(
       text: isNew ? '' : resolved.spec.upstreamId,
     );
@@ -153,6 +170,56 @@ class ModelSpecFormController extends ChangeNotifier {
     notifyListeners();
   }
 
+  MediaPriceUnit? mediaPriceUnit;
+  late final TextEditingController mediaRateController,
+      mediaInputRateController,
+      mediaCurrencyController;
+  bool _mediaPriceTouched = false;
+
+  MediaPricing? get catalogMediaPrice => ModelCatalogService.instance
+      .mediaPrice(config, apiModelIdController.text.trim());
+  void selectMediaPriceUnit(MediaPriceUnit? unit) {
+    if (unit == mediaPriceUnit) return;
+    final wasAutomatic = mediaPriceUnit == null;
+    mediaPriceUnit = unit;
+    final reference = catalogMediaPrice;
+    if (wasAutomatic) {
+      mediaCurrencyController.text = reference?.currency ?? 'USD';
+    }
+    final sameReference =
+        reference != null &&
+        reference.output.unit == unit &&
+        reference.currency == mediaCurrencyController.text.trim().toUpperCase();
+    mediaRateController.text = sameReference
+        ? _formatDouble(reference.output.price)
+        : '';
+    mediaInputRateController.text =
+        sameReference && unit == MediaPriceUnit.millionTokens
+        ? _formatDouble(reference.additional['text.input']?.price)
+        : '';
+    mediaPriceChanged();
+  }
+
+  void mediaPriceChanged() {
+    _mediaPriceTouched = true;
+    notifyListeners();
+  }
+
+  bool get _validMediaPrice {
+    if (!hasMediaSettings || mediaPriceUnit == null) return true;
+    bool validRate(String raw) {
+      final rate = double.tryParse(raw.trim());
+      return rate != null && rate.isFinite && rate >= 0;
+    }
+
+    final input = mediaInputRateController.text.trim();
+    return validRate(mediaRateController.text) &&
+        (mediaPriceUnit != MediaPriceUnit.millionTokens ||
+            input.isEmpty ||
+            validRate(input)) &&
+        mediaCurrencyController.text.trim().isNotEmpty;
+  }
+
   late MediaModelOverrides media;
   late final TextEditingController mediaExtraController;
   bool _mediaTouched = false;
@@ -165,6 +232,33 @@ class ModelSpecFormController extends ChangeNotifier {
   MediaApiProtocol get mediaProtocol =>
       media.protocol.mode == mediaMode ? media.protocol : MediaApiProtocol.auto;
   String get _mediaKey => isNew ? apiModelIdController.text.trim() : _modelKey;
+
+  MediaAdapter? get automaticMediaAdapter =>
+      const MediaAdapterResolver().resolve(
+        _mediaPreviewConfig,
+        mediaMode,
+        modelId: _mediaKey,
+        protocol: MediaApiProtocol.auto,
+      );
+
+  bool get canSuggestArkVideo =>
+      mediaMode == MediaMode.video &&
+      automaticMediaAdapter is OpenAiVideosAdapter &&
+      arkMediaFamily(
+        apiModelIdController.text.trim(),
+        _mediaKey,
+        displayNameController.text,
+      ).contains('seedance-');
+
+  bool get isArkEndpoint =>
+      apiModelIdController.text.trim().toLowerCase().startsWith('ep-') &&
+      (_config.id.toLowerCase() == 'bytedance' ||
+          isArkMediaHost(Uri.tryParse(_config.baseUrl)?.host ?? '') ||
+          media.protocol == MediaApiProtocol.arkImage ||
+          media.protocol == MediaApiProtocol.arkVideo);
+
+  String? get arkEndpointDisplayFamily =>
+      isArkEndpoint ? namedArkMediaFamily(displayNameController.text) : null;
 
   ProviderConfig get _mediaPreviewConfig {
     return _config.copyWith(
@@ -350,6 +444,7 @@ class ModelSpecFormController extends ChangeNotifier {
   void resetDisplayName() {
     _displayNameTouched = false;
     draft = draft.copyWith(clearDisplayName: true);
+    if (isArkEndpoint) _reresolveBase();
     _setControllerText(
       displayNameController,
       isNew ? (draft.apiModelId ?? '') : base.displayName,
@@ -607,11 +702,9 @@ class ModelSpecFormController extends ChangeNotifier {
     if (apiModelIdController.text != value) {
       _setControllerText(apiModelIdController, value);
     }
-    if (isNew) {
-      _reresolveBase();
-      if (!_displayNameTouched) {
-        _setControllerText(displayNameController, trimmed);
-      }
+    _reresolveBase();
+    if (isNew && !_displayNameTouched) {
+      _setControllerText(displayNameController, trimmed);
     }
     _changed();
   }
@@ -625,6 +718,7 @@ class ModelSpecFormController extends ChangeNotifier {
     if (displayNameController.text != value) {
       _setControllerText(displayNameController, value);
     }
+    if (isArkEndpoint) _reresolveBase();
     _changed();
   }
 
@@ -678,7 +772,8 @@ class ModelSpecFormController extends ChangeNotifier {
           ? l10n.falInvalidEndpointId
           : l10n.modelDetailSheetInvalidIdError;
     }
-    if (_invalidNumber(contextWindowController.text) ||
+    if (!_validMediaPrice ||
+        _invalidNumber(contextWindowController.text) ||
         _invalidNumber(maxOutputController.text) ||
         _invalidNumber(pricingInputController.text, decimal: true) ||
         _invalidNumber(pricingOutputController.text, decimal: true) ||
@@ -796,6 +891,23 @@ class ModelSpecFormController extends ChangeNotifier {
         final options = imageGeneration.toJson();
         if (options.isNotEmpty) payload['imageGeneration'] = options;
       }
+      if (_mediaPriceTouched && hasMediaSettings) {
+        payload.remove('mediaPricing');
+        if (mediaPriceUnit case final unit?) {
+          payload['mediaPricing'] = MediaPricing(
+            MediaRate(unit, double.parse(mediaRateController.text.trim())),
+            currency: mediaCurrencyController.text.trim().toUpperCase(),
+            additional: {
+              if (unit == MediaPriceUnit.millionTokens &&
+                  mediaInputRateController.text.trim().isNotEmpty)
+                'text.input': MediaRate(
+                  MediaPriceUnit.millionTokens,
+                  double.parse(mediaInputRateController.text.trim()),
+                ),
+            },
+          ).toJson();
+        }
+      }
       if (_mediaTouched && hasMediaSettings) {
         final data = media.toJson()..remove('extra');
         final extra = _tryParseJsonObject(mediaExtraController.text.trim());
@@ -830,6 +942,9 @@ class ModelSpecFormController extends ChangeNotifier {
     _disposed = true;
     _falLookup?.cancel();
     mediaExtraController.dispose();
+    mediaRateController.dispose();
+    mediaInputRateController.dispose();
+    mediaCurrencyController.dispose();
     apiModelIdController.dispose();
     displayNameController.dispose();
     contextWindowController.dispose();
@@ -850,14 +965,29 @@ class ModelSpecFormController extends ChangeNotifier {
 
   void _changed() {
     _spec = null;
+    _resetUnsupportedMediaPrice();
     notifyListeners();
   }
 
+  void _resetUnsupportedMediaPrice() {
+    final unit = mediaPriceUnit;
+    if (unit == null || !hasMediaSettings || unit.supports(mediaMode)) return;
+    mediaPriceUnit = null;
+    mediaRateController.clear();
+    mediaInputRateController.clear();
+    _mediaPriceTouched = true;
+  }
+
   void _reresolveBase() {
-    final id = draft.apiModelId ?? '';
+    final id = draft.apiModelId ?? (isNew ? '' : _modelKey);
+    final key = isNew ? (id.isEmpty ? 'custom' : id) : _modelKey;
     final resolved = ModelSpecResolver.instance.resolve(
-      _config.copyWith(modelOverrides: const {}),
-      id.isEmpty ? 'custom' : id,
+      _config.copyWith(
+        modelOverrides: {
+          key: {if (id.isNotEmpty && id != key) 'apiModelId': id},
+        },
+      ),
+      key,
       displayName: draft.displayName ?? (id.isEmpty ? '' : id),
     );
     base = resolved.base;
@@ -948,7 +1078,8 @@ class ModelSpecFormController extends ChangeNotifier {
 
   bool _hasValidDraft() {
     if (!_validMediaExtra || !_validModelId) return false;
-    if (_invalidNumber(contextWindowController.text) ||
+    if (!_validMediaPrice ||
+        _invalidNumber(contextWindowController.text) ||
         _invalidNumber(maxOutputController.text) ||
         _invalidNumber(pricingInputController.text, decimal: true) ||
         _invalidNumber(pricingOutputController.text, decimal: true) ||
@@ -998,12 +1129,12 @@ class ModelSpecFormController extends ChangeNotifier {
       modelId: isNew ? '' : logicalKey,
     );
     final builtInTools = BuiltInToolNames.orderedForStorage(builtInSet);
-    if (spec.type == ModelType.embedding || builtInTools.isEmpty) {
+    if (spec.type.hasFixedAbilities || builtInTools.isEmpty) {
       json.remove('builtInTools');
     } else {
       json['builtInTools'] = builtInTools;
     }
-    if (spec.type == ModelType.embedding) {
+    if (spec.type.hasFixedAbilities) {
       json.remove('output');
       json.remove('abilities');
     }

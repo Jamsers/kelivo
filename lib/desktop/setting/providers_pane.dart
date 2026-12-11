@@ -375,6 +375,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
       (name: 'DeepSeek', key: 'DeepSeek'),
       (name: l10n.providersPageSiliconFlowName, key: 'SiliconFlow'),
       (name: 'AIhubmix', key: 'AIhubmix'),
+      (name: 'x6.ai', key: 'x6.ai'),
       (name: '随想AI中转站', key: '随想AI中转站'),
       (name: 'Mumu API', key: 'Mumu API'),
       (name: '芯云', key: '芯云'),
@@ -3643,6 +3644,9 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                               ],
                             ],
                             const SizedBox(height: 4),
+                            ProviderCompressionWindowRow(
+                              providerId: widget.providerKey,
+                            ),
                             ProviderRequestBudgetRow(
                               providerId: widget.providerKey,
                             ),
@@ -7225,9 +7229,9 @@ class _ModelRow extends StatelessWidget {
                         constraints: BoxConstraints(
                           maxWidth: constraints.maxWidth / 2,
                         ),
-                        child: ModelCapsulesRow(
+                        child: ModelCapsulesRow.providerList(
                           model: mediaCapsuleModel(cfg, info),
-                          alignment: WrapAlignment.end,
+                          mobile: false,
                         ),
                       ),
                     ],

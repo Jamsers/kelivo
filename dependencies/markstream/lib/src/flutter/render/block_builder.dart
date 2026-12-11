@@ -375,9 +375,17 @@ class MarkstreamRenderer {
     if (node is MathBlockNode)
       return MarkstreamMathBlock(
         node: node,
-        tex: node.tex,
         theme: theme,
-        renderer: mathRenderer,
+        exporting: exporting,
+        child:
+            mathRenderer?.build(
+              context,
+              node.tex,
+              style: theme.body,
+              displayMode: true,
+              closed: node.closed,
+            ) ??
+            Text(node.tex, style: theme.body),
       );
     if (node is DetailsNode) {
       final summary = node.children.whereType<DetailsSummaryNode>().firstOrNull;

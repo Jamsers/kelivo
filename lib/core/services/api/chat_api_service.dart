@@ -70,7 +70,11 @@ class ChatApiService {
       final body = await buildOpenAIResponsesBody(
         nativeResponsesConfig(config),
         modelId,
-        RequestHistoryContext.identify(messages),
+        RequestHistoryContext.identify(
+          imageContext == null
+              ? messages
+              : messages.map(imageContext.nativeCompactionMessage).toList(),
+        ),
         tools: tools,
         stream: stream,
       );
@@ -956,6 +960,7 @@ class ChatApiService {
     required String modelId,
     required String prompt,
     String? conversationId,
+    String? requestId,
     Map<String, String>? extraHeaders,
     Map<String, dynamic>? extraBody,
     ReasoningRequest reasoning = ReasoningRequest.auto,
@@ -967,6 +972,7 @@ class ChatApiService {
       config: config,
       modelId: modelId,
       conversationId: conversationId,
+      requestId: requestId,
       messages: [
         {'role': 'user', 'content': prompt},
       ],

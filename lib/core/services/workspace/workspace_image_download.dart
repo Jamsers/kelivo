@@ -8,10 +8,10 @@ import 'package:uuid/uuid.dart';
 import '../../providers/settings_provider.dart';
 import '../api/tool_call_cancellation.dart';
 import '../mcp/kelivo_fetch/kelivo_fetch_server.dart';
-import '../network/pinned_tls_socket.dart';
 import '../network/media_http_log.dart';
-import '../network/request_logger.dart';
+import '../network/pinned_http_socket.dart';
 import '../network/public_internet_address.dart';
+import '../network/request_logger.dart';
 import '../tool_image.dart';
 
 const _downloadTimeout = Duration(seconds: 10);
@@ -36,19 +36,13 @@ Future<Uint8List> downloadWorkspaceImage(
     ..findProxy = (_) => 'DIRECT';
   var closed = false;
 
-  void checkRequestAccess(Uri url) {
+  void checkRequestAccess() {
     checkAccess();
     if (closed) throw const SocketException('Image download stopped');
-    if (SettingsProvider.routesThroughGlobalProxy(url) ||
-        HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
-      throw const ToolImageException(
-        'Image download requires a direct connection under the current proxy settings',
-      );
-    }
   }
 
   client.connectionFactory = (url, _, _) =>
-      _connectToPublicAddress(url, () => checkRequestAccess(url));
+      _connectToPublicAddress(url, checkRequestAccess);
   final stopped = Completer<Uint8List>();
   final unregister = ToolCallCancellation.current?.onCancel(
     () => stopped.completeError(StateError('tool_call_cancelled')),
@@ -89,8 +83,7 @@ Future<File> downloadWorkspaceImageToFile(
   void checkRequestAccess(Uri url) {
     checkAccess();
     if (closed) throw const SocketException('Image download stopped');
-    if (SettingsProvider.routesThroughGlobalProxy(url) ||
-        HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
+    if (HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
       throw const ToolImageException(
         'Image download requires a direct connection under the current proxy settings',
       );
@@ -142,8 +135,7 @@ Future<File> downloadWorkspaceMediaToFile(
   void checkRequestAccess(Uri url) {
     checkAccess();
     if (closed) throw const SocketException('Media download stopped');
-    if (SettingsProvider.routesThroughGlobalProxy(url) ||
-        HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
+    if (HttpClient.findProxyFromEnvironment(url) != 'DIRECT') {
       throw const ToolImageException(
         'Media download requires a direct connection under the current proxy settings',
       );
@@ -208,13 +200,37 @@ Future<ConnectionTask<Socket>> _connectToPublicAddress(
   ConnectionTask<Socket>? pending;
   var stopped = false;
   Future<Socket> connect() async {
+    final Uri? proxy;
+    try {
+      proxy = SettingsProvider.proxyForUrl(uri);
+    } on FormatException {
+      throw const ToolImageException(
+        'Invalid proxy address for image download',
+      );
+    }
+    if (proxy != null) {
+      if (!(proxy.isScheme('http') || proxy.isScheme('https'))) {
+        throw const ToolImageException(
+          'Image downloads require an HTTP(S) proxy',
+        );
+      }
+      if (proxy.host.isEmpty || proxy.port < 1 || proxy.port > 65535) {
+        throw const ToolImageException(
+          'Invalid proxy address for image download',
+        );
+      }
+    }
+    HttpException? proxyFailure;
     for (final address in public) {
       if (stopped) break;
       checkAccess();
       try {
-        final task = https
-            ? await startPinnedTlsSocket(address, uri.port, uri.host)
-            : await Socket.startConnect(address, uri.port);
+        final task = await startPinnedHttpSocket(
+          address,
+          uri.port,
+          tlsHostname: https ? uri.host : null,
+          proxy: proxy,
+        );
         pending = task;
         if (stopped) task.cancel();
         final socket = public.length == 1
@@ -236,9 +252,17 @@ Future<ConnectionTask<Socket>> _connectToPublicAddress(
               );
         if (!stopped) return socket;
         socket.destroy();
+      } on HttpException catch (error) {
+        proxyFailure = error;
       } on IOException {
         // Try the next validated address when one route fails.
       }
+    }
+    if (proxyFailure != null) throw ToolImageException(proxyFailure.message);
+    if (proxy != null) {
+      throw const ToolImageException(
+        'Could not download the image through the proxy',
+      );
     }
     throw const SocketException('Could not connect to the image server');
   }
@@ -252,7 +276,7 @@ Future<ConnectionTask<Socket>> _connectToPublicAddress(
 Future<Uint8List> _download(
   HttpClient client,
   Uri uri,
-  void Function(Uri url) checkAccess,
+  void Function() checkAccess,
   bool logMediaRequest,
 ) async {
   int? logId;
@@ -265,7 +289,7 @@ Future<Uint8List> _download(
           uri.userInfo.isNotEmpty) {
         throw const ToolImageException('Use a public HTTP(S) image URL');
       }
-      checkAccess(uri);
+      checkAccess();
       logId = logMediaRequest && RequestLogger.enabled
           ? RequestLogger.nextRequestId()
           : null;
@@ -273,7 +297,7 @@ Future<Uint8List> _download(
         RequestLogger.logLine('[REQ $logId] GET ${MediaHttpLog.url(uri)}');
       }
       final request = await client.getUrl(uri);
-      checkAccess(uri);
+      checkAccess();
       request
         ..followRedirects = false
         ..persistentConnection = false;
@@ -310,14 +334,13 @@ Future<Uint8List> _download(
         );
       }
 
-      const tooLarge = ToolImageException(
-        'Image exceeds the 20 MiB file limit',
-      );
-      if (response.contentLength > ToolImage.maxFileBytes) throw tooLarge;
+      if (response.contentLength > ToolImage.maxFileBytes) {
+        throw ToolImage.fileTooLarge;
+      }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
         if (bytes.length + chunk.length > ToolImage.maxFileBytes) {
-          throw tooLarge;
+          throw ToolImage.fileTooLarge;
         }
         bytes.add(chunk);
       }

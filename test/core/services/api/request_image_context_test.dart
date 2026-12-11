@@ -25,9 +25,10 @@ const pixels = 'data:image/png;base64,YWJj';
 ChatContextImage image(
   int i, {
   ContextImageSource source = ContextImageSource.tool,
+  String uri = pixels,
 }) => ChatContextImage(
   identity: ContextImageIdentity('m$i', 'tool:call$i'),
-  uri: pixels,
+  uri: uri,
   source: source,
   label: 'image $i',
   toolCallId: source == ContextImageSource.tool ? 'call$i' : null,
@@ -44,6 +45,29 @@ void main() {
       },
     ],
   };
+
+  test('collects image tool results with formatted or escaped JSON keys', () {
+    final message = ChatMessage(
+      id: 'reply',
+      conversationId: 'chat',
+      role: 'assistant',
+      parts: const [
+        ToolCallPart(
+          '{"id":"empty","metadata":{"mcpResult":{"version":1,"imageUris":[]}}}',
+        ),
+        ToolCallPart(
+          '{"id":"formatted","metadata":{"mcpResult":{"version":1, "imageUris" : [ null, "one.png"]}}}',
+        ),
+        ToolCallPart(
+          r'{"id":"escaped","metadata":{"mcpResult":{"version":1,"image\u0055ris":["two.png"]}}}',
+        ),
+      ],
+    );
+    expect(RequestImageContext.collect([message]).map((image) => image.uri), [
+      'one.png',
+      'two.png',
+    ]);
+  });
 
   test('manual exclusion overrides pins, replay and history recall', () async {
     final a = image(0, source: ContextImageSource.user);
@@ -332,6 +356,81 @@ void main() {
     },
   );
   test(
+    'carried upload exposes only the selected edit ID including frozen Responses input',
+    () async {
+      final uploads = RequestImageContext.collect([
+        ChatMessage(
+          id: 'old',
+          role: 'user',
+          conversationId: 'chat',
+          parts: const [
+            ImagePart(uri: pixels),
+            ImagePart(uri: 'data:image/png;base64,ZA=='),
+          ],
+        ),
+      ]);
+      final selected = uploads.first;
+      final context = RequestImageContext(
+        settings: const ImageContextSettings(),
+        images: uploads,
+        latestUserId: 'old',
+      );
+      final wire = textWire('user', 'edited', images: [selected.reference]);
+      final carried = <String, dynamic>{
+        'role': 'user',
+        'content': 'edited',
+        imageContextOwnerKey: '${carriedPrefix}op:old',
+        carriedImageHandlesKey: [selected.handle],
+        carriedWireKey: wire,
+      };
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await context.prepareMessages(
+          [carried],
+          [],
+          parseMarkdownImages: false,
+          allowRemoteImages: true,
+          includeGeneratedReferences: true,
+        );
+        final hint = '[Attached image IDs: ${selected.handle}]';
+        expect(carried['content'], 'edited\n\n$hint');
+        expect(
+          carried[carriedWireKey],
+          textWire('user', 'edited\n\n$hint', images: [selected.reference]),
+        );
+        expect(context.activeHandles, {selected.handle});
+      }
+      final original = context.nativeCompactionMessage(carried);
+      expect(original['content'], 'edited');
+      expect(original[carriedWireKey], wire);
+      for (final excludeAll in [false, true]) {
+        final replay = {...original};
+        final filtered = RequestImageContext(
+          settings: ImageContextSettings(
+            excluded: {
+              uploads.last.exclusionKey,
+              if (excludeAll) selected.exclusionKey,
+            },
+          ),
+          images: uploads,
+          latestUserId: 'old',
+        );
+        await filtered.prepareMessages(
+          [replay],
+          [],
+          parseMarkdownImages: false,
+          allowRemoteImages: true,
+          includeGeneratedReferences: true,
+        );
+        final text = excludeAll
+            ? 'edited'
+            : 'edited\n\n[Attached image IDs: ${selected.handle}]';
+        expect(replay['content'], text);
+        expect(carriedWireText(replay[carriedWireKey]), text);
+      }
+    },
+  );
+
+  test(
     'automatic carry retains the chosen user image through both projections',
     () async {
       final original = image(1, source: ContextImageSource.user);
@@ -416,7 +515,7 @@ void main() {
     },
   );
   test(
-    'native retained pixels suppress only the matching local image lookup',
+    'native retained pixels preserve recall declarations and image identity',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         'native_inline_image_',
@@ -444,7 +543,7 @@ void main() {
         ...bodyFor([local.reference]),
         'tools': tools,
       });
-      expect(first, isNot(contains('tools')));
+      expect(first['tools'], tools);
       final retained = <String, dynamic>{
         ...first,
         'tools': tools,
@@ -455,7 +554,8 @@ void main() {
       final original = jsonEncode(retained);
       final replayContext = context([local]);
       final replay = await replayContext.project(retained);
-      expect(replay, isNot(contains('tools')));
+      expect(replay['tools'], tools);
+      expect(replayContext.lastIncludedImageSources, {local.key});
       expect(replayContext.lastRequestImageCount, 1);
       expect(replay['input'], first['input']);
       expect(jsonEncode(retained), original);
@@ -472,7 +572,9 @@ void main() {
         source: ContextImageSource.user,
         label: 'different content',
       );
-      final missingHistory = await context([other, local]).project(retained);
+      final mixedHistory = context([other, local]);
+      final missingHistory = await mixedHistory.project(retained);
+      expect(mixedHistory.lastIncludedImageSources, isNot(contains(other.key)));
       expect(missingHistory['tools'], tools);
       expect(missingHistory['input'], first['input']);
 
@@ -639,6 +741,103 @@ void main() {
   );
 
   test(
+    'default budgets send 32 MiB of images and retain them in history',
+    () async {
+      final uri = 'data:image/png;base64,${'A' * RequestBudget.mib}';
+      final images = [
+        for (var i = 0; i < 32; i++)
+          image(i, source: ContextImageSource.user, uri: uri),
+      ];
+      final request = RequestImageContext(
+        settings: const ImageContextSettings(),
+        images: images,
+      );
+      await request.project(
+        bodyFor(images.map((item) => item.reference).toList()),
+      );
+      expect(request.lastRequestImageCount, images.length);
+
+      final managed = RequestImageContext(
+        settings: const ImageContextSettings(
+          automatic: true,
+          historyImageLimit: 0,
+        ),
+        images: images,
+      );
+      expect(await managed.historyOmissions(), isEmpty);
+    },
+  );
+
+  test('local image sizes can rule out the request before encoding', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'kelivo-image-budget-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = await File.fromUri(
+      directory.uri.resolve('image.png'),
+    ).writeAsBytes(List.filled(300, 0));
+    final images = [
+      for (var i = 0; i < 4; i++)
+        image(i, source: ContextImageSource.user, uri: file.path),
+    ];
+    final request = RequestImageContext(
+      settings: const ImageContextSettings(),
+      images: images,
+      budget: const RequestBudget(bodyBytes: 650),
+    );
+    final body = bodyFor(images.map((item) => item.reference).toList());
+    await expectLater(
+      request.project(body),
+      throwsA(
+        isA<ImageContextBudgetException>()
+            .having((e) => e.kind, 'kind', ImageContextBudgetKind.requestBody)
+            .having((e) => e.actual, 'known encoded bytes', 1600)
+            .having((e) => e.minimum, 'lower bound', isTrue),
+      ),
+    );
+    await file.writeAsBytes([0, 1, 2]);
+    await request.project(body);
+    expect(request.lastRequestImageCount, 4);
+  });
+
+  test(
+    'body limit stops loading remote images at the measured lower bound',
+    () async {
+      final images = [
+        for (var i = 0; i < 4; i++)
+          image(
+            i,
+            source: ContextImageSource.user,
+            uri: 'https://example.test/$i.png',
+          ),
+      ];
+      var loads = 0;
+      final request = RequestImageContext(
+        settings: const ImageContextSettings(),
+        images: images,
+        inlineRemoteUsers: true,
+        budget: const RequestBudget(bodyBytes: 500),
+        loader: (_) async {
+          loads++;
+          return 'data:image/png;base64,${'A' * 256}';
+        },
+      );
+      await expectLater(
+        request.project(
+          bodyFor([pixels, ...images.map((item) => item.reference)]),
+        ),
+        throwsA(
+          isA<ImageContextBudgetException>()
+              .having((e) => e.kind, 'kind', ImageContextBudgetKind.requestBody)
+              .having((e) => e.actual, 'measured encoded bytes', 516)
+              .having((e) => e.minimum, 'lower bound', isTrue),
+        ),
+      );
+      expect(loads, 2);
+    },
+  );
+
+  test(
     'all image limits report measured values and allow the exact boundary',
     () async {
       for (final (budget, urls, kind, actual, limit) in [
@@ -742,37 +941,109 @@ void main() {
   );
 
   test(
-    'larger sending limits permit pins without expanding automatic retention',
+    'budget-only retention follows the effective image bytes and count',
     () async {
       final images = [
-        for (var i = 0; i < 4; i++) image(i, source: ContextImageSource.user),
+        for (var i = 0; i < 25; i++) image(i, source: ContextImageSource.user),
       ];
-      const history = RequestBudget(totalImageBytes: 8);
-      const sending = RequestBudget(totalImageBytes: 16);
-      RequestImageContext request(ImageContextSettings settings) =>
-          RequestImageContext(
-            settings: settings,
-            images: images,
-            latestUserId: 'new-text',
-            historyBudget: history,
-            budget: sending,
-          );
-      final automatic = request(const ImageContextSettings(automatic: true));
-      expect(await automatic.historyOmissions(), {
-        'm0|tool:call0|0',
-        'm1|tool:call1|0',
+      final body = bodyFor([for (final im in images) im.reference]);
+      RequestImageContext request(RequestBudget budget) => RequestImageContext(
+        settings: const ImageContextSettings(
+          automatic: true,
+          historyImageLimit: 0,
+        ),
+        images: images,
+        budget: budget,
+      );
+      final fits = request(
+        const RequestBudget(imageCount: 25, totalImageBytes: 100),
+      );
+      expect(await fits.historyOmissions(), isEmpty);
+      expect(
+        'YWJj'.allMatches(jsonEncode(await fits.project(body))).length,
+        25,
+      );
+
+      final bytes = request(
+        const RequestBudget(imageCount: 25, totalImageBytes: 96),
+      );
+      expect(await bytes.historyOmissions(), {images.first.key});
+      final count = request(
+        const RequestBudget(imageCount: 24, totalImageBytes: 100),
+      );
+      expect(await count.historyOmissions(), {
+        for (final im in images.take(5)) im.key,
       });
-      final pinned = request(
-        ImageContextSettings(pinned: images.map((im) => im.key).toSet()),
-      );
-      expect(await pinned.historyOmissions(), isEmpty);
-      final output = await pinned.project(
-        bodyFor(images.map((im) => im.reference).toList()),
-      );
-      expect(jsonEncode(output), isNot(contains('omitted')));
-      expect('YWJj'.allMatches(jsonEncode(output)).length, 4);
     },
   );
+
+  test('duplicate attachments share one budget slot per message', () async {
+    ChatMessage turn(String id, List<String> urls) => ChatMessage(
+      id: id,
+      conversationId: 'chat',
+      role: 'user',
+      parts: [for (final url in urls) ImagePart(uri: url)],
+    );
+    final repeated = RequestImageContext.collect([
+      turn('a', [pixels, pixels]),
+      turn('b', [pixels]),
+    ]);
+    RequestImageContext request(
+      List<ChatContextImage> images, {
+      Set<String> pins = const {},
+    }) => RequestImageContext(
+      settings: ImageContextSettings(
+        automatic: true,
+        historyImageLimit: 2,
+        pinned: pins,
+      ),
+      images: images,
+    );
+    expect(await request(repeated).historyOmissions(), isEmpty);
+    final three = [
+      ...repeated,
+      ...RequestImageContext.collect([
+        turn('c', [pixels]),
+      ]),
+    ];
+    expect(await request(three).historyOmissions(), {
+      repeated[0].key,
+      repeated[1].key,
+    });
+    final pinned = request(three, pins: {repeated[1].key});
+    expect(await pinned.historyOmissions(), {repeated[2].key});
+    final message = <String, dynamic>{
+      'role': 'user',
+      'content': '',
+      imageContextOwnerKey: 'a',
+      multimodalInternalMediaPathsKey: [pixels, pixels],
+    };
+    await pinned.prepareMessages(
+      [message],
+      [],
+      parseMarkdownImages: false,
+      allowRemoteImages: true,
+    );
+    expect(pinned.activeHandles, {repeated[1].handle});
+    for (final allowed in [repeated.take(2), repeated.take(1)]) {
+      final carried = <String, dynamic>{
+        'role': 'user',
+        'content': 'carried',
+        imageContextOwnerKey: '${carriedPrefix}op:a',
+        carriedImageHandlesKey: [for (final item in allowed) item.handle],
+      };
+      await pinned.prepareMessages(
+        [carried],
+        [],
+        parseMarkdownImages: false,
+        allowRemoteImages: true,
+      );
+      final refs = parseInternalMediaRefs(
+        carried[multimodalInternalMediaPathsKey],
+      );
+      expect(refs.single.uri, allowed.last.reference);
+    }
+  });
 
   test(
     'single-image errors identify the transmitted image and pin before reading',
@@ -781,7 +1052,7 @@ void main() {
       final large = image(1);
       var loads = 0;
       final request = RequestImageContext(
-        settings: ImageContextSettings(pinned: {large.key}),
+        settings: ImageContextSettings(automatic: true, pinned: {large.key}),
         images: [old, large],
         budget: const RequestBudget(singleImageBytes: 3),
         loader: (_) async {
@@ -831,8 +1102,10 @@ void main() {
       label: 'remote',
     );
     final request = RequestImageContext(
-      settings: const ImageContextSettings(),
+      settings: const ImageContextSettings(automatic: true),
       images: [remote],
+      latestUserId: 'next-turn',
+      budget: const RequestBudget(totalImageBytes: 20 * RequestBudget.mib),
       loader: (_) async {
         loads++;
         return pixels;
@@ -840,6 +1113,8 @@ void main() {
     );
     final preview = await request.preview();
     expect(preview.single.sizeIsEstimate, isTrue);
+    expect(preview.single.bytes, 4 * RequestBudget.mib);
+    expect(await request.historyOmissions(), isEmpty);
     expect(loads, 0);
   });
 
@@ -885,20 +1160,21 @@ void main() {
   );
 
   test('a text-only append cannot restore a byte-evicted tool image', () async {
-    const large = 'data:image/png;base64,AAAAAAAA';
+    String large(int index) =>
+        'data:image/png;base64,${base64Encode(List.filled(6, index))}';
     const small = 'data:image/png;base64,AAAA';
     final messages = [
       ChatMessage(
         id: 'Q',
         role: 'user',
         conversationId: 'c',
-        parts: [for (var i = 0; i < 3; i++) ImagePart(uri: large)],
+        parts: [for (var i = 0; i < 3; i++) ImagePart(uri: large(i))],
       ),
       ChatMessage(
         id: 'P',
         role: 'user',
         conversationId: 'c',
-        parts: [for (var i = 0; i < 4; i++) ImagePart(uri: large)],
+        parts: [for (var i = 0; i < 4; i++) ImagePart(uri: large(i))],
       ),
       ChatMessage(
         id: 'A',
@@ -948,6 +1224,22 @@ void main() {
     final after = await project('Z');
     expect(before['input'][0]['content'][4]['type'], 'input_text');
     expect(after['input'][0]['content'][4]['type'], 'input_text');
+  });
+
+  test('a failed image read does not undo batch eviction on retry', () async {
+    final images = [
+      for (var i = 0; i < 20; i++) image(i, source: ContextImageSource.user),
+      image(20),
+    ];
+    final request = RequestImageContext(
+      settings: const ImageContextSettings(automatic: true),
+      images: images,
+      loader: (item) async => item == images.last ? null : pixels,
+    );
+    final body = bodyFor([for (final image in images) image.reference]);
+    final first = await request.project(body);
+    expect(request.lastRequestImageCount, 15);
+    expect(await request.project(body), first);
   });
 
   test('a saved read result can replay without its original message', () async {
@@ -1087,7 +1379,7 @@ void main() {
       var loads = 0;
       final current = image(0, source: ContextImageSource.user);
       final one = RequestImageContext(
-        settings: const ImageContextSettings(),
+        settings: const ImageContextSettings(automatic: true),
         images: [current],
         latestUserId: 'm0',
         budget: RequestBudget(singleImageBytes: 2),
@@ -1114,6 +1406,7 @@ void main() {
       final pinned = [for (var i = 0; i < 6; i++) image(i)];
       final many = RequestImageContext(
         settings: ImageContextSettings(
+          automatic: true,
           pinned: pinned.map((im) => im.key).toSet(),
         ),
         images: pinned,
@@ -1167,6 +1460,59 @@ void main() {
       }).drain<void>();
     },
   );
+
+  test('generated vector artwork is recalled as PNG pixels', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final root = await Directory.systemTemp.createTemp('kelivo-recall-svg-');
+    final docs = SandboxPathResolver.docsDir,
+        support = SandboxPathResolver.supportDir;
+    SandboxPathResolver.debugSetDirs(docsDir: root.path);
+    addTearDown(() async {
+      SandboxPathResolver.debugSetDirs(docsDir: docs, supportDir: support);
+      await root.delete(recursive: true);
+    });
+    final dir = await Directory(
+      '${root.path}/generations/batch',
+    ).create(recursive: true);
+    await File('${dir.path}/art.svg').writeAsString(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/></svg>',
+    );
+    const uri = 'kelivo-file:///generations/batch/art.svg';
+    final request = RequestImageContext(
+      canGenerateImages: true,
+      settings: const ImageContextSettings(),
+      images: [],
+      targetMessageId: 'answer',
+      ownsCreationImage: (value) async => value == uri,
+    );
+    final handle = request.registerGeneratedImage(
+      const ImagePart(uri: uri, mime: 'image/svg+xml', generationItemId: 'art'),
+    );
+    final restored = request.readImage(handle);
+    await request.run(() async* {
+      final content = await ToolResultContent.read(
+        'view_image',
+        restored.content,
+        metadata: restored.metadata,
+        toolCallId: 'read',
+      );
+      final wire = await request.project({
+        'input': [
+          {
+            'type': 'function_call_output',
+            'call_id': 'read',
+            'output': content.responsesOutput,
+          },
+        ],
+      });
+      final parts = wire['input'][0]['output'] as List;
+      final image = parts.whereType<Map>().singleWhere(
+        (part) => part['type'] == 'input_image',
+      );
+      expect(image['image_url'], startsWith('data:image/png;base64,iVBOR'));
+      yield 0;
+    }).drain<void>();
+  });
 
   test(
     'composer paths reuse image references and leave other media untouched',
@@ -1245,7 +1591,10 @@ void main() {
         var loads = 0;
         final images = [for (var i = 0; i < 13; i++) image(i)];
         final request = RequestImageContext(
-          settings: const ImageContextSettings(automatic: true),
+          settings: const ImageContextSettings(
+            automatic: true,
+            historyImageLimit: 12,
+          ),
           images: images,
           loader: (_) async {
             loads++;
@@ -1354,17 +1703,17 @@ void main() {
         };
         final original = jsonEncode(body);
         final result = await request.project(body);
-        expect(loads, 4, reason: protocol);
+        expect(loads, 10, reason: protocol);
         expect(jsonEncode(body), original);
         final encoded = jsonEncode(result);
-        expect('YWJj'.allMatches(encoded).length, 4, reason: protocol);
+        expect('YWJj'.allMatches(encoded).length, 10, reason: protocol);
         expect(encoded, isNot(contains('kelivo-image-ref:')));
-        expect('omitted'.allMatches(encoded).length, 9, reason: protocol);
+        expect('omitted'.allMatches(encoded).length, 3, reason: protocol);
         expect('original'.allMatches(encoded).length, 13, reason: protocol);
         if (protocol == 'chat') {
           final messages = result['messages'] as List;
           expect(messages.where((m) => m['role'] == 'tool').length, 13);
-          expect(messages.where((m) => m['role'] == 'user').length, 4);
+          expect(messages.where((m) => m['role'] == 'user').length, 10);
           expect(messages.first['content'], contains('omitted'));
         }
         if (protocol == 'claude') expect(encoded, contains('signed'));
@@ -1373,20 +1722,20 @@ void main() {
           encoded,
           reason: 'retry is deterministic',
         );
-        expect(loads, 4, reason: 'no repeated reads');
+        expect(loads, 10, reason: 'no repeated reads');
       }
     },
   );
 
   test(
-    'a protocol continuation evicts accumulated references when the 13th screenshot arrives',
+    'the 21st screenshot preserves the previous request prefix by default',
     () async {
-      final originals = [for (var i = 0; i < 12; i++) image(i)];
+      final originals = [for (var i = 0; i < 20; i++) image(i)];
       final request = RequestImageContext(
-        settings: const ImageContextSettings(automatic: true),
+        settings: const ImageContextSettings(),
         images: originals,
         loader: (_) async => pixels,
-        targetMessageId: 'm12',
+        targetMessageId: 'm20',
       );
       final input = [
         for (final im in originals)
@@ -1399,26 +1748,28 @@ void main() {
           },
       ];
       final before = await request.project({'input': input});
-      expect('YWJj'.allMatches(jsonEncode(before)).length, 12);
+      expect('YWJj'.allMatches(jsonEncode(before)).length, 20);
       await request.run(() async* {
         final content = await ToolResultContent.read(
           'screenshot',
           'new text',
-          toolCallId: 'call12',
+          toolCallId: 'call20',
           metadata: {
             kMcpResultMetadataKey: mcpResultMetadata([pixels]),
           },
         );
         input.add({
           'type': 'function_call_output',
-          'call_id': 'call12',
+          'call_id': 'call20',
           'output': content.responsesOutput,
         });
         yield 0;
       }).drain<void>();
       final after = await request.project({'input': input});
-      expect('YWJj'.allMatches(jsonEncode(after)).length, 4);
-      expect((after['input'] as List).length, 13);
+      final items = after['input'] as List;
+      expect(items, hasLength(21));
+      expect(items.take(20).toList(), before['input']);
+      expect('YWJj'.allMatches(jsonEncode(after)).length, 21);
     },
   );
 
@@ -1474,7 +1825,10 @@ void main() {
     () async {
       final images = [for (var i = 0; i < 13; i++) image(i)];
       final request = RequestImageContext(
-        settings: const ImageContextSettings(automatic: true),
+        settings: const ImageContextSettings(
+          automatic: true,
+          historyImageLimit: 12,
+        ),
         images: images,
         loader: (_) async => pixels,
       );
@@ -1526,7 +1880,7 @@ void main() {
         final sent = body['messages'] as List;
         expect(sent.where((m) => m['role'] == 'tool').length, 13);
         expect(sent.where((m) => m['tool_calls'] != null).length, 13);
-        expect(sent.where((m) => m['role'] == 'user').length, 5);
+        expect(sent.where((m) => m['role'] == 'user').length, 11);
         expect(jsonEncode(body), isNot(contains('kelivo-image-ref:')));
         yield 0;
       }).drain<void>();
@@ -1538,7 +1892,7 @@ void main() {
     () async {
       final im = image(0);
       final request = RequestImageContext(
-        settings: const ImageContextSettings(),
+        settings: const ImageContextSettings(automatic: true),
         images: [im],
         loader: (_) async => pixels,
       );

@@ -847,6 +847,38 @@
   },
   "startupRecoveryMoreOptions": "More recovery options",
   "startupRecoveryRepairButton": "Repair and restart",
+  "safeLaunchTitle": "Safe Launch",
+  "@safeLaunchTitle": {
+    "description": "Short title of the Android and iOS home screen shortcut and the recovery menu that opens without restoring a chat."
+  },
+  "safeLaunchHint": "Start a new chat or manage your data without opening previous conversations.",
+  "@safeLaunchHint": {
+    "description": "Introductory text on the Safe Launch menu explaining that chat messages are not opened automatically."
+  },
+  "safeLaunchNewChat": "Start a new chat",
+  "@safeLaunchNewChat": {
+    "description": "Safe Launch action that starts a fresh chat with the current assistant."
+  },
+  "safeLaunchChooseAssistant": "Start with another assistant",
+  "@safeLaunchChooseAssistant": {
+    "description": "Safe Launch action and picker title for selecting an assistant by name and starting a fresh chat."
+  },
+  "safeLaunchDeleteChat": "Delete a conversation",
+  "@safeLaunchDeleteChat": {
+    "description": "Safe Launch action and list title for finding a conversation by title and deleting it after confirmation."
+  },
+  "safeLaunchExport": "Export a full backup",
+  "@safeLaunchExport": {
+    "description": "Safe Launch action that saves a restorable local backup including conversations, settings and files, using the existing encryption preference."
+  },
+  "safeLaunchNoAssistants": "No assistants yet. You can start a new chat from Safe Launch.",
+  "@safeLaunchNoAssistants": {
+    "description": "Empty assistant picker in Safe Launch on a new installation."
+  },
+  "safeLaunchMore": "Load more",
+  "@safeLaunchMore": {
+    "description": "Button to load another page of conversation titles or assistant names in Safe Launch."
+  },
   "startupRecoveryExportButton": "Export a copy of my data",
   "startupRecoveryResetButton": "Start with an empty chat list",
   "startupRecoveryBusy": "Working…",
@@ -1580,6 +1612,14 @@
   "sideDrawerMenuUnpin": "Unpin",
   "sideDrawerMenuRegenerateTitle": "Regenerate Title",
   "sideDrawerMenuCopy": "Copy",
+  "sideDrawerCopySucceeded": "Conversation copy created",
+  "@sideDrawerCopySucceeded": {
+    "description": "Success notification after Copy in the sidebar conversation menu finishes creating a separate conversation with the same messages."
+  },
+  "sideDrawerCopyFailed": "Couldn’t create a copy of this conversation",
+  "@sideDrawerCopyFailed": {
+    "description": "Error notification when Copy in the sidebar conversation menu fails to create a separate conversation."
+  },
   "sideDrawerMenuMoveTo": "Move to",
   "sideDrawerMenuDelete": "Delete",
   "sideDrawerMenuSelect": "Select",
@@ -1676,6 +1716,8 @@
   "sideDrawerGalleryOpenError": "Unable to open gallery. Try entering an image URL.",
   "sideDrawerGeneralImageError": "Something went wrong. Try entering an image URL.",
   "sideDrawerSetNicknameTitle": "Set Nickname",
+  "sideDrawerProfileTitle": "Profile",
+  "sideDrawerChangeAvatarHint": "Tap to change avatar",
   "sideDrawerNicknameLabel": "Nickname",
   "sideDrawerNicknameHint": "Enter new nickname",
   "sideDrawerRename": "Rename",
@@ -1989,6 +2031,84 @@
   "modelDetailSheetCustomHeadersTitle": "Custom Headers",
   "modelDetailSheetAddHeader": "Add Header",
   "modelDetailSheetCustomBodyTitle": "Custom Body",
+  "modelFetchTitle": "Fetch models",
+  "@modelFetchTitle": {
+    "description": "Title of the provider model discovery dialog and mobile sheet."
+  },
+  "modelFetchSearchHint": "Search model names or API IDs",
+  "@modelFetchSearchHint": {
+    "description": "Placeholder in the search field of the provider model discovery picker."
+  },
+  "modelFetchAdded": "Added",
+  "@modelFetchAdded": {
+    "description": "Filter chip for fetched models already in this provider’s configured model list."
+  },
+  "modelTypeDecision": "Decision",
+  "@modelTypeDecision": {
+    "description": "Short model type label for structured decision models such as Jev, used in provider model discovery filters and model details."
+  },
+  "modelFetchNotAdded": "Not added",
+  "@modelFetchNotAdded": {
+    "description": "Filter chip for fetched models not yet in this provider’s configured model list."
+  },
+  "modelFetchRefresh": "Fetch again",
+  "@modelFetchRefresh": {
+    "description": "Refresh action and retry button in the provider model discovery picker."
+  },
+  "modelFetchFailed": "Couldn’t fetch models",
+  "@modelFetchFailed": {
+    "description": "Heading shown when the provider’s model list request fails."
+  },
+  "modelFetchFailureHint": "Check the API key, the provider URL, and your connection.",
+  "@modelFetchFailureHint": {
+    "description": "Recovery hint below a failed request for a provider’s model list."
+  },
+  "modelFetchSummary": "Added {added} / {total}",
+  "@modelFetchSummary": {
+    "description": "Compact mobile footer showing how many models from the fetched catalog are added.",
+    "placeholders": {
+      "added": {
+        "type": "int",
+        "example": "6"
+      },
+      "total": {
+        "type": "int",
+        "example": "128"
+      }
+    }
+  },
+  "modelFetchDesktopSummary": "Added {added} / {total} models · Changes saved immediately",
+  "@modelFetchDesktopSummary": {
+    "description": "Desktop footer showing the count of added models in the fetched catalog and that changes take effect immediately.",
+    "placeholders": {
+      "added": {
+        "type": "int",
+        "example": "6"
+      },
+      "total": {
+        "type": "int",
+        "example": "128"
+      }
+    }
+  },
+  "modelFetchFilteredSummary": "{total} matches · {added} added",
+  "@modelFetchFilteredSummary": {
+    "description": "Footer when searching or filtering fetched models. Both counts refer to the matching models.",
+    "placeholders": {
+      "added": {
+        "type": "int",
+        "example": "6"
+      },
+      "total": {
+        "type": "int",
+        "example": "128"
+      }
+    }
+  },
+  "modelFetchRemoveAll": "Remove all",
+  "@modelFetchRemoveAll": {
+    "description": "Footer action in the Added filter to remove all matching fetched models from the provider list."
+  },
   "modelFetchInvertTooltip": "Invert",
   "modelDetailSheetSaveFailedMessage": "Save failed. Please try again.",
   "modelDetailSheetAddBody": "Add Body",
@@ -2129,9 +2249,22 @@
   "modelSpecFormPricingCacheWrite": "Cache write",
   "modelSpecFormCurrency": "Currency",
   "modelSpecFormAdvancedSection": "Request",
+  "modelSelectSheetDesktopSearchHint": "Search model name, ID or provider…",
+  "modelSelectSheetCollapseAll": "Collapse all groups",
+  "modelSelectSheetExpandAll": "Expand all groups",
+  "modelSelectSheetSort": "Sort",
+  "modelSelectSheetDragToReorder": "Drag to reorder",
+  "modelSelectSheetNoMatches": "No matching models",
+  "modelSelectSheetNoMatchesHint": "Try clearing your search or changing the capability filter.",
+  "modelSelectSheetResetFilters": "Clear filters",
+  "modelSelectSheetKeyMove": "Move",
+  "modelSelectSheetKeyFold": "Fold group",
+  "modelSelectSheetRightClick": "Right-click",
+  "modelSelectSheetEditParameters": "Edit parameters",
+  "modelSelectSheetAssistantModel": "Assistant: {model}",
   "modelSelectSheetSearchHint": "Search models or providers",
   "modelSelectSheetFavoritesSection": "Favorites",
-  "modelSelectSheetFollowAssistant": "Follow assistant",
+  "modelSelectSheetFollowAssistant": "Follow assistant default model",
   "modelSelectSheetFavoriteTooltip": "Favorite",
   "modelSelectSheetChatType": "Chat",
   "modelSelectSheetEmbeddingType": "Embedding",
@@ -2153,6 +2286,7 @@
   "providerDetailPageNameLabel": "Name",
   "providerDetailPageApiKeyHint": "Leave empty to use default",
   "providerSponsorSeanAiDescription": "Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.",
+  "providerSponsorX6AiDescription": "One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Plans start at just $5 a month, about 1 RMB a day. Clients for Windows, Mac, Android, iPhone, and HarmonyOS — zero setup, works out of the box, beginner-friendly. Sign up and get 20% off your first top-up.",
   "providerSponsorMumuApiDescription": "Mumu API offers direct, stable access to genuine GPT, Claude, Gemini, and other leading models, with transparent 1:1 credit conversion and no conversation storage.\nEnter kelivo to claim exclusive limited-time credits!",
   "providerSponsorXinyunDescription": "芯云 self-hosts models for AI emotional companionship. Its most empathetic model, deepseek v3.2-wj, outperforms Gemini at emotional companionship.",
   "providerDetailPageHideTooltip": "Hide",
@@ -2928,6 +3062,14 @@
   "displaySettingsPageThemeColorTitle": "Theme Color",
   "desktopSettingsFontsTitle": "Fonts",
   "linuxHideTitleBarTitle": "Hide system title bar",
+  "macosDockIconFollowsAppearance": "Match Dock icon to system appearance",
+  "@macosDockIconFollowsAppearance": {
+    "description": "Label for an opt-in switch in macOS display settings that changes the Kelivo app icon in the Dock with the system's light or dark appearance."
+  },
+  "macosDockIconFollowsAppearanceDescription": "While Kelivo is running, its Dock icon switches between light and dark with macOS.",
+  "@macosDockIconFollowsAppearanceDescription": {
+    "description": "Tooltip for the macOS Dock icon switch in display settings. It explains that the icon follows the operating system appearance while the app is running."
+  },
   "desktopShowWindowPinButton": "Show window pin button",
   "@desktopShowWindowPinButton": {
     "description": "Switch in Windows and macOS display settings controlling the visibility of the button that keeps the Kelivo window above other windows."
@@ -3872,7 +4014,7 @@
   "memorySettingsEntriesSubtitle": "Browse, edit, archive, and delete memories",
   "memorySettingsProfileTitle": "User profile",
   "memorySettingsProfileSubtitle": "Structured identity fields for the model",
-  "memorySettingsLegacyTitle": "Legacy memories (read-only)",
+  "memorySettingsLegacyTitle": "Legacy memories",
   "memorySettingsLegacySubtitle": "Old memories from previous versions",
   "memoryEntryTypeIdentity": "Identity",
   "memoryEntryTypeWorkflow": "Workflow",
@@ -4078,7 +4220,7 @@
   "userProfileSave": "Save",
   "userProfileEmptyValue": "Not set",
   "legacyMemoryPageTitle": "Legacy memories",
-  "legacyMemoryBanner": "These memories came from an older version and are not used in chats. You can migrate them into the current memory system.",
+  "legacyMemoryBanner": "You can export memories from an older version or migrate them to the current memory system. If an assistant has been deleted, you can also clean up its memories here.",
   "legacyMemoryEmpty": "No legacy memories",
   "legacyMemoryCopy": "Copy",
   "legacyMemoryCopied": "Copied",
@@ -4092,6 +4234,28 @@
       }
     },
     "description": "Section header grouping legacy memories by assistant; {name} is the assistant's name."
+  },
+  "legacyMemoryDeletedAssistantHeader": "Deleted assistant ({id})",
+  "@legacyMemoryDeletedAssistantHeader": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    },
+    "description": "Group heading on the legacy memories page when the assistant has been deleted. {id} is its original identifier so users can distinguish several deleted assistants."
+  },
+  "legacyMemoryGroupCleanupConfirm": "{count, plural, one{This will permanently delete {count} legacy memory in this group.} other{This will permanently delete all {count} legacy memories in this group.}}",
+  "@legacyMemoryGroupCleanupConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Confirmation body for cleaning up one deleted assistant's legacy memories. {count} is the total number in that group, including memories hidden by the search filter."
+  },
+  "legacyMemoryGroupCleanupFailed": "Could not delete this group of legacy memories.",
+  "@legacyMemoryGroupCleanupFailed": {
+    "description": "Error shown on the legacy memories page when deleting a deleted assistant's group of memories fails."
   },
   "legacyMemorySearchHint": "Search legacy memories",
   "legacyMemoryMigrate": "Migrate",
@@ -4201,6 +4365,8 @@
   "memoryUiAssistantLegacySubtitle": "Old memories of this assistant from previous versions",
   "assistantEditMemorySwitchTitle": "Use long-term memory",
   "assistantEditMemorySwitchSubtitle": "Inject saved memories into chats and let this assistant write new ones",
+  "assistantEditUseUserProfileTitle": "Use user profile",
+  "assistantEditUseUserProfileSubtitle": "Let this assistant read and update your shared user profile in chats and when organizing memories.",
   "assistantEditAutoOrganizeTitle": "Auto-organize memory",
   "assistantEditAutoOrganizeSubtitle": "Run the memory pipeline after chats",
   "assistantEditAllowPastRecallTitle": "Allow recalling past chats",
@@ -5135,7 +5301,7 @@
   "workspacesItemMore": "Workspace actions",
   "workspaceToolDenied": "Denied",
   "workspaceToolTimeout": "timeout",
-  "workspaceToolCancelled": "cancelled",
+  "workspaceToolCancelled": "stopped",
   "workspaceToolInterrupted": "interrupted",
   "workspaceToolEnvironmentNotReady": "Sandbox environment not installed",
   "workspaceToolInstall": "Install",
@@ -5167,8 +5333,126 @@
   "workspaceToolTitleWriteFile": "Write file",
   "workspaceToolTitleEditFile": "Edit file",
   "workspaceToolTitleListDir": "List directory",
-  "workspaceToolTitleGlob": "Glob",
-  "workspaceToolTitleGrep": "Grep",
+  "workspaceToolTitleGlob": "Find files",
+  "workspaceToolTitleGrep": "Search in files",
+  "workspaceToolStepRead": "Read {name}",
+  "@workspaceToolStepRead": {
+    "description": "Title of a chat timeline step where the AI reads a file with the read_file tool; {name} is the file name, e.g. 'Read sales.csv'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepView": "View {name}",
+  "@workspaceToolStepView": {
+    "description": "Title of a chat timeline step where the AI looks at an image with the view_image tool; {name} is the image file name or host.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepWrite": "Write {name}",
+  "@workspaceToolStepWrite": {
+    "description": "Title of a chat timeline step where the AI creates or overwrites a file with the write_file tool; {name} is the file name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepEdit": "Edit {name}",
+  "@workspaceToolStepEdit": {
+    "description": "Title of a chat timeline step where the AI edits part of a file with the edit_file tool; {name} is the file name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepList": "List {path}",
+  "@workspaceToolStepList": {
+    "description": "Title of a chat timeline step where the AI lists a directory with the list_dir tool; {path} is the directory path.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepGlob": "Find {pattern}",
+  "@workspaceToolStepGlob": {
+    "description": "Title of a chat timeline step where the AI finds files by a glob pattern; {pattern} is the pattern, e.g. '**/*.csv'.",
+    "placeholders": {
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolStepGrep": "Search “{pattern}”",
+  "@workspaceToolStepGrep": {
+    "description": "Title of a chat timeline step where the AI searches file contents; {pattern} is the text or regular expression searched for, shown in quotes.",
+    "placeholders": {
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceToolGroupTitle": "View files",
+  "@workspaceToolGroupTitle": {
+    "description": "Title of a collapsed chat timeline row that folds several consecutive look-only workspace steps (read file, list directory, find files, search contents) into one."
+  },
+  "workspaceToolGroupSteps": "{count} steps",
+  "@workspaceToolGroupSteps": {
+    "description": "Shown after the 'View files' group title in the chat timeline; {count} is how many workspace steps the row folds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceToolStop": "Stop this command",
+  "@workspaceToolStop": {
+    "description": "Accessibility label and tooltip of the round stop button on a running shell command step in the chat timeline. Ends that one command; the AI keeps going with the output so far."
+  },
+  "workspaceToolWaitingOutput": "Waiting for output…",
+  "@workspaceToolWaitingOutput": {
+    "description": "Placeholder in the output area of a running shell command step before the command has printed anything."
+  },
+  "workspaceToolShowHiddenLines": "Show {count} hidden lines",
+  "@workspaceToolShowHiddenLines": {
+    "description": "Button inside a long shell command awaiting approval. The middle of the command is folded; tapping reveals the {count} hidden lines.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceToolApprovalMore": "More options",
+  "@workspaceToolApprovalMore": {
+    "description": "Accessibility label and tooltip of the '…' button beside Deny and Allow on a tool approval card. Opens a menu with 'Deny with reason' and 'Switch to full access'."
+  },
+  "workspaceToolDurationMin": "{minutes} min",
+  "@workspaceToolDurationMin": {
+    "description": "Formats a tool duration of whole minutes, e.g. '15 min'. Shown beside a workspace step in the chat timeline.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceToolDurationMinSec": "{minutes} min {seconds} s",
+  "@workspaceToolDurationMinSec": {
+    "description": "Formats a tool duration of a minute or more with leftover seconds, e.g. '1 min 12 s'. Shown beside a workspace step in the chat timeline.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "workspaceToolCount": "{count}",
   "@workspaceToolCount": {
     "placeholders": {
@@ -5187,23 +5471,23 @@
     },
     "description": "Overflow indicator like '+3' showing additional files beyond those displayed."
   },
-  "workspaceToolDurationMs": "{ms}ms",
+  "workspaceToolDurationMs": "{ms} ms",
   "@workspaceToolDurationMs": {
     "placeholders": {
       "ms": {
         "type": "int"
       }
     },
-    "description": "Formats a tool duration under one second as milliseconds, e.g. '450ms'."
+    "description": "Formats a tool duration under one second as milliseconds, e.g. '450 ms'."
   },
-  "workspaceToolDurationSec": "{sec}s",
+  "workspaceToolDurationSec": "{sec} s",
   "@workspaceToolDurationSec": {
     "placeholders": {
       "sec": {
         "type": "String"
       }
     },
-    "description": "Formats a tool duration of one second or more as seconds, e.g. '1.5s'."
+    "description": "Formats a tool duration between one second and one minute as seconds, e.g. '1.5 s'; {sec} is the already formatted number."
   },
   "workspaceEnvTitle": "Environment",
   "workspaceEnvEngineUbuntu": "Ubuntu {version} (PRoot)",
@@ -5665,14 +5949,14 @@
   "skillsSearchClear": "Clear",
   "skillsSessionEmpty": "No enabled skills yet. Enable skills in the library first.",
   "workspaceToolRunning": "Running",
-  "workspaceToolExitCode": "exit {code}",
+  "workspaceToolExitCode": "exit code {code}",
   "@workspaceToolExitCode": {
     "placeholders": {
       "code": {
         "type": "int"
       }
     },
-    "description": "Status badge label for a shell tool result showing its exit code; {code} is the integer exit code."
+    "description": "Status text beside a failed shell step in the chat timeline showing its exit code; {code} is the integer exit code."
   },
   "workspaceToolAwaitingApproval": "Awaiting approval",
   "workspaceToolCompleted": "Done",
@@ -8261,7 +8545,15 @@
   "imageContextEmpty": "No images yet",
   "imageContextUnavailable": "This image is unavailable in the current context.",
   "imageContextEntryDescription": "Review and manage images for this turn",
-  "imageContextAutomaticDescription": "Keep your attachments longer and set aside older tool images.",
+  "imageContextAutomaticDescription": "Set aside older images when the count or image budget is exceeded. Your uploads have priority.",
+  "imageContextHistoryLimit": "History image limit",
+  "@imageContextHistoryLimit": {
+    "description": "Row and numeric editor title in the Image context panel when automatic management is enabled. Sets the number of images that can be retained before older images are set aside in batches."
+  },
+  "imageContextBudgetOnly": "Use image budget only",
+  "@imageContextBudgetOnly": {
+    "description": "Action in the history image limit editor and selected value in the Image context panel. Removes the optional history count limit and applies only the sending budget for images."
+  },
   "imageContextActionsHint": "Exclude individual images, pin them for priority, or add them to the composer again.",
   "imageContextEmptyDescription": "Images you send or tools read will appear here.",
   "imageContextUserImages": "Your images",
@@ -8297,9 +8589,9 @@
     "description": "Button below the context operation history list. Loads and appends the next ten older records; initially only the three most recent records are shown. Hidden when all records are loaded. No placeholders."
   },
   "contextOperationsDescription": "Review compressions and clears, and undo them if needed.",
-  "contextOperationsEmpty": "No compressions or clears yet.",
-  "contextOperationsStored": "Saved chat: {count} messages",
-  "contextOperationsEffective": "The next send will include {summaries} summaries and {messages} original messages.",
+  "contextOperationsEmpty": "No records yet",
+  "contextOperationsStored": "{count} saved",
+  "contextOperationsEffective": "Next send · {summaries, plural, =0{} one{1 summary + } other{{summaries} summaries + }}{messages, plural, one{1 original message} other{{messages} original messages}}",
   "contextOperationsScope": "This uses the current history-length limit. System instructions, memory, tools, and unsent input are also added to the context. Open a record to view its summary, original range, or undo it.",
   "contextOperationsLoadFailed": "Couldn’t load these records. Please try again.",
   "compressNewConversation": "Compress into a new chat",
@@ -8310,7 +8602,7 @@
         "type": "int"
       }
     },
-    "description": "Overview line showing the saved history size; {count} is the number of stored messages."
+    "description": "Secondary total in compression history when stored and effective message counts differ. {count} is the stored message count."
   },
   "@contextOperationsEffective": {
     "placeholders": {
@@ -8321,7 +8613,7 @@
         "type": "int"
       }
     },
-    "description": "Overview line describing the history sent in the next request: {summaries} summaries plus {messages} original messages."
+    "description": "Compact compression history overview. The next request includes {messages} original messages plus {summaries} summaries. Omit the summary count when zero."
   },
   "contextViewBoundary": "Jump to where the context was cleared",
   "contextFixedStart": "Fixed context start",
@@ -8365,15 +8657,15 @@
   "compressionRoleplay": "Roleplay",
   "compressionOriginalPrompt": "My original prompt",
   "compressionMore": "More settings",
-  "compressionFocus": "What to keep in focus this time",
-  "compressionFocusHint": "Optional: key decisions, progress or character details",
+  "compressionFocus": "Summary focus (optional)",
+  "compressionFocusHint": "For example, decisions and open tasks",
   "compressionForConversation": "For this conversation",
   "compressionFollowGlobal": "Follow global defaults",
   "compressionSetGlobal": "Set as global defaults",
   "compressionGlobalDescription": "Only affects conversations that follow the global defaults. Conversations with their own settings are unchanged.",
   "compressionAutoTitle": "Automatic compression",
   "compressionAutoOff": "Off",
-  "compressionAutoNotify": "Notify only",
+  "compressionAutoNotify": "Ask",
   "compressionAutoOn": "Automatic",
   "compressionNearLimit": "This chat is close to what the model can hold. You can keep sending, or compress first.",
   "compressionKeepTurns": "Keep recent",
@@ -8382,20 +8674,20 @@
   "compressionTrigger": "Start at",
   "compressionTarget": "Aim for",
   "compressionWindow": "Auto compression planning window",
-  "compressionReference": "Use background references",
+  "compressionReference": "Use system prompt, world book and memory",
   "compressionReferenceHint": "The summary can draw on the assistant’s system prompt, world book entries matched to this part of the chat, and memories saved at the time. The chat history establishes what happened and what each character knows.",
-  "compressionInstructionInjections": "Use instruction injections as references",
+  "compressionInstructionInjections": "Include instruction injections",
   "compressionInstructionInjectionsHint": "Send the instruction cards enabled for this chat to the summary model as background references.",
-  "compressionToolReferences": "Keep only references to tool results already read",
+  "compressionToolReferences": "Use references for read tool results",
   "compressionToolReferencesHint": "Only applies when tools are available. The latest unread results are kept in full. Results already read are kept as references — you can look them up, but not edit them.",
-  "compressionSummaryScan": "Also match world-book keywords against the summary",
+  "compressionSummaryScan": "Match world book keywords in summaries",
   "compressionChatModel": "Follow the current chat model",
-  "compressionManageTemplates": "Manage templates & recipes",
+  "compressionManageTemplates": "Manage templates",
   "compressionLocalPreview": "Preview request · no model call",
   "compressionTry": "Try a summary · uses model tokens",
   "compressionPreviewOnly": "This only creates a preview. Use it after you’ve reviewed it.",
   "compressionTemplateChanged": "The new template applies to future summaries only. Existing summaries stay as they are. To fill in details, regenerate from the originals.",
-  "compressionRange": "Summarize {count} messages · keep {turns} user turns verbatim",
+  "compressionRange": "Summarize {count} messages{turns, plural, =0{} one{ · keep the last turn} other{ · keep the last {turns} turns}}",
   "compressionCalls": "{count} model request(s)",
   "compressionActualUsage": "Summary model usage",
   "compressionUsageValues": "Input {input} · output {output} tokens",
@@ -8438,7 +8730,7 @@
         "type": "int"
       }
     },
-    "description": "Summary line showing how many messages will be compressed and how many user turns kept verbatim; {count} and {turns} are integers."
+    "description": "Short range preview in manual compression. The selected message count is {count}. Only show the retained user-turn count {turns} when positive."
   },
   "@compressionCalls": {
     "placeholders": {
@@ -8572,7 +8864,7 @@
   "compressionBudgetHint": "These percentages are based on the input capacity still available.",
   "compressionPreviewAction": "Local preview",
   "compressionSaveRecipeAction": "Save recipe",
-  "compressionManualRange": "Scope for this compression",
+  "compressionManualRange": "History range",
   "compressionScopeKeepHint": "Keep the most recent turns as-is, and summarize earlier history. Automatic compression uses this same turn count.",
   "compressionScopeAllHint": "Summarize all history currently in context, without keeping a separate recent original. The original messages can still be viewed.",
   "compressionScopeStartHint": "Within the character limit, compress earlier complete messages. Messages not selected stay as original text.",
@@ -8584,11 +8876,15 @@
   "requestBudgetReset": "Reset",
   "requestBudgetSingleImage": "Single image (MiB)",
   "requestBudgetTotalImages": "All images (MiB)",
+  "requestBudgetUnlimited": "No limit",
+  "@requestBudgetUnlimited": {
+    "description": "Placeholder in the provider or model request budget editor when the inherited combined image size has no local limit. Entering a positive size sets a custom limit."
+  },
   "requestBudgetImageCount": "Image count",
   "requestBudgetBody": "Request body (MiB)",
   "requestBudgetProviderHelp": "Local checks before sending, not provider limits. Leave a field empty to use the default shown. Image sizes include Base64 encoding; request size includes the complete JSON body.",
   "requestBudgetModelHelp": "Override local sending limits for this model. Empty fields inherit the provider settings shown. Image sizes include Base64 encoding; request size includes the complete JSON body.",
-  "requestBudgetRetentionHelp": "Raising these limits does not increase automatic history image retention. Pin images to keep them. Larger budgets can increase device memory use.",
+  "requestBudgetRetentionHelp": "Automatic image management uses these limits and any image count you set in Image context. Larger budgets can increase device memory use.",
   "requestBudgetInvalid": "Enter positive sizes and a positive whole image count, or leave fields empty to inherit.",
   "requestBudgetBytes": "{mib} MiB ({bytes} bytes)",
   "@requestBudgetBytes": {
@@ -9209,6 +9505,24 @@
   "statsPageHeatMessages": "Messages",
   "@statsPageHeatMessages": {
     "description": "Heatmap metric option on the statistics page: number of chat messages per day."
+  },
+  "statsPageHeatmapDayDetails": "{date}\nMessages: {messages}\nTokens: {tokens}\nCost: {cost}",
+  "@statsPageHeatmapDayDetails": {
+    "description": "Tooltip for one day in the statistics heatmap, shown on hover or long press. {date} is the localized full date, {messages} and {tokens} are formatted daily counts, and {cost} is the formatted estimated cost in the display currency.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      },
+      "tokens": {
+        "type": "String"
+      },
+      "cost": {
+        "type": "String"
+      }
+    }
   },
   "statsPageMetricTokens": "Tokens",
   "@statsPageMetricTokens": {
@@ -11992,6 +12306,12 @@
   "@sideDrawerSetNicknameTitle": {
     "description": "Title of the dialog for setting the user's nickname."
   },
+  "@sideDrawerProfileTitle": {
+    "description": "Title of the mobile sidebar sheet where the user edits their display nickname and avatar. Also labels the button that opens this sheet."
+  },
+  "@sideDrawerChangeAvatarHint": {
+    "description": "Short instruction below the avatar in the mobile sidebar profile sheet. Tapping it or the avatar opens the menu for changing the avatar."
+  },
   "@sideDrawerNicknameLabel": {
     "description": "Field label for the nickname input in the nickname dialog."
   },
@@ -12859,14 +13179,58 @@
   "@modelSpecFormAdvancedSection": {
     "description": "Section header label 'Request' for the advanced tab of the model spec form, grouping request options."
   },
+  "@modelSelectSheetDesktopSearchHint": {
+    "description": "Placeholder in the desktop model selector search field. ID means the model identifier."
+  },
+  "@modelSelectSheetCollapseAll": {
+    "description": "Tooltip on the model selector button that collapses the favorites and provider sections."
+  },
+  "@modelSelectSheetExpandAll": {
+    "description": "Tooltip on the model selector button that expands the favorites and provider sections."
+  },
+  "@modelSelectSheetSort": {
+    "description": "Mobile model selector action beside Favorites that reveals drag handles to change favorite model order."
+  },
+  "@modelSelectSheetDragToReorder": {
+    "description": "Desktop model selector action beside Favorites and accessible label for the favorite reorder handles on both platforms."
+  },
+  "@modelSelectSheetNoMatches": {
+    "description": "Title of the empty model list when no model matches the search or capability filter."
+  },
+  "@modelSelectSheetNoMatchesHint": {
+    "description": "Help beneath the empty search result in the model selector."
+  },
+  "@modelSelectSheetResetFilters": {
+    "description": "Action in the empty model selector that clears the query and shows all capabilities."
+  },
+  "@modelSelectSheetKeyMove": {
+    "description": "Desktop model selector keyboard hint for moving the highlighted result with the up and down arrows."
+  },
+  "@modelSelectSheetKeyFold": {
+    "description": "Desktop model selector keyboard hint for collapsing or expanding a provider or favorites group with the left and right arrows."
+  },
+  "@modelSelectSheetRightClick": {
+    "description": "Mouse gesture shown as a keycap in the desktop model selector footer."
+  },
+  "@modelSelectSheetEditParameters": {
+    "description": "Desktop model selector footer hint for opening the selected model parameter editor with a secondary click."
+  },
+  "@modelSelectSheetAssistantModel": {
+    "description": "Secondary text on the desktop model selector follow-assistant action. {model} is the display name of the model the chat would inherit.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "@modelSelectSheetSearchHint": {
-    "description": "Search field hint text in the model selection sheet, prompting to search models or providers."
+    "description": "Placeholder in the mobile model selector for searching models or providers."
   },
   "@modelSelectSheetFavoritesSection": {
     "description": "Header label and tooltip for the favorites group in the model selection sheet."
   },
   "@modelSelectSheetFollowAssistant": {
-    "description": "Row label in the model selection sheet for inheriting the assistant's model choice."
+    "description": "Button in the conversation model selector that removes the model pinned to this conversation and follows the assistant default model."
   },
   "@modelSelectSheetFavoriteTooltip": {
     "description": "Tooltip on the favorite/pin icon button for a model in the model selection sheet."
@@ -12930,6 +13294,9 @@
   },
   "@providerSponsorSeanAiDescription": {
     "description": "Sean AI's sponsor description at the top of its provider details in Kelivo. The 20 free trials are chat requests. Keep the model brand 入梦 recognizable."
+  },
+  "@providerSponsorX6AiDescription": {
+    "description": "Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration."
   },
   "@providerSponsorMumuApiDescription": {
     "description": "Mumu API's sponsor description at the top of its provider details in Kelivo. Keep the promo code kelivo lowercase and preserve the line break."
@@ -13094,10 +13461,10 @@
     "description": "Group heading for models that are neither chat nor embedding, i.e. miscellaneous models."
   },
   "@providerDetailPageRemoveGroupTooltip": {
-    "description": "Tooltip on the group toggle when all models in the group are already added; clicking removes them."
+    "description": "Text action in a model discovery group header when all matching models are added. Removes only those matches."
   },
   "@providerDetailPageAddGroupTooltip": {
-    "description": "Tooltip on the group toggle when not all models are added; clicking adds the whole group."
+    "description": "Text action in a model discovery group header. Adds all matching models in the group to this provider."
   },
   "@providerDetailPageFilterHint": {
     "description": "Placeholder text in the model search field prompting the user to type a model name to filter."
@@ -15976,7 +16343,7 @@
     "description": "Subtitle under the user profile row; describes structured identity fields used by the model."
   },
   "@memorySettingsLegacyTitle": {
-    "description": "Navigation row title opening the read-only legacy memories page; appears in both legacy and entries sections."
+    "description": "Navigation row in memory settings that opens the legacy memories page, where people can browse old memories and clean up groups belonging to deleted assistants."
   },
   "@memorySettingsLegacySubtitle": {
     "description": "Subtitle under the legacy memories row; notes memories come from previous versions."
@@ -16270,7 +16637,7 @@
     "description": "Title of the legacy memories page/dialog for memories from an older version."
   },
   "@legacyMemoryBanner": {
-    "description": "Info banner explaining legacy memories are not used in chats and can be migrated to the current system."
+    "description": "Info banner on the legacy memories page explaining export, migration and optional cleanup for memories of deleted assistants."
   },
   "@legacyMemoryEmpty": {
     "description": "Empty-state text and info snackbar shown when there are no legacy memories."
@@ -16412,6 +16779,12 @@
   },
   "@assistantEditMemorySwitchSubtitle": {
     "description": "Tooltip/tip under the long-term memory switch explaining memories are injected into chats and the assistant may write new ones."
+  },
+  "@assistantEditUseUserProfileTitle": {
+    "description": "Switch label in the assistant's Memory settings, under Use long-term memory. It controls the assistant's access to the user's shared, structured profile."
+  },
+  "@assistantEditUseUserProfileSubtitle": {
+    "description": "Tip for the Use user profile switch in the assistant's Memory settings. The shared profile contains facts such as the user's preferred name and language. The setting applies to chat context, the profile update tool, and profile updates during memory organization."
   },
   "@assistantEditAutoOrganizeTitle": {
     "description": "Label of the switch enabling automatic memory organization for the assistant."
@@ -17683,7 +18056,7 @@
     "description": "Status badge label shown on a workspace tool card when the tool call timed out."
   },
   "@workspaceToolCancelled": {
-    "description": "Status badge label shown on a workspace tool card when the tool call was cancelled."
+    "description": "Status text beside a workspace tool step in the chat timeline when the command was stopped before it finished, by the user's stop button or because the reply was cancelled."
   },
   "@workspaceToolInterrupted": {
     "description": "Status badge label shown on a workspace tool card when the tool call was interrupted."
@@ -17779,10 +18152,10 @@
     "description": "Title for the list_dir tool card."
   },
   "@workspaceToolTitleGlob": {
-    "description": "Title for the glob tool card; kept as the technical term 'Glob'."
+    "description": "Name of the workspace tool that finds files by a name or path pattern (glob). Label of the tool in workspace tool settings, and the chat timeline step title when the pattern is not known."
   },
   "@workspaceToolTitleGrep": {
-    "description": "Title for the grep tool card; kept as the technical term 'Grep'."
+    "description": "Name of the workspace tool that searches text inside files (grep). Label of the tool in workspace tool settings, and the chat timeline step title when the pattern is not known."
   },
   "@workspaceEnvTitle": {
     "description": "Title for the sandbox environment section/page and the storage category action label."
@@ -19705,7 +20078,7 @@
     "description": "Hint under the delay field explaining activation requires at least N messages (counting individual messages, not exchanges), and 0 disables it."
   },
   "@worldBookDragToReorder": {
-    "description": "Tooltip on the drag handle used to reorder world-book entries."
+    "description": "Tooltip on the drag handle for a World Book, an entry, or a group in World Book settings."
   },
   "@assistantConversationSystemPromptTitle": {
     "description": "Title of a toggle in the assistant prompt settings allowing each conversation to use its own system prompt."
@@ -21808,7 +22181,7 @@
     "description": "Small badge label in storage space settings marking an image as currently in use."
   },
   "@worldBookSelectionDone": {
-    "description": "Action button label to finish/cancel world book entry selection mode."
+    "description": "Label for the Done button in World Book settings. It exits selection or finishes arranging books or groups."
   },
   "@contextDividerFailed": {
     "description": "Label on the context divider when compression failed or was interrupted."
@@ -22189,7 +22562,7 @@
     "description": "Description under the image context entry in the context usage popover; says review and manage images for this turn."
   },
   "@imageContextAutomaticDescription": {
-    "description": "Description under the automatic management setting; explains keeping user attachments longer and setting aside older tool images."
+    "description": "Subtitle for automatic history image management in the Image context panel. Older images are set aside under count or image budget pressure, with priority for user uploads."
   },
   "@imageContextActionsHint": {
     "description": "Hint above the image rows in the Image context panel summarizing the row actions: exclude an image from model requests, pin it to prioritize retention, or add it to the composer again."
@@ -22222,7 +22595,7 @@
     "description": "Subtitle of the compression and clear history entry; users can inspect records and undo operations."
   },
   "@contextOperationsEmpty": {
-    "description": "Empty-state text in the context operations panel when no operations have been recorded."
+    "description": "Empty state in the compression and clear history when there is no current task or past operation."
   },
   "@contextOperationsScope": {
     "description": "Explanatory note in the context operations panel: the history limit applies, other context parts add on, and records can be opened to view or undo."
@@ -22309,7 +22682,7 @@
     "description": "Label/header for opening the advanced compression settings panel."
   },
   "@compressionFocus": {
-    "description": "Field label for optional focus instructions to emphasize in this compression run."
+    "description": "Placeholder in the manual compression form for an optional instruction about what the summary should preserve."
   },
   "@compressionFocusHint": {
     "description": "Placeholder hint for the focus field, suggesting key decisions, progress or character details."
@@ -22333,7 +22706,7 @@
     "description": "Segmented tab label meaning automatic compression is disabled."
   },
   "@compressionAutoNotify": {
-    "description": "Segmented tab label meaning the app only warns about context limits without compressing automatically."
+    "description": "Global mode that shows a nonblocking chat notice near the context limit and lets the user decide."
   },
   "@compressionAutoOn": {
     "description": "Segmented tab label meaning compression runs automatically when the trigger is reached."
@@ -22360,37 +22733,37 @@
     "description": "Optional window override in compression details for estimating the current chat model's input capacity when planning automatic compression, measured in tokens. The summary model has its own window."
   },
   "@compressionReference": {
-    "description": "Main switch in the text compression details for including background information in the summary request. It also controls the availability of the instruction injection option. No placeholders."
+    "description": "Switch in the manual and global compression settings. Opts in to referencing the system prompt, matching world book entries and saved memory for the summarized history."
   },
   "@compressionReferenceHint": {
     "description": "Help below the background references switch in text compression settings. The assistant’s system prompt, world book entries matched to the selected history, and memory snapshots saved in that range help explain context. The chat history establishes events and character knowledge. No placeholders."
   },
   "@compressionInstructionInjections": {
-    "description": "Switch under background references in text compression settings. Enables sending the instruction cards selected for the chat as reference material to the model generating a summary. No placeholders."
+    "description": "Nested switch that adds this chat’s enabled instruction cards to a text summary when background references are enabled. Off by default."
   },
   "@compressionInstructionInjectionsHint": {
     "description": "Help below the instruction injection switch in text compression settings. Describes the selected chat instruction cards being sent as background material for the summary. No placeholders."
   },
   "@compressionToolReferences": {
-    "description": "Switch label for replacing already-consumed tool results with references."
+    "description": "Optional compression setting that replaces already-read tool results with references when tools are available."
   },
   "@compressionToolReferencesHint": {
     "description": "Hint noting this only applies with tool access, keeps latest unread results, and allows read-only recall."
   },
   "@compressionSummaryScan": {
-    "description": "Switch label for including summaries in world book keyword matching."
+    "description": "Optional compression setting that includes summary text when matching world book keywords in this conversation."
   },
   "@compressionChatModel": {
     "description": "Label/button meaning the compression model follows the current chat model; also shown as a subtitle."
   },
   "@compressionManageTemplates": {
-    "description": "Button label for opening the template and recipe management screen."
+    "description": "Opens the compression template library to manage saved and built-in templates."
   },
   "@compressionLocalPreview": {
     "description": "Panel title/button for previewing the request locally without calling a model."
   },
   "@compressionTry": {
-    "description": "Button label for generating a trial summary, noting it consumes model tokens."
+    "description": "Button in the local prompt preview to generate a trial summary using model tokens."
   },
   "@compressionPreviewOnly": {
     "description": "Notification text stating only a candidate was produced and can be reviewed and applied later."
@@ -22579,7 +22952,7 @@
     "description": "Hint in compression options clarifying that percentages are based on the available input budget."
   },
   "@compressionPreviewAction": {
-    "description": "Button in the compression options dialog that generates a local preview."
+    "description": "Footer action in the manual compression form that builds a local preview of the request without contacting the model."
   },
   "@compressionSaveRecipeAction": {
     "description": "Button in the compression options dialog that saves the current configuration as a recipe."
@@ -22633,7 +23006,7 @@
     "description": "Help text in the model-level request budget dialog: overrides local sending limits for this model, empty fields inherit provider settings, sizes include Base64 and full JSON."
   },
   "@requestBudgetRetentionHelp": {
-    "description": "Help text warning that raising budgets does not increase automatic history image retention; images must be pinned, and larger budgets use more memory."
+    "description": "Help in the request budget dialog explaining how these sending limits interact with the optional count in Image context and that higher budgets may use more memory."
   },
   "@requestBudgetInvalid": {
     "description": "Validation error shown when a budget field is not a positive number or the image count is not a positive integer."
@@ -22929,9 +23302,34 @@
   "@storageAttachmentImageDeleted": {
     "description": "Placeholder shown in a chat at the position of a local image the user explicitly deleted in Storage Space."
   },
-  "storageAttachmentImagesCleanupHint": "Tap an image’s chat names to view the original message or delete the local image. Clean unused removes images no longer in use.",
+  "storageAttachmentImagesCleanupHint": "Select photos to delete. Tap a chat name below a photo to view its original message.",
   "@storageAttachmentImagesCleanupHint": {
-    "description": "Hint on the Storage Space Images page explaining how to open an image’s chat sources or delete the local photo, and what bulk cleanup removes."
+    "description": "Hint when usage details are enabled in the Storage Space image gallery. Describes manual selection and the per-photo chat source action."
+  },
+  "storageImagesShowUsage": "Usage details",
+  "@storageImagesShowUsage": {
+    "description": "Compact toggle button beside the selection actions in the Storage Space image gallery. Shows or hides chat reference details and cleanup of unused images. The image type filters are always available."
+  },
+  "storageImagesConfirmRemoval": "Delete {count, plural, one{{count} local image} other{{count} local images}}? {chats, plural, =0{No chats use these images.} one{{chats} chat will show “Image deleted” in place of its pictures.} other{{chats} chats will show “Image deleted” in place of their pictures.}}",
+  "@storageImagesConfirmRemoval": {
+    "description": "Confirmation before deleting selected images from this device. count is the number eligible for removal and chats is the number of distinct affected conversations, including forks. Chat text is retained. Keep count and chats numeric in each plural form, including one for values like 21 in Russian.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "chats": {
+        "type": "int"
+      }
+    }
+  },
+  "storageImagesKeptCount": "{count, plural, one{{count} selected image will be kept.} other{{count} selected images will be kept.}}",
+  "@storageImagesKeptCount": {
+    "description": "Additional line in the image deletion confirmation when some selected images are protected or no longer match the selected files. count is the number skipped. Keep its numeric placeholder even in the one form.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "storageAttachmentImageCopiesPending": "Image deleted. Kelivo will retry cleaning up its conversation copies.",
   "@storageAttachmentImageCopiesPending": {
@@ -22961,7 +23359,7 @@
   "@storageAttachmentDetailsTitle": {
     "description": "Title of the information dialog opened by tapping an attachment status label. Shows its chats or cleanup status; this is not the automatic-cleanup settings dialog."
   },
-  "compressionCarryTitle": "Also send your earlier messages as written",
+  "compressionCarryTitle": "Keep my messages verbatim",
   "@compressionCarryTitle": {
     "description": "Compression options panel: Also send your earlier messages as written Refers to original user messages additionally sent with a summary; replies are optional text-only copies."
   },
@@ -23471,6 +23869,14 @@
   "@backupManualPasswordNotSaved": {
     "description": "Notice when the user chose to remember the password during a manual backup but secure storage failed. The current backup still uses the password they entered."
   },
+  "backupEncryptionAlgorithm": "Encryption algorithm",
+  "@backupEncryptionAlgorithm": {
+    "description": "Label of the algorithm picker in backup settings. It selects the cipher for future encrypted backups and is also the picker title."
+  },
+  "backupEncryptionAlgorithmHint": "AES-256-GCM is the default. ChaCha20-Poly1305 can speed up large backups. To restore them, use a version of Kelivo that supports ChaCha20-Poly1305.",
+  "@backupEncryptionAlgorithmHint": {
+    "description": "Footer in the backup encryption algorithm picker. Explains the default and why someone might choose the faster option. Keep both algorithm names unchanged. The restore requirement applies to backups created with ChaCha20-Poly1305."
+  },
   "backupEncryptionChangePassword": "Change backup password",
   "@backupEncryptionChangePassword": {
     "description": "Action in backup encryption settings to choose a new password for future external backups while keeping encryption enabled."
@@ -23498,6 +23904,10 @@
   "worldBookOrder": "Arrange injection order",
   "@worldBookOrder": {
     "description": "Menu action and page title in World Book settings for dragging all books into the order used to break ties between entries with the same priority."
+  },
+  "worldBookGroupOrder": "Reorder groups",
+  "@worldBookGroupOrder": {
+    "description": "Menu action and page title in World Book settings for dragging user-created groups into their preferred display order."
   },
   "worldBookGroupSelectedBooks": "{count, plural, =1{1 book selected} other{{count} books selected}}",
   "@worldBookGroupSelectedBooks": {
@@ -23663,7 +24073,7 @@
   },
   "sidebarLocationSearch": "Beside search",
   "@sidebarLocationSearch": {
-    "description": "Subtitle for the history action displayed beside the sidebar search field."
+    "description": "Subtitle in the sidebar customization list for an entry (chat history or favorites) that is displayed as an icon beside the sidebar search field."
   },
   "sidebarLocationUserBar": "User bar icons",
   "@sidebarLocationUserBar": {
@@ -23704,6 +24114,10 @@
   "sidebarShowCustomizeInMoreHint": "Also available in Settings › Preferences › Sidebar.",
   "@sidebarShowCustomizeInMoreHint": {
     "description": "Alternative navigation path to the mobile sidebar settings when its shortcut in More is hidden."
+  },
+  "sidebarCenterSearchContent": "Center the icon and hint text",
+  "@sidebarCenterSearchContent": {
+    "description": "Switch in mobile Sidebar settings under Search field. When enabled, the magnifying glass and placeholder text are centered together inside the sidebar search field. By default they align to the start."
   },
   "sidebarHideSingleAssistant": "Hide the switcher when there is only one assistant",
   "@sidebarHideSingleAssistant": {
@@ -23810,12 +24224,77 @@
     "description": "Empty creation workbench text explaining that the first prompt starts a topic and later edits are grouped there."
   },
   "creationAddReference": "Add reference image",
-  "creationReferenceTooLarge": "Reference images must total 20 MB or less.",
+  "creationReferenceTooLarge": "Each reference image must be {limit} MiB or smaller.",
   "@creationReferenceTooLarge": {
-    "description": "Message displayed by the creation composer if the selected reference images exceed the combined request budget of 20 MiB."
+    "description": "Message shown in the creation composer when a reference image file is too large. {limit} is the maximum size of one file in MiB.",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
   },
   "@creationAddReference": {
     "description": "Accessible label for the creation composer action that selects an image file as a reference."
+  },
+  "creationImageUse": "Image use",
+  "@creationImageUse": {
+    "description": "Label above the reference images and video frames selector in the Create video composer."
+  },
+  "creationAutoProtocol": "Auto · {protocol}",
+  "@creationAutoProtocol": {
+    "description": "Model editor label for automatic routing. The protocol placeholder is the name of the creation API actually selected.",
+    "placeholders": {
+      "protocol": {
+        "type": "String"
+      }
+    }
+  },
+  "creationProtocolFirstFrameOnly": "{protocol} (first frame only)",
+  "@creationProtocolFirstFrameOnly": {
+    "description": "Model editor name for a video API that accepts only a first frame. The protocol placeholder is the API name.",
+    "placeholders": {
+      "protocol": {
+        "type": "String"
+      }
+    }
+  },
+  "creationSeedanceProtocolHint": "The name suggests a Seedance model",
+  "@creationSeedanceProtocolHint": {
+    "description": "Hint below the creation API selector for a Seedance model using a generic video gateway."
+  },
+  "creationSwitchToArk": "Use Ark / Seedance",
+  "@creationSwitchToArk": {
+    "description": "Action in the model editor to explicitly select the Ark / Seedance video API for a custom gateway."
+  },
+  "creationArkRelayHint": "Using Ark / Seedance. Your gateway must support the Ark API.",
+  "@creationArkRelayHint": {
+    "description": "Hint beside the Undo action after selecting the Ark video API on a custom gateway."
+  },
+  "creationArkEndpointNameHint": "Enter the model name, such as Seedance 2.5, to identify this endpoint.",
+  "@creationArkEndpointNameHint": {
+    "description": "Hint under the display name of an Ark endpoint whose model family is unknown."
+  },
+  "creationArkEndpointRecognized": "Recognized from the name as {model}",
+  "@creationArkEndpointRecognized": {
+    "description": "Confirmation below the display name of an Ark endpoint. The model placeholder is the recognized model family.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "creationVideoReferenceLimitHelp": "Set to zero to hide reference image mode for this video model.",
+  "@creationVideoReferenceLimitHelp": {
+    "description": "Help for the maximum number of ordinary reference images a video model can use independently of first and last frames."
+  },
+  "creationKeptImageCount": "{count} images kept",
+  "@creationKeptImageCount": {
+    "description": "Tooltip for the number of images kept in the inactive video image mode. The count placeholder is the number of retained images.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "creationApiProtocol": "Creation API protocol",
   "@creationApiProtocol": {
@@ -23962,6 +24441,31 @@
   "@creationCopyPrompt": {
     "description": "Copies the prompt of a media generation to the clipboard."
   },
+  "creationReuseSettings": "Reuse inputs",
+  "@creationReuseSettings": {
+    "description": "Short menu label on an image or generation batch in Creation. Inputs are the original prompt, reference images and compatible settings placed in the current draft for editing before generating again."
+  },
+  "creationReuseDraftReplaced": "Draft inputs replaced",
+  "@creationReuseDraftReplaced": {
+    "description": "Creation notification after Reuse inputs replaces an unsent prompt or attached images in the target draft. Appears alongside the Undo button."
+  },
+  "creationReuseUndo": "Undo",
+  "@creationReuseUndo": {
+    "description": "Button on the Creation notification after Reuse inputs replaces a nonempty draft. Restores the previous inputs in that same draft."
+  },
+  "creationReuseUndoUnavailable": "The draft has changed. Undo is no longer available.",
+  "@creationReuseUndoUnavailable": {
+    "description": "Creation notification when the user taps Undo after the reused draft was edited, sent, or replaced again. The more recent draft is kept."
+  },
+  "creationReuseSkippedReferences": "{count, plural, one{One reference image could not be added to the draft.} other{{count} reference images could not be added to the draft.}}",
+  "@creationReuseSkippedReferences": {
+    "description": "Message after reusing an image generation when some original references are missing or have no matching input field on the selected model. The other inputs have already been placed in the draft. {count} is the number of skipped images.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "creationSaveImage": "Save image",
   "@creationSaveImage": {
     "description": "Save a creation to a local file or the photo library."
@@ -24066,6 +24570,58 @@
   "creationImageSize": "Image size",
   "@creationImageSize": {
     "description": "Image size control in the creation generation options."
+  },
+  "creationCustomImageSize": "Custom size",
+  "@creationCustomImageSize": {
+    "description": "Image size option in Creation for entering exact output dimensions in pixels."
+  },
+  "creationCustomImageSizeHint": "Width × height, e.g. 1536×864",
+  "@creationCustomImageSizeHint": {
+    "description": "Placeholder in the Creation custom image size field. Both numbers are pixel dimensions."
+  },
+  "creationInvalidImageSize": "Use multiples of 16, up to 3840 px per side and 8,294,400 pixels total. The ratio must be between 1:3 and 3:1. Still images need at least 655,360 pixels.",
+  "@creationInvalidImageSize": {
+    "description": "Validation message under a custom GPT Image size in Creation when its shape or pixel budget is unsupported."
+  },
+  "creationExtraHighQuality": "Extra high",
+  "@creationExtraHighQuality": {
+    "description": "Rendering quality option for GPT Image in Creation, above High and below Max."
+  },
+  "creationMaxQuality": "Max",
+  "@creationMaxQuality": {
+    "description": "Highest rendering quality option for GPT Image in Creation."
+  },
+  "creationOutputCompression": "Output compression",
+  "@creationOutputCompression": {
+    "description": "Percentage slider for JPEG or WebP compression in Creation."
+  },
+  "creationGifFrameCount": "GIF frames",
+  "@creationGifFrameCount": {
+    "description": "Number of animation frames to generate for GIF output in Creation."
+  },
+  "creationGifFrameDuration": "Frame duration (ms)",
+  "@creationGifFrameDuration": {
+    "description": "Delay in milliseconds between frames of an animated GIF in Creation."
+  },
+  "creationImageModeration": "Moderation level",
+  "@creationImageModeration": {
+    "description": "Controls the upstream GPT Image moderation level for generation or editing in Creation."
+  },
+  "creationGoogleSearch": "Google Search",
+  "@creationGoogleSearch": {
+    "description": "Switch in Creation allowing supported Gemini image models to look up current information with Google Search."
+  },
+  "creationImageResponse": "Response content",
+  "@creationImageResponse": {
+    "description": "Label for selecting the response modalities of a Gemini image model in Creation."
+  },
+  "creationImagesOnly": "Images only",
+  "@creationImagesOnly": {
+    "description": "Gemini response option in Creation requesting images alone."
+  },
+  "creationImagesAndText": "Images and text",
+  "@creationImagesAndText": {
+    "description": "Gemini response option in Creation requesting images and accompanying text."
   },
   "creationQuality": "Quality",
   "@creationQuality": {
@@ -24428,6 +24984,10 @@
   "creationReferenceDrop": "Drop to add reference images",
   "@creationReferenceDrop": {
     "description": "Drag overlay when dropping images into the Create workbench."
+  },
+  "creationLastFrameDrop": "Drop to set the last frame",
+  "@creationLastFrameDrop": {
+    "description": "Drop target on the desktop Create page when adding an image will fill the empty last frame of a video."
   },
   "creationFirstFrameDrop": "Drop to set the first frame",
   "@creationFirstFrameDrop": {
@@ -25732,5 +26292,326 @@
   "tokenUsagePreviewDesktop": "Move it outside the loop so all three retries share the same key and the server can detect duplicates.",
   "@tokenUsagePreviewDesktop": {
     "description": "Example assistant response above the desktop token footer settings preview."
+  },
+  "mediaPricingTitle": "Generation pricing",
+  "@mediaPricingTitle": {
+    "description": "Section title in the image and video model editor for the cost of generating media."
+  },
+  "mediaPricingCatalog": "Catalog reference price",
+  "@mediaPricingCatalog": {
+    "description": "Automatic option in the media pricing unit menu. Uses the current models.dev reference price for this provider and model."
+  },
+  "mediaPricingUnit": "Billing unit",
+  "@mediaPricingUnit": {
+    "description": "Label for the billing unit selector in the media model editor."
+  },
+  "mediaPricingRate": "Unit price",
+  "@mediaPricingRate": {
+    "description": "Amount paid per selected billing unit in the image or video model editor."
+  },
+  "mediaPricingRequest": "Per request",
+  "@mediaPricingRequest": {
+    "description": "Media billing unit. One successful upstream generation request, including one that returns multiple outputs."
+  },
+  "mediaPricingImage": "Per image",
+  "@mediaPricingImage": {
+    "description": "Image model billing unit, charged for each generated image."
+  },
+  "mediaPricingVideo": "Per video",
+  "@mediaPricingVideo": {
+    "description": "Video model billing unit, charged for each generated video."
+  },
+  "mediaPricingSecond": "Per second of video",
+  "@mediaPricingSecond": {
+    "description": "Video pricing unit for a second of generated video duration."
+  },
+  "mediaPricingMegapixel": "Per megapixel",
+  "@mediaPricingMegapixel": {
+    "description": "Image pricing unit for one million generated output pixels."
+  },
+  "mediaPricingTokens": "Per 1M tokens",
+  "@mediaPricingTokens": {
+    "description": "Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates."
+  },
+  "mediaPricingRefresh": "Refresh reference price",
+  "@mediaPricingRefresh": {
+    "description": "Button in the media model pricing form that updates the models.dev catalog online."
+  },
+  "statsMediaVideoCount": "{count, plural, one{1 video} other{{count} videos}}",
+  "@statsMediaVideoCount": {
+    "description": "Number of generated videos in usage statistics. The count is the actual number of outputs.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsMediaSeconds": "{seconds} s of video",
+  "@statsMediaSeconds": {
+    "description": "Generated video playback duration in usage statistics. The seconds placeholder is a formatted number.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMediaUnpriced": "{count, plural, one{1 model has unpriced requests} other{{count} models have unpriced requests}}",
+  "@statsMediaUnpriced": {
+    "description": "Usage statistics notice when requests from count models have no known price, including media requests with no tokens.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageFavoriteAdd": "Favorite",
+  "@messageFavoriteAdd": {
+    "description": "Action in the ··· menu under an assistant reply in a chat: stars that version of the reply so it can be found again in the Favorites list."
+  },
+  "messageFavoriteRemove": "Unfavorite",
+  "@messageFavoriteRemove": {
+    "description": "Removes the star from an assistant reply. Shown in the ··· menu under a starred reply, as the tooltip of the star beside it, and on a row of the Favorites list."
+  },
+  "messageFavoriteAdded": "Added to favorites",
+  "@messageFavoriteAdded": {
+    "description": "Toast confirming that an assistant reply was just starred."
+  },
+  "messageFavoriteRemoved": "Removed from favorites",
+  "@messageFavoriteRemoved": {
+    "description": "Toast confirming that the star was just removed from an assistant reply."
+  },
+  "messageFavoriteView": "View",
+  "@messageFavoriteView": {
+    "description": "Button on the toast shown after starring a reply. Opens the Favorites list."
+  },
+  "messageFavoriteUndo": "Undo",
+  "@messageFavoriteUndo": {
+    "description": "Button on the toast shown after removing a star from a reply. Stars the reply again, in its earlier place in the list."
+  },
+  "messageFavoritesTitle": "Favorites",
+  "@messageFavoritesTitle": {
+    "description": "Title of the list of starred assistant replies, and the label of the sidebar entry that opens it. Means saved chat replies, not favorite models or media."
+  },
+  "messageFavoritesCount": "{count, plural, =1{1 reply} other{{count} replies}}",
+  "@messageFavoritesCount": {
+    "description": "Shown beside the title of the desktop Favorites panel. {count} is the number of starred assistant replies.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageFavoritesEmptyTitle": "No favorites yet",
+  "@messageFavoritesEmptyTitle": {
+    "description": "Title of the Favorites list when no assistant reply has been starred."
+  },
+  "messageFavoritesEmptyBody": "Open the More menu below a reply and choose Favorite. It stays here, one tap away from its conversation.",
+  "@messageFavoritesEmptyBody": {
+    "description": "Body of the empty Favorites list. Explains where the Favorite action is (the More menu, opened by the three-dot button under an assistant reply) and that a starred reply links back to its conversation. 'Favorite' is the action label. Do not write the three dots as characters."
+  },
+  "messageFavoritesVersion": "Version {index}/{count}",
+  "@messageFavoritesVersion": {
+    "description": "Small badge on a row of the Favorites list when the starred reply is one of several regenerated versions. {index} is its position starting at 1; {count} is how many versions the reply has.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageFavoritesDeleteNotice": "{count, plural, =1{This includes 1 favorited reply, which will also leave your favorites.} other{This includes {count} favorited replies, which will also leave your favorites.}}",
+  "@messageFavoritesDeleteNotice": {
+    "description": "Extra sentence in a delete confirmation dialog, shown when the messages or conversations about to be deleted contain starred replies. {count} is how many starred replies will be removed with them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageFavoritesKeyOpen": "Open in chat",
+  "@messageFavoritesKeyOpen": {
+    "description": "Keyboard hint in the footer of the desktop Favorites panel, shown after the Enter key: it opens the conversation at the selected starred reply."
+  },
+  "messageFavoritesCopy": "Copy",
+  "@messageFavoritesCopy": {
+    "description": "Copies the text of a starred reply. Tooltip on a row of the desktop Favorites panel and an item in the long-press menu of a row on mobile."
+  },
+  "compressionSettingsTitle": "Context compression",
+  "@compressionSettingsTitle": {
+    "description": "Title of the global context compression settings page."
+  },
+  "compressionQuickAction": "Compress now",
+  "@compressionQuickAction": {
+    "description": "Chat action that immediately summarizes earlier messages using the effective settings."
+  },
+  "compressionCustomAction": "Custom compression",
+  "@compressionCustomAction": {
+    "description": "Title of the manual form for choosing a summary template, model, range and destination."
+  },
+  "compressionEnableGlobal": "Enable auto-compression globally",
+  "@compressionEnableGlobal": {
+    "description": "Chat banner action that enables automatic compression by default and returns this conversation to the global mode."
+  },
+  "compressionDisableChat": "Stop asking in this chat",
+  "@compressionDisableChat": {
+    "description": "Chat banner action that turns off automatic compression for this conversation only."
+  },
+  "compressionCompressAndSend": "Compress and send",
+  "@compressionCompressAndSend": {
+    "description": "Chat banner action that queues the current draft behind manual compression and sends it once."
+  },
+  "compressionConfirmMultiple": "Ask before using multiple summary requests",
+  "@compressionConfirmMultiple": {
+    "description": "Optional cost confirmation in global compression settings, off by default."
+  },
+  "compressionMultipleNotice": "Compression may take about {count} requests and read {tokens} tokens.",
+  "@compressionMultipleNotice": {
+    "description": "Persistent chat notice before multi-request compression when cost confirmation is enabled. Count is the estimated request count and tokens is the estimated source size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "compressionAlwaysAllow": "Always allow multiple requests",
+  "@compressionAlwaysAllow": {
+    "description": "Chat cost notice action that disables future confirmations and starts the requested compression."
+  },
+  "compressionOverflowNotice": "This request exceeded the model’s context limit.",
+  "@compressionOverflowNotice": {
+    "description": "Persistent chat notice shown after the provider rejects a request for excessive context length."
+  },
+  "compressionLearnedWindow": "Reported by the service",
+  "@compressionLearnedWindow": {
+    "description": "Model context-window source label when the service explicitly reported the limit in an error."
+  },
+  "compressionProviderWindow": "Default context window for unknown models",
+  "@compressionProviderWindow": {
+    "description": "Provider setting and model specification source for the window used when model metadata is unavailable."
+  },
+  "compressionProviderWindowHint": "Tokens, optional",
+  "@compressionProviderWindowHint": {
+    "description": "Placeholder for an optional provider-wide context window for unknown models."
+  },
+  "compressionTriggerPoint": "Compression starts at about {tokens} input tokens.",
+  "@compressionTriggerPoint": {
+    "description": "Estimated token threshold in the context usage details and compression settings. Tokens is the formatted input token count.",
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "compressionProgressAvailable": "{count} parts saved. Resume to continue.",
+  "@compressionProgressAvailable": {
+    "description": "Interrupted compression status. Count is the number of completed checkpointed parts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compressionTruncated": "The model stopped before finishing the summary.",
+  "@compressionTruncated": {
+    "description": "Compression error after recovery for an output limit is exhausted."
+  },
+  "compressionModelRefused": "The model declined to summarize this content.",
+  "@compressionModelRefused": {
+    "description": "Compression error shown for refusals or content filtering by the provider."
+  },
+  "compressionThisChatAuto": "Auto-compress this chat",
+  "@compressionThisChatAuto": {
+    "description": "Switch in the context window and desktop chat toolbar. Toggles automatic compression for the selected conversation."
+  },
+  "compressionCustomize": "Customize",
+  "@compressionCustomize": {
+    "description": "Secondary action next to Compress now which opens the manual compression form without starting a model request."
+  },
+  "compressionSources": "Source messages and attachments",
+  "@compressionSources": {
+    "description": "Expandable row for original messages, attachments and tool results included in this manual compression."
+  },
+  "compressionContinueInNewChat": "Continue in a new chat",
+  "@compressionContinueInNewChat": {
+    "description": "Switch on the manual compression form selecting a new conversation as the destination for the summary."
+  },
+  "compressionViaServer": "OpenAI server compaction",
+  "@compressionViaServer": {
+    "description": "Compression method that asks the current chat provider to compact context using its OpenAI Responses endpoint."
+  },
+  "compressionFollowChat": "Use chat model",
+  "@compressionFollowChat": {
+    "description": "Short value for a compression model that follows the active chat model."
+  },
+  "compressionAutoRules": "Automatic compression rules",
+  "@compressionAutoRules": {
+    "description": "Section for trigger threshold, retained turns, cost confirmation and timeout in global compression settings."
+  },
+  "compressionSummaryContent": "Summary content",
+  "@compressionSummaryContent": {
+    "description": "Section in global compression settings for background references, tool results and retained user messages."
+  },
+  "compressionHttpSource": "Model service (HTTP {status})",
+  "@compressionHttpSource": {
+    "description": "Source of a compression error with the HTTP response code returned by the model service. {status} is the status code.",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "compressionProviderSource": "Model service",
+  "@compressionProviderSource": {
+    "description": "Source label before the actual error returned by the model service during compression."
+  },
+  "compressionLocalSource": "On this device",
+  "@compressionLocalSource": {
+    "description": "Source label for a compression failure in local storage, settings, or conversation state."
+  },
+  "compressionNetworkSource": "Connection",
+  "@compressionNetworkSource": {
+    "description": "Source label for a transport failure while connecting to the compression model."
+  },
+  "compressionUnknownSource": "Cause unknown",
+  "@compressionUnknownSource": {
+    "description": "Source label before an unrecognized compression error when Kelivo cannot determine its origin."
+  },
+  "compressionHttpAuthFailed": "Authentication failed. Check the model credentials.",
+  "@compressionHttpAuthFailed": {
+    "description": "Brief fallback for an HTTP 401 model service compression response without a readable message."
+  },
+  "compressionHttpDenied": "Access denied.",
+  "@compressionHttpDenied": {
+    "description": "Brief fallback for an HTTP 403 compression response without a readable message."
+  },
+  "compressionHttpUnavailable": "Service temporarily unavailable.",
+  "@compressionHttpUnavailable": {
+    "description": "Brief fallback for a 5xx compression response without a readable message."
+  },
+  "compressionPartsDone": "{count, plural, one{1 part complete} other{{count} parts complete}}",
+  "@compressionPartsDone": {
+    "description": "Live compression history status when length is not yet known. {count} is the number of completed parts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compressionMethod": "Compression method",
+  "@compressionMethod": {
+    "description": "Short selector in manual compression and global compression settings for text summaries or OpenAI server compaction."
+  },
+  "compressionTextSummary": "Text summary",
+  "@compressionTextSummary": {
+    "description": "Compression method that asks the selected summary model to generate a text summary."
+  },
+  "compressionBackgroundAndTools": "Background and tools",
+  "@compressionBackgroundAndTools": {
+    "description": "Expandable section in manual compression for optional reference sources, tool references and world book matching in this conversation."
   }
 }

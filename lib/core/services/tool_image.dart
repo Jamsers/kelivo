@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:image/image.dart' as img;
 
+import '../models/request_budget.dart';
 import 'api/tool_call_cancellation.dart';
 
 /// A static, bounded image snapshot for tool results and later history replay.
@@ -17,7 +18,10 @@ class ToolImage {
   final int width;
   final int height;
 
-  static const maxFileBytes = 20 * 1024 * 1024;
+  static const maxFileBytes = RequestBudget.defaultSingleImageBytes;
+  static const fileTooLarge = ToolImageException(
+    'Image exceeds the ${maxFileBytes ~/ RequestBudget.mib} MiB file limit',
+  );
 
   /// Transport-only bound for streamed inputs before normalization. The
   /// stored snapshot stays under [maxEncodedBytes]; only decoder memory
@@ -52,11 +56,15 @@ class ToolImage {
     late Uint8List bytes;
     try {
       if (await handle.length() > maxBytes) {
-        throw const ToolImageException('Image exceeds the 20 MiB file limit');
+        throw ToolImageException(
+          'Image exceeds the ${maxBytes ~/ RequestBudget.mib} MiB file limit',
+        );
       }
       bytes = await handle.read(maxBytes + 1);
       if (bytes.length > maxBytes) {
-        throw const ToolImageException('Image exceeds the 20 MiB file limit');
+        throw ToolImageException(
+          'Image exceeds the ${maxBytes ~/ RequestBudget.mib} MiB file limit',
+        );
       }
     } finally {
       await handle.close();
@@ -232,7 +240,9 @@ class ToolImage {
 
   static void _checkByteLength(Uint8List bytes, int maxInputBytes) {
     if (bytes.length > maxInputBytes) {
-      throw const ToolImageException('Image exceeds the 20 MiB file limit');
+      throw ToolImageException(
+        'Image exceeds the ${maxInputBytes ~/ RequestBudget.mib} MiB file limit',
+      );
     }
   }
 

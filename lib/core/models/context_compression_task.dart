@@ -4,12 +4,23 @@ import 'context_operation.dart';
 import 'compression_config.dart';
 import 'token_usage.dart';
 import 'native_compaction.dart';
+import 'provider_oauth.dart';
 import '../services/api/generation/text_generation_result.dart';
 import '../services/chat/compression_templates.dart';
 
 typedef CompressionRequestPreview = ({String prompt, int estimatedRequests});
 
 typedef CompressionBudget = ({int usedTokens, int? contextWindow});
+
+/// OAuth exceptions leave their sanitized service explanation out of toString().
+String compressionErrorText(Object error) {
+  if (error is ProviderOAuthException) {
+    final detail = error.message?.trim();
+    final reason = detail == null || detail.isEmpty ? error.code : detail;
+    if (reason != null && reason.isNotEmpty) return '$error\n$reason';
+  }
+  return error.toString();
+}
 
 enum CompressionPhase {
   waiting,
@@ -38,6 +49,10 @@ class CompressionRequest {
     required this.options,
     required this.model,
     this.generate,
+    this.generateWithoutThinking,
+    this.onWindowReported,
+    this.summaryTokenBudget,
+    this.modelRoute,
     this.compactNative,
     required this.quoteMarker,
     this.contextWindowTokens,
@@ -46,10 +61,12 @@ class CompressionRequest {
     this.template,
     this.locale = 'en',
     this.loadReference,
+    this.canUseUserProfile,
     this.beforeMessageId,
     this.effectiveMessageIds,
     this.isCancelled,
     this.automatic = false,
+    this.confirmMultipleRequests = false,
     this.ownsContinuation = false,
     this.acceptCandidate,
     this.codex = false,
@@ -62,6 +79,10 @@ class CompressionRequest {
   final String Function(int) quoteMarker;
   final int? contextWindowTokens;
   final CompressionGenerate? generate;
+  final CompressionGenerate? generateWithoutThinking;
+  final Future<void> Function(int limit)? onWindowReported;
+  final int? summaryTokenBudget;
+  final String? modelRoute;
   final bool codex;
   final ProviderKind carryProviderKind;
   final int? carryBudgetTokens;
@@ -79,6 +100,7 @@ class CompressionRequest {
       template ?? builtInCompressionTemplatesForLocale(locale).first;
   final String locale;
   final Future<String> Function(CompressionSelection)? loadReference;
+  final bool Function()? canUseUserProfile;
 
   /// An in-turn caller protects this message and everything after it.
   final String? beforeMessageId;
@@ -87,6 +109,7 @@ class CompressionRequest {
   final Set<String>? effectiveMessageIds;
   final bool Function()? isCancelled;
   final bool automatic;
+  final bool confirmMultipleRequests;
   final bool ownsContinuation;
   final Future<bool> Function(ContextOperation)? acceptCandidate;
 }
@@ -107,6 +130,34 @@ class ContextCompressionTask {
   DateTime startedAt = DateTime.now();
   String? anchorGroupId;
   CompressionBudget? previousBudget;
+  Map<String, dynamic>? checkpoint;
+
+  void inheritProgress(ContextCompressionTask? prior) {
+    if (prior == null ||
+        prior.checkpoint == null ||
+        (prior.phase != CompressionPhase.failed &&
+            prior.phase != CompressionPhase.interrupted)) {
+      return;
+    }
+    checkpoint = prior.checkpoint;
+    summary = prior.summary;
+    completedParts = prior.completedParts;
+    requestAttempts = prior.requestAttempts;
+    unknownUsageAttempts = prior.unknownUsageAttempts;
+    usage = prior.usage;
+    finishReasons.addAll(prior.finishReasons);
+  }
+
+  void resetProgress() {
+    checkpoint = null;
+    summary = '';
+    completedParts = 0;
+    requestAttempts = 0;
+    unknownUsageAttempts = 0;
+    usage = null;
+    finishReasons.clear();
+  }
+
   int completedParts = 0;
   int totalParts = 0;
   String? error;
@@ -144,6 +195,7 @@ class ContextCompressionTask {
     'options': options.toJson(),
     'phase': phase.name,
     'summary': summary,
+    if (checkpoint != null) 'checkpoint': checkpoint,
     'candidate': candidate?.toJson(),
     'error': error,
     'resultConversationId': resultConversationId,

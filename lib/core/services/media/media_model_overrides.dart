@@ -48,6 +48,11 @@ class MediaModelOverrides {
   final bool? firstFrame, lastFrame, negativePrompt, seed, transparent;
   final Map<String, dynamic> extra;
 
+  factory MediaModelOverrides.fromModelOverride(Object? modelOverride) =>
+      MediaModelOverrides.fromJson(
+        modelOverride is Map ? modelOverride['media'] : null,
+      );
+
   factory MediaModelOverrides.fromJson(Object? value) {
     if (value is! Map) return const MediaModelOverrides();
     return MediaModelOverrides(
@@ -58,7 +63,10 @@ class MediaModelOverrides {
           MediaApiProtocol.auto,
       aspectRatios: _values<String>(value['aspectRatios'], keepEmpty: false),
       maxPerRequest: _boundedInt(value['maxPerRequest'], 1, 16),
-      maxReferences: _boundedInt(value['maxReferences'], 0, 16),
+      maxReferences: switch (value['maxReferences']) {
+        final int n when n >= 0 => n,
+        _ => null,
+      },
       sizes: _values<String>(value['sizes']),
       durations: _values<int>(
         value['durations'],
@@ -117,26 +125,21 @@ class MediaModelOverrides {
       customImageEndpoint: base.customImageEndpoint,
       protocolFrameRoles: base.protocolFrameRoles,
       fixedAspectRatio: base.fixedAspectRatio,
+      configurableReferences: base.configurableReferences,
       maxPerRequest: video
           ? 1
           : (maxPerRequest ?? base.maxPerRequest).clamp(
               1,
               base.configurableOutputs,
             ),
-      maxReferences: video && !base.usesReferenceImages
-          ? (last
-                ? 2
-                : first
-                ? 1
-                : 0)
-          : (maxReferences ?? base.maxReferences).clamp(
-              base.minimumReferences > 0
-                  ? base.minimumReferences
-                  : base.requiresReference
-                  ? 1
-                  : 0,
-              base.configurableReferences,
-            ),
+      maxReferenceImages: (maxReferences ?? base.maxReferenceImages).clamp(
+        base.minimumReferences > 0
+            ? base.minimumReferences
+            : base.requiresReference && base.usesReferenceImages
+            ? 1
+            : 0,
+        base.configurableReferences,
+      ),
       nativeProgress: base.nativeProgress,
       durations: durations ?? base.durations,
       durationsWithLastFrame: base.durationsWithLastFrame
@@ -166,7 +169,9 @@ class MediaModelOverrides {
       referenceBounds: base.referenceBounds,
       maxCombinedInputsAndOutputs: base.maxCombinedInputsAndOutputs,
       sizes: sizes ?? base.sizes,
+      imageSizePresets: base.imageSizePresets,
       qualities: base.qualities,
+      generationOnlyFormats: base.generationOnlyFormats,
       formats: formats == null
           ? base.formats
           : base.customImageEndpoint

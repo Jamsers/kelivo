@@ -1866,6 +1866,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startupRecoveryRepairButton => 'Repair and restart';
 
   @override
+  String get safeLaunchTitle => 'Safe Launch';
+
+  @override
+  String get safeLaunchHint =>
+      'Start a new chat or manage your data without opening previous conversations.';
+
+  @override
+  String get safeLaunchNewChat => 'Start a new chat';
+
+  @override
+  String get safeLaunchChooseAssistant => 'Start with another assistant';
+
+  @override
+  String get safeLaunchDeleteChat => 'Delete a conversation';
+
+  @override
+  String get safeLaunchExport => 'Export a full backup';
+
+  @override
+  String get safeLaunchNoAssistants =>
+      'No assistants yet. You can start a new chat from Safe Launch.';
+
+  @override
+  String get safeLaunchMore => 'Load more';
+
+  @override
   String get startupRecoveryExportButton => 'Export a copy of my data';
 
   @override
@@ -3187,6 +3213,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sideDrawerMenuCopy => 'Copy';
 
   @override
+  String get sideDrawerCopySucceeded => 'Conversation copy created';
+
+  @override
+  String get sideDrawerCopyFailed =>
+      'Couldn’t create a copy of this conversation';
+
+  @override
   String get sideDrawerMenuMoveTo => 'Move to';
 
   @override
@@ -3368,6 +3401,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sideDrawerSetNicknameTitle => 'Set Nickname';
+
+  @override
+  String get sideDrawerProfileTitle => 'Profile';
+
+  @override
+  String get sideDrawerChangeAvatarHint => 'Tap to change avatar';
 
   @override
   String get sideDrawerNicknameLabel => 'Nickname';
@@ -3966,6 +4005,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelDetailSheetCustomBodyTitle => 'Custom Body';
 
   @override
+  String get modelFetchTitle => 'Fetch models';
+
+  @override
+  String get modelFetchSearchHint => 'Search model names or API IDs';
+
+  @override
+  String get modelFetchAdded => 'Added';
+
+  @override
+  String get modelTypeDecision => 'Decision';
+
+  @override
+  String get modelFetchNotAdded => 'Not added';
+
+  @override
+  String get modelFetchRefresh => 'Fetch again';
+
+  @override
+  String get modelFetchFailed => 'Couldn’t fetch models';
+
+  @override
+  String get modelFetchFailureHint =>
+      'Check the API key, the provider URL, and your connection.';
+
+  @override
+  String modelFetchSummary(int added, int total) {
+    return 'Added $added / $total';
+  }
+
+  @override
+  String modelFetchDesktopSummary(int added, int total) {
+    return 'Added $added / $total models · Changes saved immediately';
+  }
+
+  @override
+  String modelFetchFilteredSummary(int added, int total) {
+    return '$total matches · $added added';
+  }
+
+  @override
+  String get modelFetchRemoveAll => 'Remove all';
+
+  @override
   String get modelFetchInvertTooltip => 'Invert';
 
   @override
@@ -4384,13 +4466,57 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelSpecFormAdvancedSection => 'Request';
 
   @override
+  String get modelSelectSheetDesktopSearchHint =>
+      'Search model name, ID or provider…';
+
+  @override
+  String get modelSelectSheetCollapseAll => 'Collapse all groups';
+
+  @override
+  String get modelSelectSheetExpandAll => 'Expand all groups';
+
+  @override
+  String get modelSelectSheetSort => 'Sort';
+
+  @override
+  String get modelSelectSheetDragToReorder => 'Drag to reorder';
+
+  @override
+  String get modelSelectSheetNoMatches => 'No matching models';
+
+  @override
+  String get modelSelectSheetNoMatchesHint =>
+      'Try clearing your search or changing the capability filter.';
+
+  @override
+  String get modelSelectSheetResetFilters => 'Clear filters';
+
+  @override
+  String get modelSelectSheetKeyMove => 'Move';
+
+  @override
+  String get modelSelectSheetKeyFold => 'Fold group';
+
+  @override
+  String get modelSelectSheetRightClick => 'Right-click';
+
+  @override
+  String get modelSelectSheetEditParameters => 'Edit parameters';
+
+  @override
+  String modelSelectSheetAssistantModel(String model) {
+    return 'Assistant: $model';
+  }
+
+  @override
   String get modelSelectSheetSearchHint => 'Search models or providers';
 
   @override
   String get modelSelectSheetFavoritesSection => 'Favorites';
 
   @override
-  String get modelSelectSheetFollowAssistant => 'Follow assistant';
+  String get modelSelectSheetFollowAssistant =>
+      'Follow assistant default model';
 
   @override
   String get modelSelectSheetFavoriteTooltip => 'Favorite';
@@ -4457,6 +4583,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.';
+
+  @override
+  String get providerSponsorX6AiDescription =>
+      'One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Plans start at just \$5 a month, about 1 RMB a day. Clients for Windows, Mac, Android, iPhone, and HarmonyOS — zero setup, works out of the box, beginner-friendly. Sign up and get 20% off your first top-up.';
 
   @override
   String get providerSponsorMumuApiDescription =>
@@ -5907,6 +6037,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linuxHideTitleBarTitle => 'Hide system title bar';
+
+  @override
+  String get macosDockIconFollowsAppearance =>
+      'Match Dock icon to system appearance';
+
+  @override
+  String get macosDockIconFollowsAppearanceDescription =>
+      'While Kelivo is running, its Dock icon switches between light and dark with macOS.';
 
   @override
   String get desktopShowWindowPinButton => 'Show window pin button';
@@ -8182,7 +8320,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Structured identity fields for the model';
 
   @override
-  String get memorySettingsLegacyTitle => 'Legacy memories (read-only)';
+  String get memorySettingsLegacyTitle => 'Legacy memories';
 
   @override
   String get memorySettingsLegacySubtitle =>
@@ -8558,7 +8696,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get legacyMemoryBanner =>
-      'These memories came from an older version and are not used in chats. You can migrate them into the current memory system.';
+      'You can export memories from an older version or migrate them to the current memory system. If an assistant has been deleted, you can also clean up its memories here.';
 
   @override
   String get legacyMemoryEmpty => 'No legacy memories';
@@ -8579,6 +8717,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String legacyMemoryAssistantHeader(String name) {
     return 'Assistant: $name';
   }
+
+  @override
+  String legacyMemoryDeletedAssistantHeader(String id) {
+    return 'Deleted assistant ($id)';
+  }
+
+  @override
+  String legacyMemoryGroupCleanupConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'This will permanently delete all $count legacy memories in this group.',
+      one: 'This will permanently delete $count legacy memory in this group.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get legacyMemoryGroupCleanupFailed =>
+      'Could not delete this group of legacy memories.';
 
   @override
   String get legacyMemorySearchHint => 'Search legacy memories';
@@ -8747,6 +8906,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get assistantEditMemorySwitchSubtitle =>
       'Inject saved memories into chats and let this assistant write new ones';
+
+  @override
+  String get assistantEditUseUserProfileTitle => 'Use user profile';
+
+  @override
+  String get assistantEditUseUserProfileSubtitle =>
+      'Let this assistant read and update your shared user profile in chats and when organizing memories.';
 
   @override
   String get assistantEditAutoOrganizeTitle => 'Auto-organize memory';
@@ -10462,7 +10628,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workspaceToolTimeout => 'timeout';
 
   @override
-  String get workspaceToolCancelled => 'cancelled';
+  String get workspaceToolCancelled => 'stopped';
 
   @override
   String get workspaceToolInterrupted => 'interrupted';
@@ -10559,10 +10725,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workspaceToolTitleListDir => 'List directory';
 
   @override
-  String get workspaceToolTitleGlob => 'Glob';
+  String get workspaceToolTitleGlob => 'Find files';
 
   @override
-  String get workspaceToolTitleGrep => 'Grep';
+  String get workspaceToolTitleGrep => 'Search in files';
+
+  @override
+  String workspaceToolStepRead(String name) {
+    return 'Read $name';
+  }
+
+  @override
+  String workspaceToolStepView(String name) {
+    return 'View $name';
+  }
+
+  @override
+  String workspaceToolStepWrite(String name) {
+    return 'Write $name';
+  }
+
+  @override
+  String workspaceToolStepEdit(String name) {
+    return 'Edit $name';
+  }
+
+  @override
+  String workspaceToolStepList(String path) {
+    return 'List $path';
+  }
+
+  @override
+  String workspaceToolStepGlob(String pattern) {
+    return 'Find $pattern';
+  }
+
+  @override
+  String workspaceToolStepGrep(String pattern) {
+    return 'Search “$pattern”';
+  }
+
+  @override
+  String get workspaceToolGroupTitle => 'View files';
+
+  @override
+  String workspaceToolGroupSteps(int count) {
+    return '$count steps';
+  }
+
+  @override
+  String get workspaceToolStop => 'Stop this command';
+
+  @override
+  String get workspaceToolWaitingOutput => 'Waiting for output…';
+
+  @override
+  String workspaceToolShowHiddenLines(int count) {
+    return 'Show $count hidden lines';
+  }
+
+  @override
+  String get workspaceToolApprovalMore => 'More options';
+
+  @override
+  String workspaceToolDurationMin(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String workspaceToolDurationMinSec(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
 
   @override
   String workspaceToolCount(int count) {
@@ -10576,12 +10809,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String workspaceToolDurationMs(int ms) {
-    return '${ms}ms';
+    return '$ms ms';
   }
 
   @override
   String workspaceToolDurationSec(String sec) {
-    return '${sec}s';
+    return '$sec s';
   }
 
   @override
@@ -11406,7 +11639,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String workspaceToolExitCode(int code) {
-    return 'exit $code';
+    return 'exit code $code';
   }
 
   @override
@@ -16323,7 +16556,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get imageContextAutomaticDescription =>
-      'Keep your attachments longer and set aside older tool images.';
+      'Set aside older images when the count or image budget is exceeded. Your uploads have priority.';
+
+  @override
+  String get imageContextHistoryLimit => 'History image limit';
+
+  @override
+  String get imageContextBudgetOnly => 'Use image budget only';
 
   @override
   String get imageContextActionsHint =>
@@ -16373,16 +16612,29 @@ class AppLocalizationsEn extends AppLocalizations {
       'Review compressions and clears, and undo them if needed.';
 
   @override
-  String get contextOperationsEmpty => 'No compressions or clears yet.';
+  String get contextOperationsEmpty => 'No records yet';
 
   @override
   String contextOperationsStored(int count) {
-    return 'Saved chat: $count messages';
+    return '$count saved';
   }
 
   @override
   String contextOperationsEffective(int summaries, int messages) {
-    return 'The next send will include $summaries summaries and $messages original messages.';
+    String _temp0 = intl.Intl.pluralLogic(
+      summaries,
+      locale: localeName,
+      other: '$summaries summaries + ',
+      one: '1 summary + ',
+      zero: '',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      messages,
+      locale: localeName,
+      other: '$messages original messages',
+      one: '1 original message',
+    );
+    return 'Next send · $_temp0$_temp1';
   }
 
   @override
@@ -16492,11 +16744,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressionMore => 'More settings';
 
   @override
-  String get compressionFocus => 'What to keep in focus this time';
+  String get compressionFocus => 'Summary focus (optional)';
 
   @override
-  String get compressionFocusHint =>
-      'Optional: key decisions, progress or character details';
+  String get compressionFocusHint => 'For example, decisions and open tasks';
 
   @override
   String get compressionForConversation => 'For this conversation';
@@ -16518,7 +16769,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressionAutoOff => 'Off';
 
   @override
-  String get compressionAutoNotify => 'Notify only';
+  String get compressionAutoNotify => 'Ask';
 
   @override
   String get compressionAutoOn => 'Automatic';
@@ -16547,7 +16798,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressionWindow => 'Auto compression planning window';
 
   @override
-  String get compressionReference => 'Use background references';
+  String get compressionReference => 'Use system prompt, world book and memory';
 
   @override
   String get compressionReferenceHint =>
@@ -16555,7 +16806,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get compressionInstructionInjections =>
-      'Use instruction injections as references';
+      'Include instruction injections';
 
   @override
   String get compressionInstructionInjectionsHint =>
@@ -16563,21 +16814,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get compressionToolReferences =>
-      'Keep only references to tool results already read';
+      'Use references for read tool results';
 
   @override
   String get compressionToolReferencesHint =>
       'Only applies when tools are available. The latest unread results are kept in full. Results already read are kept as references — you can look them up, but not edit them.';
 
   @override
-  String get compressionSummaryScan =>
-      'Also match world-book keywords against the summary';
+  String get compressionSummaryScan => 'Match world book keywords in summaries';
 
   @override
   String get compressionChatModel => 'Follow the current chat model';
 
   @override
-  String get compressionManageTemplates => 'Manage templates & recipes';
+  String get compressionManageTemplates => 'Manage templates';
 
   @override
   String get compressionLocalPreview => 'Preview request · no model call';
@@ -16595,7 +16845,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String compressionRange(int count, int turns) {
-    return 'Summarize $count messages · keep $turns user turns verbatim';
+    String _temp0 = intl.Intl.pluralLogic(
+      turns,
+      locale: localeName,
+      other: ' · keep the last $turns turns',
+      one: ' · keep the last turn',
+      zero: '',
+    );
+    return 'Summarize $count messages$_temp0';
   }
 
   @override
@@ -16874,7 +17131,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressionSaveRecipeAction => 'Save recipe';
 
   @override
-  String get compressionManualRange => 'Scope for this compression';
+  String get compressionManualRange => 'History range';
 
   @override
   String get compressionScopeKeepHint =>
@@ -16915,6 +17172,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get requestBudgetTotalImages => 'All images (MiB)';
 
   @override
+  String get requestBudgetUnlimited => 'No limit';
+
+  @override
   String get requestBudgetImageCount => 'Image count';
 
   @override
@@ -16930,7 +17190,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get requestBudgetRetentionHelp =>
-      'Raising these limits does not increase automatic history image retention. Pin images to keep them. Larger budgets can increase device memory use.';
+      'Automatic image management uses these limits and any image count you set in Image context. Larger budgets can increase device memory use.';
 
   @override
   String get requestBudgetInvalid =>
@@ -17152,6 +17412,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statsPageHeatMessages => 'Messages';
+
+  @override
+  String statsPageHeatmapDayDetails(
+    String date,
+    String messages,
+    String tokens,
+    String cost,
+  ) {
+    return '$date\nMessages: $messages\nTokens: $tokens\nCost: $cost';
+  }
 
   @override
   String get statsPageMetricTokens => 'Tokens';
@@ -17656,7 +17926,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storageAttachmentImagesCleanupHint =>
-      'Tap an image’s chat names to view the original message or delete the local image. Clean unused removes images no longer in use.';
+      'Select photos to delete. Tap a chat name below a photo to view its original message.';
+
+  @override
+  String get storageImagesShowUsage => 'Usage details';
+
+  @override
+  String storageImagesConfirmRemoval(int count, int chats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count local images',
+      one: '$count local image',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      chats,
+      locale: localeName,
+      other:
+          '$chats chats will show “Image deleted” in place of their pictures.',
+      one: '$chats chat will show “Image deleted” in place of its pictures.',
+      zero: 'No chats use these images.',
+    );
+    return 'Delete $_temp0? $_temp1';
+  }
+
+  @override
+  String storageImagesKeptCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count selected images will be kept.',
+      one: '$count selected image will be kept.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get storageAttachmentImageCopiesPending =>
@@ -17685,8 +17988,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storageAttachmentDetailsTitle => 'File info';
 
   @override
-  String get compressionCarryTitle =>
-      'Also send your earlier messages as written';
+  String get compressionCarryTitle => 'Keep my messages verbatim';
 
   @override
   String get compressionCarryHint =>
@@ -18096,6 +18398,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The password couldn’t be saved on this device. This backup will continue.';
 
   @override
+  String get backupEncryptionAlgorithm => 'Encryption algorithm';
+
+  @override
+  String get backupEncryptionAlgorithmHint =>
+      'AES-256-GCM is the default. ChaCha20-Poly1305 can speed up large backups. To restore them, use a version of Kelivo that supports ChaCha20-Poly1305.';
+
+  @override
   String get backupEncryptionChangePassword => 'Change backup password';
 
   @override
@@ -18117,6 +18426,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worldBookOrder => 'Arrange injection order';
+
+  @override
+  String get worldBookGroupOrder => 'Reorder groups';
 
   @override
   String worldBookGroupSelectedBooks(int count) {
@@ -18279,6 +18591,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Also available in Settings › Preferences › Sidebar.';
 
   @override
+  String get sidebarCenterSearchContent => 'Center the icon and hint text';
+
+  @override
   String get sidebarHideSingleAssistant =>
       'Hide the switcher when there is only one assistant';
 
@@ -18366,8 +18681,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get creationAddReference => 'Add reference image';
 
   @override
-  String get creationReferenceTooLarge =>
-      'Reference images must total 20 MB or less.';
+  String creationReferenceTooLarge(int limit) {
+    return 'Each reference image must be $limit MiB or smaller.';
+  }
+
+  @override
+  String get creationImageUse => 'Image use';
+
+  @override
+  String creationAutoProtocol(String protocol) {
+    return 'Auto · $protocol';
+  }
+
+  @override
+  String creationProtocolFirstFrameOnly(String protocol) {
+    return '$protocol (first frame only)';
+  }
+
+  @override
+  String get creationSeedanceProtocolHint =>
+      'The name suggests a Seedance model';
+
+  @override
+  String get creationSwitchToArk => 'Use Ark / Seedance';
+
+  @override
+  String get creationArkRelayHint =>
+      'Using Ark / Seedance. Your gateway must support the Ark API.';
+
+  @override
+  String get creationArkEndpointNameHint =>
+      'Enter the model name, such as Seedance 2.5, to identify this endpoint.';
+
+  @override
+  String creationArkEndpointRecognized(String model) {
+    return 'Recognized from the name as $model';
+  }
+
+  @override
+  String get creationVideoReferenceLimitHelp =>
+      'Set to zero to hide reference image mode for this video model.';
+
+  @override
+  String creationKeptImageCount(int count) {
+    return '$count images kept';
+  }
 
   @override
   String get creationApiProtocol => 'Creation API protocol';
@@ -18487,6 +18845,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get creationCopyPrompt => 'Copy prompt';
 
   @override
+  String get creationReuseSettings => 'Reuse inputs';
+
+  @override
+  String get creationReuseDraftReplaced => 'Draft inputs replaced';
+
+  @override
+  String get creationReuseUndo => 'Undo';
+
+  @override
+  String get creationReuseUndoUnavailable =>
+      'The draft has changed. Undo is no longer available.';
+
+  @override
+  String creationReuseSkippedReferences(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reference images could not be added to the draft.',
+      one: 'One reference image could not be added to the draft.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get creationSaveImage => 'Save image';
 
   @override
@@ -18574,6 +18956,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get creationImageSize => 'Image size';
+
+  @override
+  String get creationCustomImageSize => 'Custom size';
+
+  @override
+  String get creationCustomImageSizeHint => 'Width × height, e.g. 1536×864';
+
+  @override
+  String get creationInvalidImageSize =>
+      'Use multiples of 16, up to 3840 px per side and 8,294,400 pixels total. The ratio must be between 1:3 and 3:1. Still images need at least 655,360 pixels.';
+
+  @override
+  String get creationExtraHighQuality => 'Extra high';
+
+  @override
+  String get creationMaxQuality => 'Max';
+
+  @override
+  String get creationOutputCompression => 'Output compression';
+
+  @override
+  String get creationGifFrameCount => 'GIF frames';
+
+  @override
+  String get creationGifFrameDuration => 'Frame duration (ms)';
+
+  @override
+  String get creationImageModeration => 'Moderation level';
+
+  @override
+  String get creationGoogleSearch => 'Google Search';
+
+  @override
+  String get creationImageResponse => 'Response content';
+
+  @override
+  String get creationImagesOnly => 'Images only';
+
+  @override
+  String get creationImagesAndText => 'Images and text';
 
   @override
   String get creationQuality => 'Quality';
@@ -18851,6 +19273,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get creationReferenceDrop => 'Drop to add reference images';
+
+  @override
+  String get creationLastFrameDrop => 'Drop to set the last frame';
 
   @override
   String get creationFirstFrameDrop => 'Drop to set the first frame';
@@ -19828,4 +20253,260 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tokenUsagePreviewDesktop =>
       'Move it outside the loop so all three retries share the same key and the server can detect duplicates.';
+
+  @override
+  String get mediaPricingTitle => 'Generation pricing';
+
+  @override
+  String get mediaPricingCatalog => 'Catalog reference price';
+
+  @override
+  String get mediaPricingUnit => 'Billing unit';
+
+  @override
+  String get mediaPricingRate => 'Unit price';
+
+  @override
+  String get mediaPricingRequest => 'Per request';
+
+  @override
+  String get mediaPricingImage => 'Per image';
+
+  @override
+  String get mediaPricingVideo => 'Per video';
+
+  @override
+  String get mediaPricingSecond => 'Per second of video';
+
+  @override
+  String get mediaPricingMegapixel => 'Per megapixel';
+
+  @override
+  String get mediaPricingTokens => 'Per 1M tokens';
+
+  @override
+  String get mediaPricingRefresh => 'Refresh reference price';
+
+  @override
+  String statsMediaVideoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count videos',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String statsMediaSeconds(String seconds) {
+    return '$seconds s of video';
+  }
+
+  @override
+  String statsMediaUnpriced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count models have unpriced requests',
+      one: '1 model has unpriced requests',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoriteAdd => 'Favorite';
+
+  @override
+  String get messageFavoriteRemove => 'Unfavorite';
+
+  @override
+  String get messageFavoriteAdded => 'Added to favorites';
+
+  @override
+  String get messageFavoriteRemoved => 'Removed from favorites';
+
+  @override
+  String get messageFavoriteView => 'View';
+
+  @override
+  String get messageFavoriteUndo => 'Undo';
+
+  @override
+  String get messageFavoritesTitle => 'Favorites';
+
+  @override
+  String messageFavoritesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count replies',
+      one: '1 reply',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoritesEmptyTitle => 'No favorites yet';
+
+  @override
+  String get messageFavoritesEmptyBody =>
+      'Open the More menu below a reply and choose Favorite. It stays here, one tap away from its conversation.';
+
+  @override
+  String messageFavoritesVersion(int index, int count) {
+    return 'Version $index/$count';
+  }
+
+  @override
+  String messageFavoritesDeleteNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'This includes $count favorited replies, which will also leave your favorites.',
+      one:
+          'This includes 1 favorited reply, which will also leave your favorites.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoritesKeyOpen => 'Open in chat';
+
+  @override
+  String get messageFavoritesCopy => 'Copy';
+
+  @override
+  String get compressionSettingsTitle => 'Context compression';
+
+  @override
+  String get compressionQuickAction => 'Compress now';
+
+  @override
+  String get compressionCustomAction => 'Custom compression';
+
+  @override
+  String get compressionEnableGlobal => 'Enable auto-compression globally';
+
+  @override
+  String get compressionDisableChat => 'Stop asking in this chat';
+
+  @override
+  String get compressionCompressAndSend => 'Compress and send';
+
+  @override
+  String get compressionConfirmMultiple =>
+      'Ask before using multiple summary requests';
+
+  @override
+  String compressionMultipleNotice(int count, String tokens) {
+    return 'Compression may take about $count requests and read $tokens tokens.';
+  }
+
+  @override
+  String get compressionAlwaysAllow => 'Always allow multiple requests';
+
+  @override
+  String get compressionOverflowNotice =>
+      'This request exceeded the model’s context limit.';
+
+  @override
+  String get compressionLearnedWindow => 'Reported by the service';
+
+  @override
+  String get compressionProviderWindow =>
+      'Default context window for unknown models';
+
+  @override
+  String get compressionProviderWindowHint => 'Tokens, optional';
+
+  @override
+  String compressionTriggerPoint(String tokens) {
+    return 'Compression starts at about $tokens input tokens.';
+  }
+
+  @override
+  String compressionProgressAvailable(int count) {
+    return '$count parts saved. Resume to continue.';
+  }
+
+  @override
+  String get compressionTruncated =>
+      'The model stopped before finishing the summary.';
+
+  @override
+  String get compressionModelRefused =>
+      'The model declined to summarize this content.';
+
+  @override
+  String get compressionThisChatAuto => 'Auto-compress this chat';
+
+  @override
+  String get compressionCustomize => 'Customize';
+
+  @override
+  String get compressionSources => 'Source messages and attachments';
+
+  @override
+  String get compressionContinueInNewChat => 'Continue in a new chat';
+
+  @override
+  String get compressionViaServer => 'OpenAI server compaction';
+
+  @override
+  String get compressionFollowChat => 'Use chat model';
+
+  @override
+  String get compressionAutoRules => 'Automatic compression rules';
+
+  @override
+  String get compressionSummaryContent => 'Summary content';
+
+  @override
+  String compressionHttpSource(int status) {
+    return 'Model service (HTTP $status)';
+  }
+
+  @override
+  String get compressionProviderSource => 'Model service';
+
+  @override
+  String get compressionLocalSource => 'On this device';
+
+  @override
+  String get compressionNetworkSource => 'Connection';
+
+  @override
+  String get compressionUnknownSource => 'Cause unknown';
+
+  @override
+  String get compressionHttpAuthFailed =>
+      'Authentication failed. Check the model credentials.';
+
+  @override
+  String get compressionHttpDenied => 'Access denied.';
+
+  @override
+  String get compressionHttpUnavailable => 'Service temporarily unavailable.';
+
+  @override
+  String compressionPartsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count parts complete',
+      one: '1 part complete',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get compressionMethod => 'Compression method';
+
+  @override
+  String get compressionTextSummary => 'Text summary';
+
+  @override
+  String get compressionBackgroundAndTools => 'Background and tools';
 }

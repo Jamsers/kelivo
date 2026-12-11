@@ -3,6 +3,7 @@ import '../../../../support/fal_catalog_fixture.dart';
 import 'dart:convert';
 import 'package:Kelivo/core/services/media/adapters/fal_media.dart';
 import 'package:Kelivo/core/models/media_creation.dart';
+import 'package:Kelivo/core/models/media_pricing.dart';
 import 'package:flutter/material.dart';
 import 'package:Kelivo/core/services/media/fal_model_discovery.dart';
 import 'package:http/testing.dart';
@@ -15,6 +16,7 @@ import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/api/builtin_tools.dart';
 import 'package:Kelivo/core/services/model_spec/model_spec_resolver.dart';
 import 'package:Kelivo/features/model/widgets/model_spec_form/model_spec_form_controller.dart';
+import 'package:Kelivo/features/model/widgets/model_spec_form/modality_ability_section.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 
 ProviderConfig _cfg({
@@ -51,6 +53,50 @@ void main() {
   setUpAll(() async {
     l10n = await AppLocalizations.delegate.load(const Locale('en'));
   });
+
+  testWidgets(
+    'decision models keep inputs and discard inapplicable chat overrides',
+    (tester) async {
+      const id = 'jev-preview';
+      final cfg = _cfg(
+        models: [id],
+        overrides: {
+          id: {
+            'type': 'decision',
+            'abilities': ['tool'],
+            'output': ['image'],
+          },
+        },
+      );
+      final settings = await _settings(cfg);
+      final form = ModelSpecFormController(
+        config: cfg,
+        modelKey: id,
+        isNew: false,
+      );
+      addTearDown(form.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: ModalityAbilitySection(controller: form)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.modelDetailSheetInputModesLabel), findsOneWidget);
+      expect(find.text(l10n.modelDetailSheetOutputModesLabel), findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-spec-ability-tool')),
+        findsNothing,
+      );
+      expect(await form.save(settings), isTrue);
+      final saved =
+          settings.getProviderConfig(cfg.id).modelOverrides[id] as Map;
+      expect(saved['type'], 'decision');
+      expect(saved.containsKey('output'), isFalse);
+      expect(saved.containsKey('abilities'), isFalse);
+    },
+  );
 
   test(
     'manual fal video with a new endpoint ID survives editing and reload',
@@ -196,6 +242,85 @@ void main() {
       );
     },
   );
+  test(
+    'an Ark endpoint name immediately updates the model type and preserves its API ID',
+    () async {
+      const endpoint = 'ep-20261128090000-test';
+      final cfg = _cfg(
+        models: [],
+      ).copyWith(baseUrl: 'https://ark.cn-beijing.volces.com/api/v3');
+      final settings = await _settings(cfg);
+      addTearDown(settings.dispose);
+      final form = ModelSpecFormController(
+        config: cfg,
+        modelKey: '',
+        isNew: true,
+      );
+      addTearDown(form.dispose);
+      form.setApiModelId(endpoint);
+      expect(form.isArkEndpoint, true);
+      expect(form.spec.type, ModelType.chat);
+      form.setDisplayName('ByteDance Seedance 2.5');
+      expect(form.spec.type, ModelType.video);
+      expect(form.hasMediaModelData, true);
+      expect(form.mediaCapabilities.maxReferenceImages, 30);
+      form.resetDisplayName();
+      expect(form.spec.type, ModelType.chat);
+      form.setDisplayName('Dola Seedance 2.5 (Flash)');
+      expect(form.mediaCapabilities.maxReferenceImages, 10);
+      expect(await form.save(settings), true);
+      final stored = settings.getProviderConfig(cfg.id);
+      final saved = ModelSpecResolver.instance.spec(stored, endpoint);
+      expect(saved.type, ModelType.video);
+      expect(saved.upstreamId, endpoint);
+      final edit = ModelSpecFormController(
+        config: stored,
+        modelKey: endpoint,
+        isNew: false,
+      );
+      addTearDown(edit.dispose);
+      edit.setDisplayName('Dreamina Seedream 4.5');
+      expect(edit.spec.type, ModelType.image);
+      edit.setType(ModelType.chat);
+      edit.setDisplayName('Seedance 2.0');
+      expect(edit.spec.type, ModelType.chat);
+    },
+  );
+
+  test(
+    'a Seedance relay offers Ark explicitly and remembers reference limits above sixteen',
+    () async {
+      const id = 'seedance-2.5';
+      final cfg = _cfg(models: [id]);
+      final settings = await _settings(cfg);
+      addTearDown(settings.dispose);
+      final form = ModelSpecFormController(
+        config: cfg,
+        modelKey: id,
+        isNew: false,
+      );
+      addTearDown(form.dispose);
+      expect(form.canSuggestArkVideo, true);
+      expect(form.mediaCapabilities.maxReferenceImages, 0);
+      form.setMediaValue('protocol', 'arkVideo');
+      expect(form.mediaCapabilities.frameRoles, hasLength(2));
+      form.setMediaValue('maxReferences', 24);
+      expect(await form.save(settings), true);
+      final reopened = ModelSpecFormController(
+        config: settings.getProviderConfig(cfg.id),
+        modelKey: id,
+        isNew: false,
+      );
+      addTearDown(reopened.dispose);
+      expect(reopened.mediaCapabilities.maxReferenceImages, 24);
+      reopened.setMediaValue('maxReferences', 0);
+      expect(reopened.mediaCapabilities.usesReferenceImages, false);
+      expect(reopened.mediaCapabilities.frameRoles, hasLength(2));
+      reopened.setMediaValue('protocol', 'auto');
+      expect(reopened.mediaCapabilities.frameRoles, hasLength(1));
+    },
+  );
+
   test('media settings save per model and reset to adapter defaults', () async {
     const id = 'gpt-image-2';
     final cfg = _cfg(
@@ -433,6 +558,43 @@ void main() {
     expect(controller.spec.type, ModelType.image);
     expect(controller.sourceOf(ModelSpecField.type), SpecSource.override);
   });
+
+  test(
+    'resetting the model type or enabling chat image output clears a video-only rate',
+    () async {
+      const id = 'gpt-image-2';
+      final config = _cfg(
+        models: [id],
+        overrides: {
+          id: {
+            'type': 'video',
+            'mediaPricing': {
+              'output': {'unit': 'second', 'price': .5},
+            },
+          },
+        },
+      );
+      final settings = await _settings(config);
+      final form = ModelSpecFormController(
+        config: config,
+        modelKey: id,
+        isNew: false,
+      );
+      addTearDown(form.dispose);
+      expect(form.mediaPriceUnit, MediaPriceUnit.second);
+      form.reset(ModelSpecField.type);
+      expect(form.spec.type, ModelType.image);
+      expect(form.mediaPriceUnit, isNull);
+      expect(await form.save(settings), isTrue);
+      final stored = settings.getProviderConfig(config.id).modelOverrides[id];
+      expect(stored is Map && stored.containsKey('mediaPricing'), isFalse);
+      form.setType(ModelType.video);
+      form.selectMediaPriceUnit(MediaPriceUnit.second);
+      form.setType(ModelType.chat);
+      form.setOutput([Modality.text, Modality.image]);
+      expect(form.mediaPriceUnit, isNull);
+    },
+  );
 
   test('reset restores the base value and drops the field from toJson', () {
     final cfg = _cfg();

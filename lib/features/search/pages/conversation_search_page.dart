@@ -275,14 +275,17 @@ class _SearchField extends StatelessWidget {
       children: [
         HeroMode(
           enabled: heroEnabled,
-          child: ConversationSearchCapsule.hero(
-            context,
-            hint: hint,
-            child: ConversationSearchCapsule(
+          child: AnimatedBuilder(
+            animation: route,
+            builder: (context, _) => ConversationSearchCapsule(
               hint: hint,
-              progress: 1,
-              showHint: false,
-            ),
+              // On cancel the on-page Hero paints the hint until its flight
+              // takes over and hides this capsule.
+              showHint:
+                  heroEnabled &&
+                  !reduceMotion &&
+                  route.status == AnimationStatus.reverse,
+            ).asHero(context),
           ),
         ),
         Positioned.fill(
@@ -302,17 +305,13 @@ class _SearchField extends StatelessWidget {
                 focusNode: focusNode,
                 autofocus: true,
                 placeholder: hint,
+                singleLinePlaceholder: true,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => focusNode.unfocus(),
-                style: TextStyle(color: cs.onSurface, fontSize: 14),
-                placeholderStyle: TextStyle(
-                  color: cs.onSurface.withValues(alpha: .55),
-                  fontSize: 14,
+                placeholderStyle: ConversationSearchCapsule.hintStyleOf(
+                  context,
                 ),
-                padding: const EdgeInsetsDirectional.only(
-                  start: conversationSearchTextInset,
-                  end: 6,
-                ),
+                padding: conversationSearchTextPadding,
                 suffix: controller.text.isEmpty
                     ? null
                     : Padding(

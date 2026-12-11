@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:Kelivo/core/database/business_preferences.dart';
+import 'package:Kelivo/core/models/backup_encryption_algorithm.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/backup/backup_cancel_token.dart';
 import 'package:Kelivo/core/services/backup/backup_encryption.dart';
@@ -16,6 +17,91 @@ const _password = '  private backup password 🔐  ';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'warm recovery export keeps its encryption policy when unrelated chat settings are damaged',
+    () async {
+      final db = await createBusinessTestHarness();
+      await db.preferences.setString('compression_defaults_v1', '[]');
+      await db.preferences.setBool(_enabledKey, true);
+      final ordinary = SettingsProvider(db.preferences);
+      addTearDown(ordinary.dispose);
+      await expectLater(ordinary.loaded, throwsA(isA<TypeError>()));
+      final recovered = await SettingsProvider.forBackupExport(
+        db.preferences,
+        current: ordinary,
+      );
+      addTearDown(recovered.dispose);
+      expect(recovered, isNot(same(ordinary)));
+      expect(recovered.backupEncryptionEnabled, isTrue);
+      expect(
+        await recovered.resolveBackupEncryptionPassword(() async => _password),
+        _password,
+      );
+    },
+  );
+
+  test(
+    'recovery export reads the saved password policy without seeding providers',
+    () async {
+      final db = await createBusinessTestHarness();
+      await db.preferences.setBool(_enabledKey, true);
+      final before = await db.repository.readSnapshot();
+      final settings = await SettingsProvider.forBackupExport(
+        BusinessPreferences(db.repository),
+      );
+      addTearDown(settings.dispose);
+      expect(settings.backupEncryptionEnabled, isTrue);
+      await expectLater(
+        settings.resolveBackupEncryptionPassword(() async => null),
+        throwsA(isA<BackupCancelledException>()),
+      );
+      expect(
+        await settings.resolveBackupEncryptionPassword(() async => _password),
+        _password,
+      );
+      final after = await db.repository.readSnapshot();
+      expect(after.entities, before.entities);
+      expect(after.preferences, before.preferences);
+    },
+  );
+
+  test(
+    'backup cipher defaults to AES and persists independently of the password',
+    () async {
+      final business = await createBusinessTestHarness();
+      final first = SettingsProvider(business.preferences);
+      addTearDown(first.dispose);
+      await first.loaded;
+      expect(
+        first.backupEncryptionAlgorithm,
+        BackupEncryptionAlgorithm.aes256Gcm,
+      );
+      await first.setBackupEncryptionPassword(_password);
+      await first.setBackupEncryptionAlgorithm(
+        BackupEncryptionAlgorithm.chacha20Poly1305,
+      );
+      final next = SettingsProvider(BusinessPreferences(business.repository));
+      addTearDown(next.dispose);
+      await next.loaded;
+      expect(
+        next.backupEncryptionAlgorithm,
+        BackupEncryptionAlgorithm.chacha20Poly1305,
+      );
+      expect(
+        await next.resolveBackupEncryptionPassword(() async => _password),
+        _password,
+      );
+      await next.setBackupEncryptionAlgorithm(
+        BackupEncryptionAlgorithm.aes256Gcm,
+      );
+      expect(
+        next.backupEncryptionAlgorithm,
+        BackupEncryptionAlgorithm.aes256Gcm,
+      );
+      expect(next.backupEncryptionEnabled, isTrue);
+    },
+  );
 
   test(
     'saves the encryption choice without persisting the session password',

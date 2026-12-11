@@ -1,8 +1,10 @@
+import '../../../network/inline_response.dart';
 import '../../../../models/carried_original.dart';
 import '../../../network/provider_http_exception.dart';
 import '../../../../models/image_context.dart';
 import '../../request_history_context.dart';
 import '../../request_image_context.dart';
+import '../../request_token_estimate.dart';
 import '../../../custom_request_merger.dart';
 import '../../../../models/provider_oauth.dart';
 import 'dart:async';
@@ -13,6 +15,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../../models/model_spec.dart';
 import '../../../../models/token_usage.dart';
+import '../../../../utils/token_estimator.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../../utils/multimodal_input_utils.dart';
 import '../../../../../utils/sandbox_path_resolver.dart';
@@ -302,12 +305,27 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
   final prefersStructuredReasoning =
       replayField == ReasoningReplayField.reasoningDetails ||
       BuiltInToolsHelper.isOpenRouterProvider(nativeInputs.config);
-  // Assistant turns cannot carry image_url/video_url; stash for the last user
-  // message (same pattern as Responses shouldAttachAssistantImage).
-  // Use last *user* index — not array-tail — so tool follow-ups that append
-  // assistant tool_calls / tool results still receive stashed assistant media.
   final lastUserIndex = lastUserInputIndex(messages);
-  final pendingAssistantMediaUrls = <String>[];
+  final hasOwners = messages.any((m) => m.containsKey(imageContextOwnerKey));
+  final pendingAssistantMediaUrls = <String>{};
+  final pendingAssistantVideoUrls = <String>{};
+  // Assistant media belongs on the first subsequent real user turn, even
+  // after later questions or tool results extend the conversation.
+  void attachPendingMedia(
+    void Function(String) addImage,
+    void Function(String) addVideo,
+  ) {
+    for (final url in pendingAssistantMediaUrls) {
+      if (pendingAssistantVideoUrls.contains(url)) {
+        addVideo(url);
+      } else {
+        addImage(url);
+      }
+    }
+    pendingAssistantMediaUrls.clear();
+    pendingAssistantVideoUrls.clear();
+  }
+
   final pendingToolImageParts = <Map<String, dynamic>>[];
   Object? pendingToolOwner;
   void flushToolImages() {
@@ -320,7 +338,6 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
     pendingToolImageParts.clear();
   }
 
-  final pendingAssistantVideoUrls = <String>{};
   final toolTurnIds = <int>{};
   final messageTurnIds = <int>[];
   var currentTurnId = -1;
@@ -470,10 +487,8 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
         i == lastUserIndex &&
         (userMediaPaths?.isNotEmpty == true);
     final shouldAttachAssistantMedia =
-        canImageInput &&
-        role == 'user' &&
-        i == lastUserIndex &&
-        pendingAssistantMediaUrls.isNotEmpty;
+        pendingAssistantMediaUrls.isNotEmpty &&
+        isUserInputMessage(m, hasOwners: hasOwners);
     final hasInternalMedia = canImageInput && internalMediaRefs.isNotEmpty;
 
     if (originalContent is List) {
@@ -484,10 +499,8 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
                       .where((part) => !_isRemoteImageContentPart(part))
                       .toList(growable: false))
           : raw;
-      // List-shaped content used to early-return before assistant-media /
-      // userImagePaths attachment. Merge those onto the last user turn, and
-      // still stash assistant media — including image_url/video_url already
-      // embedded in the List with no structured sidecar refs.
+      // List-shaped assistant messages can carry embedded media even without
+      // structured sidecar refs.
       final listHasEmbeddedMedia =
           canImageInput &&
           content is List &&
@@ -538,9 +551,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
           if (url.isEmpty) return;
           if (!allowRemoteImages && isRemoteHttpUrl(url)) return;
           if (isAssistant) {
-            if (!pendingAssistantMediaUrls.contains(url)) {
-              pendingAssistantMediaUrls.add(url);
-            }
+            pendingAssistantMediaUrls.add(url);
             return;
           }
           addImageUrl(url);
@@ -549,9 +560,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
         void stashOrAddVideoUrl(String url) {
           if (url.isEmpty) return;
           if (isAssistant) {
-            if (!pendingAssistantMediaUrls.contains(url)) {
-              pendingAssistantMediaUrls.add(url);
-            }
+            pendingAssistantMediaUrls.add(url);
             pendingAssistantVideoUrls.add(url);
             return;
           }
@@ -559,7 +568,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
         }
 
         // Index existing List media; on assistant turns also stash them so the
-        // role gate moves unsupported image_url/video_url onto the last user.
+        // role gate moves unsupported image_url/video_url onto the next user.
         for (final part in List<Map<String, dynamic>>.from(parts)) {
           final type = (part['type'] ?? '').toString();
           if (type == 'image_url') {
@@ -624,13 +633,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
           }
         }
         if (shouldAttachAssistantMedia) {
-          for (final url in pendingAssistantMediaUrls) {
-            if (pendingAssistantVideoUrls.contains(url)) {
-              addVideoUrl(url);
-            } else {
-              addImageUrl(url);
-            }
-          }
+          attachPendingMedia(addImageUrl, addVideoUrl);
         }
         if (isAssistant) {
           // Keep assistant List content image-free; media is stashed above.
@@ -818,9 +821,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
       if (url.isEmpty) return;
       if (!allowRemoteImages && isRemoteHttpUrl(url)) return;
       if (isAssistant) {
-        if (!pendingAssistantMediaUrls.contains(url)) {
-          pendingAssistantMediaUrls.add(url);
-        }
+        pendingAssistantMediaUrls.add(url);
         return;
       }
       addImageUrl(url);
@@ -829,9 +830,7 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
     void stashOrAddVideoUrl(String url) {
       if (url.isEmpty) return;
       if (isAssistant) {
-        if (!pendingAssistantMediaUrls.contains(url)) {
-          pendingAssistantMediaUrls.add(url);
-        }
+        pendingAssistantMediaUrls.add(url);
         pendingAssistantVideoUrls.add(url);
         return;
       }
@@ -889,15 +888,8 @@ Future<List<Map<String, dynamic>>> buildOpenAIChatCompletionMessages(
         stashOrAddImageUrl(dataUrl);
       }
     }
-    // Attach stashed assistant media to the last user message.
     if (shouldAttachAssistantMedia) {
-      for (final url in pendingAssistantMediaUrls) {
-        if (pendingAssistantVideoUrls.contains(url)) {
-          addVideoUrl(url);
-        } else {
-          addImageUrl(url);
-        }
-      }
+      attachPendingMedia(addImageUrl, addVideoUrl);
     }
     // Assistant content stays string or multimodal text-only parts.
     if (isAssistant) {
@@ -957,13 +949,14 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
   required void Function(Map<String, dynamic> body) applyMaxTokens,
   required TokenUsage? initialUsage,
   required int streamRound,
-  required int approxPromptTokens,
-  required int approxCompletionChars,
+  required http.Request initialRequest,
+  required int approxCompletionBytes,
   required bool includeReasoningDetailsOnDone,
   StreamRoundRunner? retryRound,
 }) async* {
   var usage = initialUsage;
-  var chars = approxCompletionChars;
+  var lastRequest = initialRequest;
+  var completionBytes = approxCompletionBytes;
   var round = streamRound;
   ChatCompletionsStreamDecoder? lastRound;
   var currentMessages = [
@@ -995,7 +988,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
       ];
     },
     sendFollowUp: () async* {
-      usage = const TokenUsage();
+      usage = null;
       final body2 = <String, dynamic>{
         'model': upstreamModelId,
         'messages': await buildOpenAIChatCompletionMessages(
@@ -1056,6 +1049,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
         ),
       );
       req2.body = await RequestImageContext.encodeBody(body2);
+      lastRequest = req2;
       final http.StreamedResponse resp2;
       try {
         resp2 = await client.send(req2);
@@ -1076,19 +1070,21 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
         resp2.stream.transform(utf8.decoder),
       );
       final roundDecoder = ChatCompletionsStreamDecoder(
+        retainAssistantContent: false,
         wantsImageOutput: wantsImageOutput,
         needsReasoningEcho: needsReasoningEcho,
         allowReasoningSnapshots: reasoningDetailsAllowSnapshots,
         initialUsage: usage,
         sourceId: 'round-${round++}',
       );
-      yield* decodeSseEvents(
-        parseSseEventStrings(s2, recoverAdjacentJsonDataRecords: true),
-        roundDecoder,
+      yield* roundDecoder.captureToolReplay(
+        decodeSseEvents(
+          parseSseEventStrings(s2, recoverAdjacentJsonDataRecords: true),
+          roundDecoder,
+        ),
       );
       usage = roundDecoder.usage ?? usage;
-      // Add this round. `=` would drop earlier rounds when usage is absent.
-      chars += roundDecoder.approxCompletionChars;
+      completionBytes = roundDecoder.completionSize.bytes;
       lastRound = roundDecoder;
     },
     takeCallsAfterRound: () {
@@ -1100,16 +1096,21 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
       }
       return const <EmitToolCall>[];
     },
-    finish: () {
-      final approxTotal = approxPromptTokens + (chars / 4).round();
-      return emitDone(
+    finish: () async* {
+      yield* emitDone(
         ids: StreamChunkIds('finish'),
         finishReason: lastRound?.finishReason,
         reasoningDetails: includeReasoningDetailsOnDone
             ? reasoningDetails()
             : null,
         usage: usage,
-        totalTokens: usage?.totalTokens ?? approxTotal,
+        totalTokens:
+            usage?.totalTokens ??
+            await estimateSentRequestTotal(
+              lastRequest.bodyBytes,
+              ProviderKind.openai,
+              completionBytes,
+            ),
       );
     },
     retryRound: retryRound,
@@ -1126,6 +1127,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
   required ModelSpec spec,
   required List<Map<String, dynamic>> messages,
   required Map<String, dynamic> requestBody,
+  required http.Request initialRequest,
   required Map<String, dynamic> firstObj,
   required List<EmitToolCall> initialCalls,
   required ToolCallHandler onToolCall,
@@ -1140,6 +1142,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
 }) async* {
   var usage = initialUsage;
   var lastObj = firstObj;
+  var lastRequest = initialRequest;
   final citationsDecoder = ChatCompletionsStreamDecoder(sourceId: 'finish');
   for (final chunk in citationsDecoder.decodeCitations(lastObj)) {
     yield chunk;
@@ -1189,7 +1192,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
       ];
     },
     sendFollowUp: () async* {
-      usage = const TokenUsage();
+      usage = null;
       final req = http.Request('POST', url);
       req.headers.addAll(
         customHeaders(
@@ -1221,14 +1224,14 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
       );
       reqBody.remove('stream');
       req.body = await RequestImageContext.encodeBody(reqBody);
+      lastRequest = req;
       final resp2 = await client.send(req);
       if (resp2.statusCode < 200 || resp2.statusCode >= 300) {
         final errorBody = await resp2.stream.bytesToString();
         throw ProviderHttpException(resp2, errorBody);
       }
       lastObj =
-          jsonDecode(await decodeUtf8Stream(resp2.stream))
-              as Map<String, dynamic>;
+          await decodeInlineResponseJson(resp2.stream) as Map<String, dynamic>;
       if (openaiCallsFromCompletionMessage(
         openaiFirstChoiceMessage(lastObj),
       ).isNotEmpty) {
@@ -1247,11 +1250,18 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
     finish: () async* {
       final choice = openaiFirstChoice(lastObj);
       if (choice == null) {
+        final text = (lastObj['output_text'] ?? '').toString();
         yield* emitDone(
           ids: StreamChunkIds('finish'),
-          content: (lastObj['output_text'] ?? '').toString(),
+          content: text,
           usage: usage,
-          totalTokens: usage?.totalTokens ?? 0,
+          totalTokens:
+              usage?.totalTokens ??
+              await estimateSentRequestTotal(
+                lastRequest.bodyBytes,
+                ProviderKind.openai,
+                utf8ByteLength(text),
+              ),
         );
         return;
       }
@@ -1269,7 +1279,13 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
           lastMessage?['reasoning_details'],
         ),
         usage: usage,
-        totalTokens: usage?.totalTokens ?? 0,
+        totalTokens:
+            usage?.totalTokens ??
+            await estimateSentRequestTotal(
+              lastRequest.bodyBytes,
+              ProviderKind.openai,
+              utf8ByteLength(visible.content),
+            ),
         finishReason: (choice['finish_reason'] ?? '').toString().isEmpty
             ? null
             : choice['finish_reason'].toString(),

@@ -28,7 +28,6 @@ class VeoVideoAdapter implements MediaAdapter {
         '1080p',
         if (provider.vertexAI == true && name == 'veo-3.1-generate-001') '4k',
       ],
-      maxReferences: supportsLast ? 2 : 1,
       supportsNegativePrompt: true,
       supportsSeed: true,
       frameRoles: [
@@ -93,6 +92,7 @@ class VeoVideoAdapter implements MediaAdapter {
           ? context.jsonRequest(
               'POST',
               context.endpoint('$resource:fetchPredictOperation', base: base),
+              submission: false,
               headers: headers,
               body: {'operationName': operation},
             )

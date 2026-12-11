@@ -36,6 +36,8 @@ class StatsOverview extends StatelessWidget {
     required this.onMetricChanged,
     required this.heatMetric,
     required this.onHeatMetricChanged,
+    required this.selectedDay,
+    required this.onDaySelected,
     required this.showQuota,
     required this.assistants,
     required this.onSetPrice,
@@ -54,6 +56,8 @@ class StatsOverview extends StatelessWidget {
   final ValueChanged<StatsMetric> onMetricChanged;
   final StatsHeatMetric heatMetric;
   final ValueChanged<StatsHeatMetric> onHeatMetricChanged;
+  final DateTime? selectedDay;
+  final ValueChanged<DateTime> onDaySelected;
   final bool showQuota;
 
   /// By id, for the avatars of the assistant ranking.
@@ -66,9 +70,7 @@ class StatsOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = labels.l10n;
     const gap = SizedBox(height: 12, width: 12);
-    final shareMetric = snapshot.totals.costMicros > 0
-        ? StatsMetric.cost
-        : StatsMetric.tokens;
+    final shareMetric = snapshot.totals.defaultMetric;
     final heat = StatsAggregationService.heatmap(snapshot, heatMetric, now);
     final share = StatsAggregationService.breakdown(
       snapshot,
@@ -125,7 +127,12 @@ class StatsOverview extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              StatsHeatmap(days: heat.days),
+              StatsHeatmap(
+                days: heat.days,
+                currency: snapshot.currency,
+                selectedDay: selectedDay,
+                onDaySelected: onDaySelected,
+              ),
               const SizedBox(height: 8),
               Text(
                 l10n.statsPageHeatmapSummary(
@@ -425,7 +432,7 @@ class _GhostButton extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: cs.onSurface.withValues(alpha: 0.82)),
           const SizedBox(width: 6),
-          Text(label, style: statsNumberStyle(context)),
+          Flexible(child: Text(label, style: statsNumberStyle(context))),
         ],
       ),
     );

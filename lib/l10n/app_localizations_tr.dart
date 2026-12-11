@@ -1878,6 +1878,32 @@ class AppLocalizationsTr extends AppLocalizations {
   String get startupRecoveryRepairButton => 'Onar ve yeniden başlat';
 
   @override
+  String get safeLaunchTitle => 'Güvenli Başlatma';
+
+  @override
+  String get safeLaunchHint =>
+      'Önceki sohbetleri açmadan yeni bir sohbet başlatın veya verilerinizi yönetin.';
+
+  @override
+  String get safeLaunchNewChat => 'Yeni sohbet başlat';
+
+  @override
+  String get safeLaunchChooseAssistant => 'Başka bir asistanla başlat';
+
+  @override
+  String get safeLaunchDeleteChat => 'Bir sohbeti sil';
+
+  @override
+  String get safeLaunchExport => 'Tam yedek dışa aktar';
+
+  @override
+  String get safeLaunchNoAssistants =>
+      'Henüz asistan yok. Güvenli Başlatma\'dan yeni bir sohbet başlatabilirsiniz.';
+
+  @override
+  String get safeLaunchMore => 'Daha fazla yükle';
+
+  @override
   String get startupRecoveryExportButton =>
       'Verilerimin bir kopyasını dışa aktar';
 
@@ -3214,6 +3240,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get sideDrawerMenuCopy => 'Kopyala';
 
   @override
+  String get sideDrawerCopySucceeded => 'Sohbet kopyası oluşturuldu';
+
+  @override
+  String get sideDrawerCopyFailed => 'Bu sohbetin kopyası oluşturulamadı';
+
+  @override
   String get sideDrawerMenuMoveTo => 'Taşı';
 
   @override
@@ -3396,6 +3428,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get sideDrawerSetNicknameTitle => 'Takma Ad Belirle';
+
+  @override
+  String get sideDrawerProfileTitle => 'Profil';
+
+  @override
+  String get sideDrawerChangeAvatarHint => 'Avatarı değiştirmek için dokunun';
 
   @override
   String get sideDrawerNicknameLabel => 'Takma Ad';
@@ -3997,6 +4035,50 @@ class AppLocalizationsTr extends AppLocalizations {
   String get modelDetailSheetCustomBodyTitle => 'Özel Body';
 
   @override
+  String get modelFetchTitle => 'Modelleri getir';
+
+  @override
+  String get modelFetchSearchHint =>
+      'Model adlarında veya API kimliklerinde ara';
+
+  @override
+  String get modelFetchAdded => 'Eklendi';
+
+  @override
+  String get modelTypeDecision => 'Karar';
+
+  @override
+  String get modelFetchNotAdded => 'Eklenmedi';
+
+  @override
+  String get modelFetchRefresh => 'Yeniden getir';
+
+  @override
+  String get modelFetchFailed => 'Modeller getirilemedi';
+
+  @override
+  String get modelFetchFailureHint =>
+      'API anahtarını, sağlayıcı URL\'sini ve bağlantınızı kontrol edin.';
+
+  @override
+  String modelFetchSummary(int added, int total) {
+    return 'Eklendi $added / $total';
+  }
+
+  @override
+  String modelFetchDesktopSummary(int added, int total) {
+    return 'Eklendi $added / $total model · Değişiklikler hemen kaydedilir';
+  }
+
+  @override
+  String modelFetchFilteredSummary(int added, int total) {
+    return '$total eşleşme · $added eklendi';
+  }
+
+  @override
+  String get modelFetchRemoveAll => 'Tümünü kaldır';
+
+  @override
   String get modelFetchInvertTooltip => 'Seçimi ters çevir';
 
   @override
@@ -4416,13 +4498,57 @@ class AppLocalizationsTr extends AppLocalizations {
   String get modelSpecFormAdvancedSection => 'İstek';
 
   @override
+  String get modelSelectSheetDesktopSearchHint =>
+      'Model adı, ID veya sağlayıcı ara…';
+
+  @override
+  String get modelSelectSheetCollapseAll => 'Tüm grupları daralt';
+
+  @override
+  String get modelSelectSheetExpandAll => 'Tüm grupları genişlet';
+
+  @override
+  String get modelSelectSheetSort => 'Sırala';
+
+  @override
+  String get modelSelectSheetDragToReorder => 'Sıralamak için sürükleyin';
+
+  @override
+  String get modelSelectSheetNoMatches => 'Eşleşen model yok';
+
+  @override
+  String get modelSelectSheetNoMatchesHint =>
+      'Aramanızı temizlemeyi veya yetenek filtresini değiştirmeyi deneyin.';
+
+  @override
+  String get modelSelectSheetResetFilters => 'Filtreleri temizle';
+
+  @override
+  String get modelSelectSheetKeyMove => 'Taşı';
+
+  @override
+  String get modelSelectSheetKeyFold => 'Grubu daralt';
+
+  @override
+  String get modelSelectSheetRightClick => 'Sağ tık';
+
+  @override
+  String get modelSelectSheetEditParameters => 'Parametreleri düzenle';
+
+  @override
+  String modelSelectSheetAssistantModel(String model) {
+    return 'Asistan: $model';
+  }
+
+  @override
   String get modelSelectSheetSearchHint => 'Model veya sağlayıcı ara';
 
   @override
   String get modelSelectSheetFavoritesSection => 'Favoriler';
 
   @override
-  String get modelSelectSheetFollowAssistant => 'Asistanı takip et';
+  String get modelSelectSheetFollowAssistant =>
+      'Asistanın varsayılan modelini takip et';
 
   @override
   String get modelSelectSheetFavoriteTooltip => 'Favori';
@@ -4490,6 +4616,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       '20 ücretsiz denemeyle hemen sohbet etmeye başlayın; kayıt veya API anahtarı gerekmez. Resmi web sitesindeki aylık planlar, kredi takibi olmadan sınırsız sohbet sunar. Kaydolun ve her gün giriş yaparak ücretsiz kredi kazanın. Rumeng (入梦), DeepSeek, Gemini ve Claude dahil popüler modeller; arkadaşlık, yaratıcı yazarlık ve günlük sohbet için kullanılabilir.';
+
+  @override
+  String get providerSponsorX6AiDescription =>
+      'Claude, GPT, Gemini, DeepSeek, Grok ve daha fazlası için tek API anahtarı, tamamen OpenAI uyumlu. Planlar ayda sadece \$5\'ten başlıyor, günde yaklaşık 1 yuan. Windows, Mac, Android, iPhone ve HarmonyOS istemcileri — sıfır kurulum, kutudan çıktığı gibi çalışır, yeni başlayanlar için kolay. Kaydolun ve ilk bakiye yüklemenizde %20 indirim kazanın.';
 
   @override
   String get providerSponsorMumuApiDescription =>
@@ -4757,7 +4887,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get providerDetailPageRemoveGroupTooltip => 'Grubu kaldır';
 
   @override
-  String get providerDetailPageAddGroupTooltip => 'Grubu ekle';
+  String get providerDetailPageAddGroupTooltip => 'Grup ekle';
 
   @override
   String get providerDetailPageFilterHint => 'Filtrelemek için model adı yazın';
@@ -5964,6 +6094,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get linuxHideTitleBarTitle => 'Sistem başlık çubuğunu gizle';
+
+  @override
+  String get macosDockIconFollowsAppearance =>
+      'Dock simgesini sistem görünümüyle eşleştir';
+
+  @override
+  String get macosDockIconFollowsAppearanceDescription =>
+      'Kelivo çalışırken Dock simgesi macOS ile birlikte açık ve koyu arasında geçiş yapar.';
 
   @override
   String get desktopShowWindowPinButton => 'Pencere sabitleme düğmesini göster';
@@ -8254,7 +8392,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Model için yapılandırılmış kimlik alanları';
 
   @override
-  String get memorySettingsLegacyTitle => 'Eski bellekler (salt okunur)';
+  String get memorySettingsLegacyTitle => 'Eski bellekler';
 
   @override
   String get memorySettingsLegacySubtitle =>
@@ -8631,7 +8769,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get legacyMemoryBanner =>
-      'Bu anılar eski bir sürümden geliyor ve sohbetlerde kullanılmıyor. Bunları mevcut anı sistemine taşıyabilirsiniz.';
+      'Bellekleri eski bir sürümden dışa aktarabilir veya mevcut bellek sistemine taşıyabilirsiniz. Bir asistan silinmişse, belleklerini burada da temizleyebilirsiniz.';
 
   @override
   String get legacyMemoryEmpty => 'Eski anı yok';
@@ -8652,6 +8790,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String legacyMemoryAssistantHeader(String name) {
     return 'Asistan: $name';
   }
+
+  @override
+  String legacyMemoryDeletedAssistantHeader(String id) {
+    return 'Silinmiş asistan ($id)';
+  }
+
+  @override
+  String legacyMemoryGroupCleanupConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Bu gruptaki $count eski belleğin tümü kalıcı olarak silinecek.',
+      one: 'Bu gruptaki $count eski bellek kalıcı olarak silinecek.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get legacyMemoryGroupCleanupFailed =>
+      'Bu eski bellek grubu silinemedi.';
 
   @override
   String get legacyMemorySearchHint => 'Eski anılarda ara';
@@ -8820,6 +8978,13 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get assistantEditMemorySwitchSubtitle =>
       'Kaydedilmiş anıları sohbetlere ekle ve bu asistanın yeni anılar yazmasına izin ver';
+
+  @override
+  String get assistantEditUseUserProfileTitle => 'Kullanıcı profilini kullan';
+
+  @override
+  String get assistantEditUseUserProfileSubtitle =>
+      'Bu asistanın sohbetlerde ve anıları düzenlerken paylaşılan kullanıcı profilinizi okumasına ve güncellemesine izin verin.';
 
   @override
   String get assistantEditAutoOrganizeTitle => 'Anıları otomatik düzenle';
@@ -10543,7 +10708,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get workspaceToolTimeout => 'zaman aşımı';
 
   @override
-  String get workspaceToolCancelled => 'iptal edildi';
+  String get workspaceToolCancelled => 'durduruldu';
 
   @override
   String get workspaceToolInterrupted => 'kesildi';
@@ -10639,10 +10804,77 @@ class AppLocalizationsTr extends AppLocalizations {
   String get workspaceToolTitleListDir => 'Dizini listele';
 
   @override
-  String get workspaceToolTitleGlob => 'Glob';
+  String get workspaceToolTitleGlob => 'Dosya bul';
 
   @override
-  String get workspaceToolTitleGrep => 'Grep';
+  String get workspaceToolTitleGrep => 'Dosyalarda ara';
+
+  @override
+  String workspaceToolStepRead(String name) {
+    return '$name dosyasını oku';
+  }
+
+  @override
+  String workspaceToolStepView(String name) {
+    return '$name görüntüle';
+  }
+
+  @override
+  String workspaceToolStepWrite(String name) {
+    return '$name dosyasına yaz';
+  }
+
+  @override
+  String workspaceToolStepEdit(String name) {
+    return '$name dosyasını düzenle';
+  }
+
+  @override
+  String workspaceToolStepList(String path) {
+    return '$path listele';
+  }
+
+  @override
+  String workspaceToolStepGlob(String pattern) {
+    return '$pattern bul';
+  }
+
+  @override
+  String workspaceToolStepGrep(String pattern) {
+    return '“$pattern” ara';
+  }
+
+  @override
+  String get workspaceToolGroupTitle => 'Dosyaları görüntüle';
+
+  @override
+  String workspaceToolGroupSteps(int count) {
+    return '$count adım';
+  }
+
+  @override
+  String get workspaceToolStop => 'Bu komutu durdur';
+
+  @override
+  String get workspaceToolWaitingOutput => 'Çıktı bekleniyor…';
+
+  @override
+  String workspaceToolShowHiddenLines(int count) {
+    return '$count gizli satırı göster';
+  }
+
+  @override
+  String get workspaceToolApprovalMore => 'Daha fazla seçenek';
+
+  @override
+  String workspaceToolDurationMin(int minutes) {
+    return '$minutes dk';
+  }
+
+  @override
+  String workspaceToolDurationMinSec(int minutes, int seconds) {
+    return '$minutes dk $seconds sn';
+  }
 
   @override
   String workspaceToolCount(int count) {
@@ -10656,12 +10888,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String workspaceToolDurationMs(int ms) {
-    return '${ms}ms';
+    return '$ms ms';
   }
 
   @override
   String workspaceToolDurationSec(String sec) {
-    return '${sec}sn';
+    return '$sec sn';
   }
 
   @override
@@ -11489,7 +11721,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String workspaceToolExitCode(int code) {
-    return 'exit $code';
+    return 'çıkış kodu $code';
   }
 
   @override
@@ -16430,7 +16662,13 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get imageContextAutomaticDescription =>
-      'Eklerinizi daha uzun süre saklayın ve eski araç görsellerini bir kenara ayırın.';
+      'Görsel sayısı veya görsel bütçesi aşıldığında eski görselleri bir kenara ayırır. Yüklediğiniz görseller önceliklidir.';
+
+  @override
+  String get imageContextHistoryLimit => 'Geçmiş görsel sınırı';
+
+  @override
+  String get imageContextBudgetOnly => 'Yalnızca görsel bütçesini kullan';
 
   @override
   String get imageContextActionsHint =>
@@ -16480,16 +16718,29 @@ class AppLocalizationsTr extends AppLocalizations {
       'Sıkıştırmaları ve temizlemeleri inceleyin, gerekirse geri alın.';
 
   @override
-  String get contextOperationsEmpty => 'Henüz sıkıştırma veya temizleme yok.';
+  String get contextOperationsEmpty => 'Henüz kayıt yok';
 
   @override
   String contextOperationsStored(int count) {
-    return 'Kayıtlı sohbet: $count mesaj';
+    return '$count kaydedildi';
   }
 
   @override
   String contextOperationsEffective(int summaries, int messages) {
-    return 'Sonraki gönderim $summaries özet ve $messages orijinal mesaj içerecek.';
+    String _temp0 = intl.Intl.pluralLogic(
+      summaries,
+      locale: localeName,
+      other: '$summaries özet + ',
+      one: '1 özet + ',
+      zero: '',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      messages,
+      locale: localeName,
+      other: '$messages orijinal mesaj',
+      one: '1 orijinal mesaj',
+    );
+    return 'Sonraki gönderim · $_temp0$_temp1';
   }
 
   @override
@@ -16599,11 +16850,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get compressionMore => 'Daha fazla ayar';
 
   @override
-  String get compressionFocus => 'Bu sefer odakta tutulacaklar';
+  String get compressionFocus => 'Özet odağı (isteğe bağlı)';
 
   @override
-  String get compressionFocusHint =>
-      'İsteğe bağlı: temel kararlar, ilerleme veya karakter ayrıntıları';
+  String get compressionFocusHint => 'Örneğin kararlar ve açık görevler';
 
   @override
   String get compressionForConversation => 'Bu sohbet için';
@@ -16625,7 +16875,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get compressionAutoOff => 'Kapalı';
 
   @override
-  String get compressionAutoNotify => 'Yalnızca bildir';
+  String get compressionAutoNotify => 'Sor';
 
   @override
   String get compressionAutoOn => 'Otomatik';
@@ -16654,7 +16904,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get compressionWindow => 'Otomatik sıkıştırma planlama penceresi';
 
   @override
-  String get compressionReference => 'Arka plan referanslarını kullan';
+  String get compressionReference =>
+      'Sistem istemini, dünya kitabını ve belleği kullan';
 
   @override
   String get compressionReferenceHint =>
@@ -16662,7 +16913,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get compressionInstructionInjections =>
-      'Talimat enjeksiyonlarını referans olarak kullan';
+      'Talimat enjeksiyonlarını dahil et';
 
   @override
   String get compressionInstructionInjectionsHint =>
@@ -16670,7 +16921,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get compressionToolReferences =>
-      'Yalnızca zaten okunmuş araç sonuçlarına referansları tut';
+      'Okunan araç sonuçları için referansları kullan';
 
   @override
   String get compressionToolReferencesHint =>
@@ -16678,19 +16929,19 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get compressionSummaryScan =>
-      'Dünya kitabı anahtar sözcüklerini özetle de eşleştir';
+      'Özetlerde dünya kitabı anahtar kelimelerini eşleştir';
 
   @override
   String get compressionChatModel => 'Geçerli sohbet modelini takip et';
 
   @override
-  String get compressionManageTemplates => 'Şablonları ve tarifleri yönet';
+  String get compressionManageTemplates => 'Şablonları yönet';
 
   @override
   String get compressionLocalPreview => 'İsteği önizle · model çağrısı yok';
 
   @override
-  String get compressionTry => 'Özet dene · model tokenı kullanır';
+  String get compressionTry => 'Özet deneyin · model token\'ları kullanır';
 
   @override
   String get compressionPreviewOnly =>
@@ -16702,7 +16953,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String compressionRange(int count, int turns) {
-    return '$count mesajı özetle · $turns kullanıcı turunu olduğu gibi koru';
+    String _temp0 = intl.Intl.pluralLogic(
+      turns,
+      locale: localeName,
+      other: ' · son $turns turu koru',
+      one: ' · son turu koru',
+      zero: '',
+    );
+    return '$count mesajı özetle$_temp0';
   }
 
   @override
@@ -16980,7 +17238,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get compressionSaveRecipeAction => 'Tarifi kaydet';
 
   @override
-  String get compressionManualRange => 'Bu sıkıştırmanın kapsamı';
+  String get compressionManualRange => 'Geçmiş aralığı';
 
   @override
   String get compressionScopeKeepHint =>
@@ -17021,6 +17279,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get requestBudgetTotalImages => 'Tüm görseller (MiB)';
 
   @override
+  String get requestBudgetUnlimited => 'Sınır yok';
+
+  @override
   String get requestBudgetImageCount => 'Görsel sayısı';
 
   @override
@@ -17036,7 +17297,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get requestBudgetRetentionHelp =>
-      'Bu sınırları yükseltmek otomatik geçmiş görsel saklamayı artırmaz. Görselleri korumak için sabitleyin. Daha büyük bütçeler cihaz belleği kullanımını artırabilir.';
+      'Otomatik görsel yönetimi bu sınırları ve Görsel bağlamında belirlediğiniz görsel sayısını kullanır. Daha büyük bütçeler cihaz belleği kullanımını artırabilir.';
 
   @override
   String get requestBudgetInvalid =>
@@ -17259,6 +17520,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get statsPageHeatMessages => 'Mesajlar';
+
+  @override
+  String statsPageHeatmapDayDetails(
+    String date,
+    String messages,
+    String tokens,
+    String cost,
+  ) {
+    return '$date\nMesajlar: $messages\nTokenlar: $tokens\nMaliyet: $cost';
+  }
 
   @override
   String get statsPageMetricTokens => 'Token';
@@ -17763,7 +18034,39 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get storageAttachmentImagesCleanupHint =>
-      'Orijinal mesajı görüntülemek veya yerel görseli silmek için bir görselin sohbet adlarına dokunun. Kullanılmayanları temizle, artık kullanılmayan görselleri kaldırır.';
+      'Silmek için fotoğrafları seçin. Orijinal mesajı görüntülemek için fotoğrafın altındaki sohbet adına dokunun.';
+
+  @override
+  String get storageImagesShowUsage => 'Kullanım ayrıntıları';
+
+  @override
+  String storageImagesConfirmRemoval(int count, int chats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count yerel görsel',
+      one: '$count yerel görsel',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      chats,
+      locale: localeName,
+      other: '$chats sohbette resimlerin yerine “Görsel silindi” gösterilecek.',
+      one: '$chats sohbette resimlerin yerine “Görsel silindi” gösterilecek.',
+      zero: 'Bu görselleri kullanan sohbet yok.',
+    );
+    return '$_temp0 silinsin mi? $_temp1';
+  }
+
+  @override
+  String storageImagesKeptCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Seçili $count görsel korunacak.',
+      one: 'Seçili $count görsel korunacak.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get storageAttachmentImageCopiesPending =>
@@ -17792,8 +18095,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get storageAttachmentDetailsTitle => 'Dosya bilgisi';
 
   @override
-  String get compressionCarryTitle =>
-      'Önceki mesajlarınızı da yazdığınız gibi gönder';
+  String get compressionCarryTitle => 'Mesajlarımı olduğu gibi koru';
 
   @override
   String get compressionCarryHint =>
@@ -18201,6 +18503,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Parola bu cihazda kaydedilemedi. Bu yedekleme devam edecek.';
 
   @override
+  String get backupEncryptionAlgorithm => 'Şifreleme algoritması';
+
+  @override
+  String get backupEncryptionAlgorithmHint =>
+      'Varsayılan olarak AES-256-GCM kullanılır. ChaCha20-Poly1305 büyük yedeklemeleri hızlandırabilir. Bu yedekleri geri yüklemek için ChaCha20-Poly1305 destekleyen bir Kelivo sürümü kullanın.';
+
+  @override
   String get backupEncryptionChangePassword => 'Yedek parolasını değiştir';
 
   @override
@@ -18222,6 +18531,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get worldBookOrder => 'Enjeksiyon sırasını düzenle';
+
+  @override
+  String get worldBookGroupOrder => 'Grupları yeniden sırala';
 
   @override
   String worldBookGroupSelectedBooks(int count) {
@@ -18385,6 +18697,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Ayrıca Ayarlar › Tercihler › Kenar çubuğu bölümünden de erişilebilir.';
 
   @override
+  String get sidebarCenterSearchContent => 'Simgeyi ve ipucu metnini ortala';
+
+  @override
   String get sidebarHideSingleAssistant =>
       'Yalnızca bir asistan olduğunda geçiş aracını gizle';
 
@@ -18474,8 +18789,51 @@ class AppLocalizationsTr extends AppLocalizations {
   String get creationAddReference => 'Referans görsel ekle';
 
   @override
-  String get creationReferenceTooLarge =>
-      'Referans görsellerin toplam boyutu 20 MB veya daha az olmalıdır.';
+  String creationReferenceTooLarge(int limit) {
+    return 'Her referans görseli en fazla $limit MiB olmalıdır.';
+  }
+
+  @override
+  String get creationImageUse => 'Görsel kullanımı';
+
+  @override
+  String creationAutoProtocol(String protocol) {
+    return 'Otomatik · $protocol';
+  }
+
+  @override
+  String creationProtocolFirstFrameOnly(String protocol) {
+    return '$protocol (yalnızca ilk kare)';
+  }
+
+  @override
+  String get creationSeedanceProtocolHint =>
+      'Adı bir Seedance modeline işaret ediyor';
+
+  @override
+  String get creationSwitchToArk => 'Ark / Seedance kullan';
+
+  @override
+  String get creationArkRelayHint =>
+      'Ark / Seedance kullanılıyor. Ağ geçidiniz Ark API\'sini desteklemelidir.';
+
+  @override
+  String get creationArkEndpointNameHint =>
+      'Bu uç noktayı tanımlamak için model adını girin, örneğin Seedance 2.5.';
+
+  @override
+  String creationArkEndpointRecognized(String model) {
+    return 'Adından $model olarak tanındı';
+  }
+
+  @override
+  String get creationVideoReferenceLimitHelp =>
+      'Bu video modeli için referans görsel modunu gizlemek üzere sıfıra ayarlayın.';
+
+  @override
+  String creationKeptImageCount(int count) {
+    return '$count görsel korundu';
+  }
 
   @override
   String get creationApiProtocol => 'Oluşturma API protokolü';
@@ -18593,6 +18951,30 @@ class AppLocalizationsTr extends AppLocalizations {
   String get creationCopyPrompt => 'İstemi kopyala';
 
   @override
+  String get creationReuseSettings => 'Girdileri yeniden kullan';
+
+  @override
+  String get creationReuseDraftReplaced => 'Taslak girdileri değiştirildi';
+
+  @override
+  String get creationReuseUndo => 'Geri al';
+
+  @override
+  String get creationReuseUndoUnavailable =>
+      'Taslak değişti. Geri alma artık kullanılamıyor.';
+
+  @override
+  String creationReuseSkippedReferences(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count referans görseli taslağa eklenemedi.',
+      one: 'Bir referans görseli taslağa eklenemedi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get creationSaveImage => 'Görseli kaydet';
 
   @override
@@ -18680,6 +19062,47 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get creationImageSize => 'Görsel boyutu';
+
+  @override
+  String get creationCustomImageSize => 'Özel boyut';
+
+  @override
+  String get creationCustomImageSizeHint =>
+      'Genişlik × yükseklik, ör. 1536×864';
+
+  @override
+  String get creationInvalidImageSize =>
+      'Her kenar için 16\'nın katlarını kullanın, kenar başına en fazla 3840 px ve toplamda 8.294.400 piksel. Oran 1:3 ile 3:1 arasında olmalıdır. Sabit görseller en az 655.360 piksele ihtiyaç duyar.';
+
+  @override
+  String get creationExtraHighQuality => 'Ekstra yüksek';
+
+  @override
+  String get creationMaxQuality => 'Maksimum';
+
+  @override
+  String get creationOutputCompression => 'Çıktı sıkıştırma';
+
+  @override
+  String get creationGifFrameCount => 'GIF kare sayısı';
+
+  @override
+  String get creationGifFrameDuration => 'Kare süresi (ms)';
+
+  @override
+  String get creationImageModeration => 'Denetim düzeyi';
+
+  @override
+  String get creationGoogleSearch => 'Google Arama';
+
+  @override
+  String get creationImageResponse => 'Yanıt içeriği';
+
+  @override
+  String get creationImagesOnly => 'Yalnızca görseller';
+
+  @override
+  String get creationImagesAndText => 'Görseller ve metin';
 
   @override
   String get creationQuality => 'Kalite';
@@ -18958,6 +19381,9 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get creationReferenceDrop =>
       'Referans görselleri eklemek için bırakın';
+
+  @override
+  String get creationLastFrameDrop => 'Son kareyi ayarlamak için bırakın';
 
   @override
   String get creationFirstFrameDrop => 'İlk kare olarak ayarlamak için bırakın';
@@ -19940,4 +20366,259 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get tokenUsagePreviewDesktop =>
       'Döngünün dışına taşıyın; böylece üç yeniden deneme de aynı anahtarı paylaşır ve sunucu yinelenenleri algılayabilir.';
+
+  @override
+  String get mediaPricingTitle => 'Üretim fiyatlandırması';
+
+  @override
+  String get mediaPricingCatalog => 'Katalog referans fiyatı';
+
+  @override
+  String get mediaPricingUnit => 'Faturalama birimi';
+
+  @override
+  String get mediaPricingRate => 'Birim fiyat';
+
+  @override
+  String get mediaPricingRequest => 'İstek başına';
+
+  @override
+  String get mediaPricingImage => 'Görsel başına';
+
+  @override
+  String get mediaPricingVideo => 'Video başına';
+
+  @override
+  String get mediaPricingSecond => 'Video saniyesi başına';
+
+  @override
+  String get mediaPricingMegapixel => 'Megapiksel başına';
+
+  @override
+  String get mediaPricingTokens => '1M token başına';
+
+  @override
+  String get mediaPricingRefresh => 'Referans fiyatını yenile';
+
+  @override
+  String statsMediaVideoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count video',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String statsMediaSeconds(String seconds) {
+    return '$seconds sn video';
+  }
+
+  @override
+  String statsMediaUnpriced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modelin fiyatlandırılmamış isteği var',
+      one: '1 modelin fiyatlandırılmamış isteği var',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoriteAdd => 'Favorilere ekle';
+
+  @override
+  String get messageFavoriteRemove => 'Favorilerden çıkar';
+
+  @override
+  String get messageFavoriteAdded => 'Favorilere eklendi';
+
+  @override
+  String get messageFavoriteRemoved => 'Favorilerden çıkarıldı';
+
+  @override
+  String get messageFavoriteView => 'Görüntüle';
+
+  @override
+  String get messageFavoriteUndo => 'Geri al';
+
+  @override
+  String get messageFavoritesTitle => 'Favoriler';
+
+  @override
+  String messageFavoritesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count yanıt',
+      one: '1 yanıt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoritesEmptyTitle => 'Henüz favori yok';
+
+  @override
+  String get messageFavoritesEmptyBody =>
+      'Bir yanıtın altındaki Diğer menüsünü açın ve Favorilere ekle\'yi seçin. Burada kalır, sohbetine tek dokunuş uzaklıkta.';
+
+  @override
+  String messageFavoritesVersion(int index, int count) {
+    return 'Sürüm $index/$count';
+  }
+
+  @override
+  String messageFavoritesDeleteNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Buna $count favori yanıt dahil; bunlar da favorilerinizden kaldırılacak.',
+      one: 'Buna 1 favori yanıt dahil; o da favorilerinizden kaldırılacak.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageFavoritesKeyOpen => 'Sohbette aç';
+
+  @override
+  String get messageFavoritesCopy => 'Kopyala';
+
+  @override
+  String get compressionSettingsTitle => 'Bağlam sıkıştırma';
+
+  @override
+  String get compressionQuickAction => 'Şimdi sıkıştır';
+
+  @override
+  String get compressionCustomAction => 'Özel sıkıştırma';
+
+  @override
+  String get compressionEnableGlobal =>
+      'Otomatik sıkıştırmayı genel olarak etkinleştir';
+
+  @override
+  String get compressionDisableChat => 'Bu sohbette sormayı durdur';
+
+  @override
+  String get compressionCompressAndSend => 'Sıkıştır ve gönder';
+
+  @override
+  String get compressionConfirmMultiple =>
+      'Birden fazla özet isteği kullanmadan önce sor';
+
+  @override
+  String compressionMultipleNotice(int count, String tokens) {
+    return 'Bu sıkıştırma yaklaşık $count istek gerektirebilir ve $tokens token okuyabilir.';
+  }
+
+  @override
+  String get compressionAlwaysAllow => 'Birden fazla isteğe her zaman izin ver';
+
+  @override
+  String get compressionOverflowNotice =>
+      'Bu istek modelin bağlam sınırını aştı.';
+
+  @override
+  String get compressionLearnedWindow => 'Hizmet tarafından bildirildi';
+
+  @override
+  String get compressionProviderWindow =>
+      'Bilinmeyen modeller için varsayılan bağlam penceresi';
+
+  @override
+  String get compressionProviderWindowHint => 'Token, isteğe bağlı';
+
+  @override
+  String compressionTriggerPoint(String tokens) {
+    return 'Sıkıştırma yaklaşık $tokens giriş tokenında başlar.';
+  }
+
+  @override
+  String compressionProgressAvailable(int count) {
+    return '$count parça kaydedildi. Devam etmek için sürdürün.';
+  }
+
+  @override
+  String get compressionTruncated => 'Model özeti tamamlamadan durdu.';
+
+  @override
+  String get compressionModelRefused => 'Model bu içeriği özetlemeyi reddetti.';
+
+  @override
+  String get compressionThisChatAuto => 'Bu sohbeti otomatik sıkıştır';
+
+  @override
+  String get compressionCustomize => 'Özelleştir';
+
+  @override
+  String get compressionSources => 'Kaynak mesajlar ve ekler';
+
+  @override
+  String get compressionContinueInNewChat => 'Yeni sohbette devam et';
+
+  @override
+  String get compressionViaServer => 'OpenAI sunucu sıkıştırması';
+
+  @override
+  String get compressionFollowChat => 'Sohbet modelini kullan';
+
+  @override
+  String get compressionAutoRules => 'Otomatik sıkıştırma kuralları';
+
+  @override
+  String get compressionSummaryContent => 'Özet içeriği';
+
+  @override
+  String compressionHttpSource(int status) {
+    return 'Model hizmeti (HTTP $status)';
+  }
+
+  @override
+  String get compressionProviderSource => 'Model hizmeti';
+
+  @override
+  String get compressionLocalSource => 'Bu cihazda';
+
+  @override
+  String get compressionNetworkSource => 'Bağlantı';
+
+  @override
+  String get compressionUnknownSource => 'Neden bilinmiyor';
+
+  @override
+  String get compressionHttpAuthFailed =>
+      'Kimlik doğrulama başarısız. Model kimlik bilgilerini kontrol edin.';
+
+  @override
+  String get compressionHttpDenied => 'Erişim reddedildi.';
+
+  @override
+  String get compressionHttpUnavailable =>
+      'Hizmet geçici olarak kullanılamıyor.';
+
+  @override
+  String compressionPartsDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count bölüm tamamlandı',
+      one: '$count bölüm tamamlandı',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get compressionMethod => 'Sıkıştırma yöntemi';
+
+  @override
+  String get compressionTextSummary => 'Metin özeti';
+
+  @override
+  String get compressionBackgroundAndTools => 'Arka plan ve araçlar';
 }

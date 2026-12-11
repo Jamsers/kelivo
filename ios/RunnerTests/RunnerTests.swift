@@ -1,4 +1,5 @@
 import Flutter
+import EventKit
 import UIKit
 import XCTest
 import HealthKit
@@ -7,8 +8,45 @@ import UserNotifications
 import CoreLocation
 @testable import Runner
 
-private final class SelectionMenuTestMessenger: NSObject, FlutterBinaryMessenger {
+final class RemindersToolTests: XCTestCase {
+  func testDateOnlyRemindersHaveNoTimeOrAlarm() throws {
+    let store = EKEventStore()
+    let calendar = Calendar(identifier: .iso8601)
+    for raw in ["2026-12-02", "2026-12-2", "2026/12/02"] {
+      let reminder = EKReminder(eventStore: store)
+      XCTAssertTrue(RemindersToolHandler.setDue(raw, on: reminder, calendar: calendar), raw)
+      let due = try XCTUnwrap(reminder.dueDateComponents)
+      XCTAssertEqual(due.day, 2, raw)
+      XCTAssertNil(due.hour, raw)
+      XCTAssertFalse(reminder.hasAlarms, raw)
+    }
+  }
+
+  func testTimedRemindersFireAtMidnightAndBothOccurrencesOfARepeatedHour() throws {
+    var calendar = Calendar(identifier: .iso8601)
+    calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+    let store = EKEventStore()
+    let inputs = ["2027-11-07T00:00:00-07:00", "2027-11-07T01:30:00-07:00", "2027-11-07T01:30:00-08:00"]
+    for raw in inputs {
+      let expected = try XCTUnwrap(ISO8601DateFormatter().date(from: raw))
+      let reminder = EKReminder(eventStore: store)
+      XCTAssertTrue(RemindersToolHandler.setDue(raw, on: reminder, calendar: calendar), raw)
+      let start = try XCTUnwrap(reminder.startDateComponents)
+      let due = try XCTUnwrap(reminder.dueDateComponents)
+      XCTAssertEqual(calendar.date(from: start), expected, raw)
+      XCTAssertEqual(calendar.date(from: due), expected, raw)
+      let alarms = try XCTUnwrap(reminder.alarms)
+      XCTAssertEqual(alarms.count, 1, raw)
+      let alarm = try XCTUnwrap(alarms.first)
+      XCTAssertNil(alarm.absoluteDate, raw)
+      XCTAssertEqual(alarm.relativeOffset, 0, raw)
+    }
+  }
+}
+
+private final class MethodTestMessenger: NSObject, FlutterBinaryMessenger {
   var calls: [FlutterMethodCall] = []
+  var handler: FlutterBinaryMessageHandler?
   func send(onChannel channel: String, message: Data?) {
     if let message { calls.append(FlutterStandardMethodCodec.sharedInstance().decodeMethodCall(message)) }
   }
@@ -16,8 +54,39 @@ private final class SelectionMenuTestMessenger: NSObject, FlutterBinaryMessenger
     send(onChannel: channel, message: message)
     callback?(nil)
   }
-  func setMessageHandlerOnChannel(_ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler?) -> FlutterBinaryMessengerConnection { 0 }
+  func setMessageHandlerOnChannel(_ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler?) -> FlutterBinaryMessengerConnection {
+    self.handler = handler
+    return 0
+  }
   func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
+}
+
+final class SafeLaunchShortcutTests: XCTestCase {
+  func testInstalledShortcutIsConsumedOnceAndWarmShortcutCallsDart() throws {
+    let items = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "UIApplicationShortcutItems") as? [[String: Any]])
+    let item = try XCTUnwrap(items.first { $0["UIApplicationShortcutItemType"] as? String == "kelivo.safeLaunch" })
+    let shortcut = UIApplicationShortcutItem(type: "kelivo.safeLaunch", localizedTitle: try XCTUnwrap(item["UIApplicationShortcutItemTitle"] as? String))
+    let bridge = SafeLaunchShortcut()
+    let messenger = MethodTestMessenger()
+    let codec = FlutterStandardMethodCodec.sharedInstance()
+    func takeInitial() throws -> Bool {
+      let handler = try XCTUnwrap(messenger.handler)
+      var value: Bool?
+      handler(codec.encode(FlutterMethodCall(methodName: "takeInitial", arguments: nil))) { data in
+        if let data { value = codec.decodeEnvelope(data) as? Bool }
+      }
+      return try XCTUnwrap(value)
+    }
+    XCTAssertFalse(bridge.receive(UIApplicationShortcutItem(type: "other", localizedTitle: "Other")))
+    XCTAssertTrue(bridge.receive(shortcut))
+    bridge.register(messenger: messenger)
+    XCTAssertTrue(try takeInitial())
+    XCTAssertFalse(try takeInitial())
+    XCTAssertTrue(messenger.calls.isEmpty)
+    XCTAssertTrue(bridge.receive(shortcut))
+    XCTAssertEqual(messenger.calls.map(\.method), ["show"])
+    XCTAssertFalse(try takeInitial())
+  }
 }
 
 @available(iOS 26.0, *)
@@ -34,7 +103,7 @@ final class IosSelectionMenuTests: XCTestCase {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
     let view = UIView(frame: window.bounds)
     window.addSubview(view)
-    let messenger = SelectionMenuTestMessenger()
+    let messenger = MethodTestMessenger()
     let handler = IosSelectionMenuHandler(view: view, channel: FlutterMethodChannel(name: "test", binaryMessenger: messenger))
     let args: [String: Any] = ["session": 1, "revision": 1, "rect": [100.0, 200.0, 1.0, 20.0],
                              "items": [["title": "Copy as Markdown", "enabled": true], ["title": "Disabled", "enabled": false]]]
@@ -57,7 +126,7 @@ final class IosSelectionMenuTests: XCTestCase {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
     let view = UIView(frame: window.bounds)
     window.addSubview(view)
-    let messenger = SelectionMenuTestMessenger()
+    let messenger = MethodTestMessenger()
     let handler = IosSelectionMenuHandler(view: view, channel: FlutterMethodChannel(name: "test", binaryMessenger: messenger))
     func show(_ session: Int) {
       handler.handle(FlutterMethodCall(methodName: "show", arguments: [
@@ -81,7 +150,7 @@ final class IosSelectionMenuTests: XCTestCase {
   func testDetachedViewCannotAcceptPresentation() throws {
     guard #available(iOS 26.0, *) else { throw XCTSkip("Native selection menus require iOS 26") }
     let view = UIView()
-    let handler = IosSelectionMenuHandler(view: view, channel: FlutterMethodChannel(name: "test", binaryMessenger: SelectionMenuTestMessenger()))
+    let handler = IosSelectionMenuHandler(view: view, channel: FlutterMethodChannel(name: "test", binaryMessenger: MethodTestMessenger()))
     handler.handle(FlutterMethodCall(methodName: "show", arguments: [
       "session": 1, "revision": 1, "rect": [100.0, 200.0, 1.0, 20.0],
       "items": [["title": "Copy", "enabled": true]],

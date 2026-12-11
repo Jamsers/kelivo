@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:re_editor/re_editor.dart' show EditorInputConnectionScope;
 
 import '../../../l10n/app_localizations.dart';
 
@@ -12,7 +13,7 @@ import '../../../shared/widgets/ios_tactile.dart';
 import '../../../shared/widgets/app_text_selection_toolbar.dart';
 import '../../../shared/widgets/long_message_editor.dart';
 import '../../../utils/utf16_safe_cut.dart';
-import 'android_prompt_input.dart';
+import '../../../shared/text_input/android_flutter_input.dart';
 
 typedef _Page = ({String source, int start, int end});
 typedef _PromptVersion = ({
@@ -304,10 +305,10 @@ class _SystemPromptEditorState extends State<SystemPromptEditor> {
   SystemPromptDraft get draft => widget.draft;
 
   late final _androidPrompt = !kIsWeb && Platform.isAndroid;
-  AndroidPromptInputConnection _connectAndroid(
+  AndroidFlutterInputConnection _connectAndroid(
     TextInputClient client,
     TextInputConfiguration config,
-  ) => AndroidPromptInputConnection(client, config, _nativeAction);
+  ) => AndroidFlutterInputConnection(client, config, _nativeAction);
 
   Future<void> _nativeAction(String command) async {
     if (!mounted || widget.readOnly) return;
@@ -450,7 +451,10 @@ class _SystemPromptEditorState extends State<SystemPromptEditor> {
         );
 
         final input = _androidPrompt
-            ? AndroidPromptInputScope(connect: _connectAndroid, child: editor)
+            ? EditorInputConnectionScope(
+                connect: _connectAndroid,
+                child: editor,
+              )
             : editor;
         final material = MaterialLocalizations.of(context);
         String pageLabel(int page) =>

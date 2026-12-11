@@ -1,3 +1,4 @@
+import '../features/chat/widgets/compression_settings_page.dart';
 import '../features/provider/widgets/provider_pricing_form.dart';
 import '../features/provider/widgets/request_budget_settings.dart';
 import '../features/home/widgets/model_icon.dart';
@@ -18,7 +19,8 @@ import 'desktop_window_controller.dart';
 import '../features/provider/widgets/oauth_connection_info.dart';
 import '../features/provider/widgets/oauth_model_switch.dart';
 import '../features/provider/pages/oauth_provider_detail_page.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
@@ -195,7 +197,8 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
       SettingsSearchDestination.autoRetry => _SettingsMenuItem.display,
       SettingsSearchDestination.assistant => _SettingsMenuItem.assistant,
       SettingsSearchDestination.providers => _SettingsMenuItem.providers,
-      SettingsSearchDestination.defaultModel => _SettingsMenuItem.defaultModel,
+      SettingsSearchDestination.defaultModel ||
+      SettingsSearchDestination.compression => _SettingsMenuItem.defaultModel,
       SettingsSearchDestination.search => _SettingsMenuItem.search,
       SettingsSearchDestination.tts => _SettingsMenuItem.tts,
       SettingsSearchDestination.mcp => _SettingsMenuItem.mcp,
@@ -228,6 +231,8 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
       await showMessageStyleSettingsDialog(context);
     } else if (item.destination == SettingsSearchDestination.autoRetry) {
       await showDesktopAutoRetryDialog(context);
+    } else if (item.destination == SettingsSearchDestination.compression) {
+      await showDesktopCompressionSettings(context);
     }
   }
 
