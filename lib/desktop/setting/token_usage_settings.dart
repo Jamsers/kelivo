@@ -109,6 +109,25 @@ class DesktopTokenUsageSettings extends StatelessWidget {
             ),
             divider,
             _Row(
+              label: l.tokenUsageEnglishFooter,
+              hint: l.tokenUsageEnglishFooterHint,
+              control: toggle(
+                l.tokenUsageEnglishFooter,
+                s.useEnglishTokenFooter,
+                s.setUseEnglishTokenFooter,
+              ),
+            ),
+            divider,
+            _Row(
+              label: l.tokenUsageShowConversationCost,
+              control: toggle(
+                l.tokenUsageShowConversationCost,
+                s.showConversationCost,
+                s.setShowConversationCost,
+              ),
+            ),
+            divider,
+            _Row(
               label: l.displaySettingsPageShowTotalTokensTitle,
               hint: l.displaySettingsPageShowTotalTokensSubtitle,
               control: toggle(

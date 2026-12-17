@@ -29,7 +29,9 @@ import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/logging/flutter_logger.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
+import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_trace.dart';
+import '../../../core/utils/token_estimator.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
 import '../services/context_usage_service.dart';
@@ -129,6 +131,8 @@ class HomeViewModel extends ChangeNotifier {
       contextUsage: contextUsage,
     );
 
+    _messageBuilderService.isDelegationActive =
+        _chatActions.subagents.isDelegationActive;
     // Wire up callbacks
     _chatActions.onMessagesChanged = _onMessagesChanged;
     _chatActions.onSendPairAppended = () => onScrollToBottom?.call();
@@ -165,7 +169,9 @@ class HomeViewModel extends ChangeNotifier {
         }
       }
       notifyListeners();
-      if (applied) unawaited(_drainQueuedInputIfReady(id));
+      if (applied || !_queuedInputs.containsKey(id)) {
+        unawaited(_drainConversationWork(id));
+      }
     };
     for (final task in _chatService.contextCompression.tasks.toList()) {
       _chatService.contextCompression.resumeIfReady(task.conversationId);
@@ -280,11 +286,14 @@ class HomeViewModel extends ChangeNotifier {
           task.resultConversationId == null) {
         queueChanged =
             _pausedQueuedInputs.remove(task.conversationId) || queueChanged;
-        unawaited(_drainQueuedInputIfReady(task.conversationId));
+        unawaited(_drainConversationWork(task.conversationId));
       } else if ((task.phase == CompressionPhase.review || !task.active) &&
           _queuedInputs.containsKey(task.conversationId)) {
         queueChanged =
             _pausedQueuedInputs.add(task.conversationId) || queueChanged;
+      } else if (!task.active &&
+          !_queuedInputs.containsKey(task.conversationId)) {
+        unawaited(_chatActions.subagents.drainReports(task.conversationId));
       }
     }
     if (queueChanged) _chatService.contextCompression.refreshInputStatus();
@@ -293,6 +302,8 @@ class HomeViewModel extends ChangeNotifier {
 
   late final StreamSubscription<Set<String>> _removedImageSubscription;
   bool _disposed = false;
+  Future<void>? _pendingGenerationShutdown;
+  Future<void>? get pendingGenerationShutdown => _pendingGenerationShutdown;
 
   Future<void> _refreshRemovedImage(Set<String> changed) async {
     final visible = {
@@ -334,12 +345,17 @@ class HomeViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _pendingGenerationShutdown = _chatActions.detach();
+    _messageBuilderService.isDelegationActive = null;
     _removedImageSubscription.cancel();
-    _chatService.contextCompression.removeListener(_onCompressionChanged);
-    _chatService.contextCompression.isConversationBusy = null;
-    _chatService.contextCompression.isInputPaused = null;
-    _chatService.contextCompression.estimateCandidate = null;
-    _chatService.contextCompression.onContextChangeFinished = null;
+    final compression = _chatService.contextCompression;
+    compression.removeListener(_onCompressionChanged);
+    if (compression.isConversationBusy == _isConversationBusy) {
+      compression.isConversationBusy = null;
+      compression.isInputPaused = null;
+      compression.estimateCandidate = null;
+      compression.onContextChangeFinished = null;
+    }
     super.dispose();
   }
 
@@ -445,7 +461,14 @@ class HomeViewModel extends ChangeNotifier {
     if (!loading) {
       onConversationIdle?.call();
       _chatService.contextCompression.resumeIfReady(conversationId);
-      unawaited(_drainQueuedInputIfReady(conversationId));
+      unawaited(_drainConversationWork(conversationId));
+    }
+  }
+
+  Future<void> _drainConversationWork(String id) async {
+    await _drainQueuedInputIfReady(id);
+    if (!_disposed && !_queuedInputs.containsKey(id)) {
+      await _chatActions.subagents.drainReports(id);
     }
   }
 
@@ -487,10 +510,16 @@ class HomeViewModel extends ChangeNotifier {
     onError?.call(error);
   }
 
-  void _onMaybeGenerateTitle(String conversationId) {
+  final _pendingAutoTitles = <String>{};
+
+  void _onMaybeGenerateTitle(String conversationId, {String? firstUserText}) {
+    if (!_pendingAutoTitles.add(conversationId)) return;
     _runBackgroundTask(
       BackgroundTaskKind.title,
-      _maybeGenerateTitleFor(conversationId),
+      _maybeGenerateTitleFor(
+        conversationId,
+        firstUserText: firstUserText,
+      ).whenComplete(() => _pendingAutoTitles.remove(conversationId)),
     );
   }
 
@@ -683,6 +712,7 @@ class HomeViewModel extends ChangeNotifier {
     _pausedQueuedInputs.remove(queued.conversationId);
     _chatService.contextCompression.refreshInputStatus();
     notifyListeners();
+    unawaited(_chatActions.subagents.drainReports(queued.conversationId));
     return _cloneInput(queued.input);
   }
 
@@ -1443,13 +1473,24 @@ class HomeViewModel extends ChangeNotifier {
         )).withOverrides(
           CompressionConfig.conversationValues(options.settingsOverrides),
         );
+    // The serialized time suffix has a fixed size for each format. Reserve
+    // it once per eligible copy, including both JSON-escaped newlines.
+    final referenceTime = DateTime.now();
+    final timeTagTokens = assistant?.appendCurrentTimeToUserMessage == true
+        ? estimateTokens(
+            r'\n\n' +
+                MemoryPrompts.formatCurrentTimeTag(
+                  referenceTime,
+                  useIso8601: assistant!.useIso8601TimeFormat,
+                ),
+          )
+        : 0;
     if (options.native) {
       final provider = chatModel.providerKey;
       final model = chatModel.modelId;
       if (provider == null || model == null) throw StateError('no_model');
       final config =
           activeGeneration?.config ?? settings.getProviderConfig(provider);
-      final referenceTime = DateTime.now();
       Future<ContextAssemblyPreview> prepare(CompressionSelection selection) =>
           _messageGenerationService.previewContextAssembly(
             conversationId: conversationId,
@@ -1470,6 +1511,7 @@ class HomeViewModel extends ChangeNotifier {
         options: options,
         codex: config.oauthProvider == OAuthProvider.chatgpt,
         carryBudgetTokens: carryBudgetTokens,
+        carryTimeTagTokens: timeTagTokens,
         prepareNative: (selection) async {
           final prepared = await prepare(selection);
           return ChatApiService.prepareNativeCompactionBody(
@@ -1542,9 +1584,6 @@ class HomeViewModel extends ChangeNotifier {
           ).firstWhere((t) => t.id == preferences.templateId)
         : await library.template(preferences.templateId, locale: locale);
     final reasoning = settings.compressGenerationReasoningFor(assistant);
-    // Revalidate live instructions after generation without treating passage of
-    // time in prompt placeholders as a user edit.
-    final referenceTime = DateTime.now();
 
     final spec = ModelSpecResolver.instance.spec(config, modelId);
     CompressionGenerate generate(ReasoningRequest choice) =>
@@ -1572,6 +1611,7 @@ class HomeViewModel extends ChangeNotifier {
     return CompressionRequest(
       options: options,
       carryBudgetTokens: carryBudgetTokens,
+      carryTimeTagTokens: timeTagTokens,
       canUseUserProfile: canUseUserProfile,
       carryProviderKind: chatModel.providerKey == null
           ? ProviderKind.openai
@@ -1859,12 +1899,14 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> _maybeGenerateTitleFor(
     String conversationId, {
     bool force = false,
+    String? firstUserText,
   }) async {
     final convo = _chatService.getConversation(conversationId);
     if (convo == null) return;
+    final originalTitle = convo.title;
     if (!force &&
-        convo.title.isNotEmpty &&
-        convo.title != getTitleForLocale(_contextProvider)) {
+        originalTitle.isNotEmpty &&
+        originalTitle != getTitleForLocale(_contextProvider)) {
       return;
     }
 
@@ -1889,9 +1931,10 @@ class HomeViewModel extends ChangeNotifier {
     final reasoning = settings.titleGenerationReasoningFor(assistant);
     final locale = Localizations.localeOf(_contextProvider).toLanguageTag();
 
-    // Build content from messages (shared with the side drawer title path;
-    // both cache and paging paths collect the same ~3000-char tail window)
-    final content = await _chatService.generateTitleSource(convo.id);
+    final content = await _chatService.generateTitleSource(
+      convo.id,
+      firstUserText: firstUserText,
+    );
 
     String prompt = settings.titlePrompt
         .replaceAll('{locale}', locale)
@@ -1912,8 +1955,12 @@ class HomeViewModel extends ChangeNotifier {
         skipImageParsing: true,
       )).trim();
       if (title.isNotEmpty) {
-        await _chatService.renameConversation(convo.id, title);
-        if (currentConversation?.id == convo.id) {
+        await _chatService.renameConversation(
+          convo.id,
+          title,
+          expectedTitle: force ? null : originalTitle,
+        );
+        if (!_disposed && currentConversation?.id == convo.id) {
           _chatController.updateCurrentConversation(
             _chatService.getConversation(convo.id),
           );

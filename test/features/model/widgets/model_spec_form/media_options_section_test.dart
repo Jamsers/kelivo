@@ -48,6 +48,42 @@ Future<ModelSpecFormController> _showMediaOptions(
 
 void main() {
   testWidgets(
+    'Nano Banana 3 exposes native options and explains the fixed request count',
+    (tester) async {
+      const id = 'nano-banana-3';
+      final form = await _showMediaOptions(
+        tester,
+        ProviderConfig.defaultsFor('Gemini').copyWith(models: [id]),
+        id,
+      );
+      expect(find.text('Auto · Gemini generateContent'), findsOneWidget);
+      expect(find.text('8K'), findsOneWidget);
+      expect(find.text('PNG'), findsOneWidget);
+      expect(find.text('JPEG'), findsOneWidget);
+      expect(find.text('WEBP'), findsNothing);
+      expect(find.textContaining('Gemini may return'), findsOneWidget);
+      // Only the reference image limit has a stepper.
+      expect(find.widgetWithIcon(IosIconButton, Lucide.Plus), findsOneWidget);
+      await tester.ensureVisible(find.text('8K'));
+      await tester.tap(find.text('8K'));
+      await tester.pump();
+      expect(form.mediaCapabilities.sizes, ['1K', '2K', '4K']);
+      await tester.tap(find.text('8K'));
+      await tester.pump();
+      expect(form.media.sizes, contains('8K'));
+      form.setApiModelId('gemini-nano-banana-2.1');
+      await tester.pump();
+      expect(find.text('8K'), findsNothing);
+      expect(form.mediaCapabilities.sizes, ['1K', '2K', '4K']);
+      form.setMediaValue('protocol', MediaApiProtocol.openAiImage.name);
+      await tester.pump();
+      expect(find.textContaining('Gemini may return'), findsNothing);
+      expect(find.widgetWithIcon(IosIconButton, Lucide.Plus), findsNWidgets(2));
+    },
+    variant: TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}),
+  );
+
+  testWidgets(
     'an unlisted ModelScope image model can save a limit from zero to sixteen',
     (tester) async {
       const id = 'community/qwen-image-edit-2511-custom';

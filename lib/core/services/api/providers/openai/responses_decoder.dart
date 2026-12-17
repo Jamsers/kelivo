@@ -72,6 +72,12 @@ class ResponsesStreamDecoder implements StreamChunkDecoder {
   final _pendingOutput = <int>{};
 
   void _rememberOutput(int index, Map item) {
+    // Server video reads cannot hand off to a client tool. Drop sampled
+    // frame and PCM data as it arrives instead of retaining every segment.
+    if (item['execution'] == 'server' &&
+        item['type'] == 'video_read_call_output') {
+      return;
+    }
     _outputItems[index] = item.cast<String, dynamic>();
     _pendingOutput.add(index);
   }

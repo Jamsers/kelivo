@@ -190,4 +190,66 @@ void main() {
     expect(limited.matches.length, 1);
     expect(limited.truncated, isTrue);
   });
+
+  group('recursive workspace searches', () {
+    setUp(() {
+      final docs = Directory(p.join(cwd, 'docs'))..createSync();
+      File(p.join(docs.path, 'hit.txt')).writeAsStringSync('needle');
+    });
+
+    test('grep skips Unix sockets and named pipes', () async {
+      final socket = await ServerSocket.bind(
+        InternetAddress(p.join(cwd, 's'), type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(socket.close);
+      expect((await Process.run('mkfifo', [p.join(cwd, 'pipe')])).exitCode, 0);
+
+      final result = await tools.grep('needle', cwd: cwd);
+      expect(result.matches.single.display, endsWith('hit.txt:1: needle'));
+      expect(result.truncated, isFalse);
+    });
+
+    test(
+      'skips unreadable entries but reports explicit target errors',
+      () async {
+        final file = File(p.join(cwd, 'locked.txt'))
+          ..writeAsStringSync('needle');
+        final dir = Directory(p.join(cwd, 'locked'))..createSync();
+        File(p.join(dir.path, 'hidden.txt')).writeAsStringSync('needle');
+        addTearDown(() async {
+          await Process.run('chmod', ['700', dir.path]);
+        });
+        expect(
+          (await Process.run('chmod', ['000', file.path, dir.path])).exitCode,
+          0,
+        );
+        try {
+          dir.listSync();
+          markTestSkipped('Requires an unprivileged process');
+          return;
+        } on PathAccessException {
+          // The process cannot bypass the directory permissions.
+        }
+
+        final grep = await tools.grep('needle', cwd: cwd);
+        expect(grep.matches.single.display, endsWith('hit.txt:1: needle'));
+        expect(grep.truncated, isFalse);
+        final glob = await tools.glob('**/*.txt', cwd: cwd);
+        expect(glob.paths.map(p.basename), ['hit.txt', 'locked.txt']);
+        expect(glob.truncated, isFalse);
+
+        for (final target in [file.path, dir.path]) {
+          await expectLater(
+            tools.grep('needle', path: target),
+            throwsA(isA<PathAccessException>()),
+          );
+        }
+        await expectLater(
+          tools.glob('**/*.txt', path: dir.path),
+          throwsA(isA<PathAccessException>()),
+        );
+      },
+    );
+  }, skip: Platform.isWindows);
 }

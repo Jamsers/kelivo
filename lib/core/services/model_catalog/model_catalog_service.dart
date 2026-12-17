@@ -797,7 +797,8 @@ bool _samePrice(CatalogModel a, CatalogModel b) =>
     a.costInput == b.costInput &&
     a.costOutput == b.costOutput &&
     a.costCacheRead == b.costCacheRead &&
-    a.costCacheWrite == b.costCacheWrite;
+    a.costCacheWrite == b.costCacheWrite &&
+    listEquals(a.costTiers, b.costTiers);
 
 Future<String> _encodeCatalog(ModelCatalogData data) =>
     Isolate.run(() => jsonEncode(data.toJson()));

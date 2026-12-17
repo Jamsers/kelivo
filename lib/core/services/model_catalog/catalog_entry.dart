@@ -32,7 +32,7 @@
 /// - `in` → [CatalogModel.inputModalities]
 /// - `out` → [CatalogModel.outputModalities]
 /// - `limit` → `{context, input, output}`
-/// - `cost` → `{input, output, cache_read, cache_write}`
+/// - `cost` → `{input, output, cache_read, cache_write, tiers}`
 ///
 /// Reasoning option:
 /// - `type` → [CatalogReasoningOption.type] (`effort` | `budget_tokens` | `toggle`)
@@ -40,9 +40,10 @@
 /// - `min` / `max` → [CatalogReasoningOption.min] / [CatalogReasoningOption.max]
 library;
 
+import '../../models/context_price_tier.dart';
 import 'media_price_catalog.dart';
 
-const int kModelCatalogSchemaVersion = 3;
+const int kModelCatalogSchemaVersion = 4;
 
 bool sellsOwnModel(String providerId, String? canonical) {
   final slash = canonical?.indexOf('/') ?? -1;
@@ -239,6 +240,7 @@ class CatalogModel {
     this.costOutput,
     this.costCacheRead,
     this.costCacheWrite,
+    this.costTiers = const [],
   });
 
   final String id;
@@ -263,6 +265,7 @@ class CatalogModel {
   final double? costOutput;
   final double? costCacheRead;
   final double? costCacheWrite;
+  final List<ContextPriceTier> costTiers;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -295,12 +298,15 @@ class CatalogModel {
       if (costInput != null ||
           costOutput != null ||
           costCacheRead != null ||
-          costCacheWrite != null)
+          costCacheWrite != null ||
+          costTiers.isNotEmpty)
         'cost': <String, dynamic>{
           if (costInput != null) 'input': costInput,
           if (costOutput != null) 'output': costOutput,
           if (costCacheRead != null) 'cache_read': costCacheRead,
           if (costCacheWrite != null) 'cache_write': costCacheWrite,
+          if (costTiers.isNotEmpty)
+            'tiers': [for (final tier in costTiers) tier.toJson()],
         },
     };
   }
@@ -336,6 +342,7 @@ class CatalogModel {
       costOutput: _readDouble(cost['output']),
       costCacheRead: _readDouble(cost['cache_read']),
       costCacheWrite: _readDouble(cost['cache_write']),
+      costTiers: ContextPriceTier.parseList(cost['tiers']),
     );
   }
 }

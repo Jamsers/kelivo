@@ -1,3 +1,15 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/services/subagent/delegation.dart';
+import '../../../core/models/usage_event.dart';
+import '../../chat/widgets/context_number_setting.dart';
+import '../../home/utils/model_display_helper.dart';
+import '../../media/widgets/creation_controls.dart';
+import '../../subagent/subagent_avatar.dart';
+import '../../../shared/widgets/ios_settings_rows.dart';
+import '../../../shared/widgets/plain_text_input.dart';
+import '../../../shared/widgets/ios_checkbox.dart';
 import '../../home/widgets/model_icon.dart';
 import '../../../desktop/widgets/desktop_adaptive_panes.dart';
 import 'dart:async';
@@ -83,6 +95,7 @@ part 'assistant_settings_edit_prompt_tab.dart';
 part 'assistant_settings_edit_memory_tab.dart';
 part 'assistant_settings_edit_memory_tab_legacy.dart';
 part 'assistant_settings_edit_local_tools_tab.dart';
+part 'assistant_settings_delegation_tab.dart';
 part 'assistant_settings_edit_mcp_tab.dart';
 part 'assistant_settings_edit_quick_phrase_tab.dart';
 part 'assistant_settings_edit_custom_request_tab.dart';
@@ -145,6 +158,12 @@ List<_AssistantEditTabSpec> _assistantEditTabSpecs(
       label: l10n.assistantEditPageMcpTab,
       icon: Lucide.Terminal,
       child: _McpTab(assistantId: assistantId),
+    ),
+    _AssistantEditTabSpec(
+      id: assistantEditTabDelegation,
+      label: l10n.subagentDelegation,
+      icon: LucideIcons.gitBranch,
+      child: _DelegationTab(assistantId: assistantId),
     ),
     _AssistantEditTabSpec(
       id: assistantEditTabQuickPhrase,
@@ -936,13 +955,11 @@ class _SegTabBarState extends State<_SegTabBar> {
           builder: (context, constraints) {
             final double availWidth = constraints.maxWidth;
             final double innerAvailWidth = availWidth - innerPadding * 2;
-            final double segWidth = math.max(
+            final double segmentMinWidth = math.max(
               minSegWidth,
               (innerAvailWidth - gap * (widget.tabs.length - 1)) /
                   widget.tabs.length,
             );
-            final double rowWidth =
-                segWidth * widget.tabs.length + gap * (widget.tabs.length - 1);
 
             final Color shellBg = context.appColors.surfaceCard; // 白底胶囊，无边框阴影
 
@@ -950,9 +967,8 @@ class _SegTabBarState extends State<_SegTabBar> {
             for (int index = 0; index < widget.tabs.length; index++) {
               final bool selected = selectedIndex == index;
               children.add(
-                SizedBox(
-                  width: segWidth,
-                  height: double.infinity,
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: segmentMinWidth),
                   child: _TactileRow(
                     onTap: () => widget.controller.animateTo(index),
                     builder: (pressed) {
@@ -996,7 +1012,6 @@ class _SegTabBarState extends State<_SegTabBar> {
                               return Text(
                                 widget.tabs[index],
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: color ?? baseTextColor,
                                   fontWeight: AppFontWeights.medium,
@@ -1035,14 +1050,9 @@ class _SegTabBarState extends State<_SegTabBar> {
                         controller: _scroll,
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: innerAvailWidth,
-                          ),
-                          child: SizedBox(
-                            width: rowWidth,
-                            child: Row(children: children),
-                          ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children,
                         ),
                       ),
                       if (_showStartFade)
@@ -1302,96 +1312,101 @@ Widget _iosNavRow(
   String? subtitle,
   String? tip,
   String? detailText,
-  Widget? accessory,
   VoidCallback? onTap,
 }) {
   final cs = Theme.of(context).colorScheme;
   final interactive = onTap != null;
   return Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-    child: Row(
-      children: [
-        Expanded(
-          child: _TactileRow(
-            onTap: onTap,
-            haptics: true,
-            builder: (pressed) {
-              final baseColor = cs.onSurface.withValues(alpha: 0.9);
-              return _AnimatedPressColor(
-                pressed: pressed,
-                base: baseColor,
-                builder: (c) {
-                  return Row(
-                    children: [
-                      SizedBox(
-                        width: 36,
-                        child: Icon(icon, size: 20, color: c),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: subtitle == null
-                            ? Text(
-                                label,
-                                style: TextStyle(fontSize: 15, color: c),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    label,
-                                    style: TextStyle(fontSize: 15, color: c),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    subtitle,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: cs.onSurface.withValues(
-                                        alpha: 0.6,
+    child: LayoutBuilder(
+      builder: (context, bounds) => Row(
+        children: [
+          Expanded(
+            child: _TactileRow(
+              onTap: onTap,
+              haptics: true,
+              builder: (pressed) {
+                final baseColor = cs.onSurface.withValues(alpha: 0.9);
+                return _AnimatedPressColor(
+                  pressed: pressed,
+                  base: baseColor,
+                  builder: (c) {
+                    return Row(
+                      children: [
+                        SizedBox(
+                          width: 36,
+                          child: Icon(icon, size: 20, color: c),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: subtitle == null
+                              ? Text(
+                                  label,
+                                  style: TextStyle(fontSize: 15, color: c),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      label,
+                                      style: TextStyle(fontSize: 15, color: c),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subtitle,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: cs.onSurface.withValues(
+                                          alpha: 0.6,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          if (tip != null) TipIcon(message: tip),
+          GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (detailText != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: bounds.maxWidth * .45,
                       ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
-        ),
-        if (tip != null) TipIcon(message: tip),
-        GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (detailText != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    detailText,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: cs.onSurface.withValues(alpha: 0.6),
+                      child: Text(
+                        detailText,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurface.withValues(alpha: 0.6),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              if (accessory != null) accessory,
-              if (interactive)
-                Icon(Lucide.ChevronRight, size: 16, color: cs.onSurface),
-            ],
+                if (interactive)
+                  Icon(Lucide.ChevronRight, size: 16, color: cs.onSurface),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -1574,6 +1589,7 @@ enum _AssistantDesktopMenu {
   prompts,
   memory,
   localTools,
+  delegation,
   skills,
   mcp,
   quick,
@@ -1700,6 +1716,8 @@ class _DesktopAssistantDialogShellState
                     return _PromptTab(assistantId: widget.assistantId);
                   case _AssistantDesktopMenu.memory:
                     return _MemoryTab(assistantId: widget.assistantId);
+                  case _AssistantDesktopMenu.delegation:
+                    return _DelegationTab(assistantId: widget.assistantId);
                   case _AssistantDesktopMenu.localTools:
                     return _LocalToolsTab(assistantId: widget.assistantId);
                   case _AssistantDesktopMenu.skills:
@@ -1748,6 +1766,7 @@ class _DesktopAssistantMenuState extends State<_DesktopAssistantMenu> {
       (_AssistantDesktopMenu.localTools, l10n.assistantEditPageLocalToolsTab),
       (_AssistantDesktopMenu.skills, l10n.skillsTab),
       (_AssistantDesktopMenu.mcp, l10n.assistantEditPageMcpTab),
+      (_AssistantDesktopMenu.delegation, l10n.subagentDelegation),
       (_AssistantDesktopMenu.quick, l10n.assistantEditPageQuickPhraseTab),
       (_AssistantDesktopMenu.custom, l10n.assistantEditPageCustomTab),
       (_AssistantDesktopMenu.regex, l10n.assistantEditPageRegexTab),

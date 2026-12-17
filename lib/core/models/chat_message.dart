@@ -163,6 +163,10 @@ class ChatMessage extends HiveObject {
   /// Latest API request only; the scalar token fields contain the whole turn.
   final TokenUsage? finishUsage;
 
+  /// Per-request counts for replies with tool rounds. A total cannot determine
+  /// which context price applied to each request.
+  final List<TokenUsage> requestUsages;
+
   /// Model requests dispatched for this reply. Older messages have no count.
   final int? requestCount;
 
@@ -203,6 +207,7 @@ class ChatMessage extends HiveObject {
     this.reasoningTokens,
     this.cacheWriteTokens,
     this.finishUsage,
+    this.requestUsages = const [],
     this.requestCount,
   }) : quotes = List.unmodifiable(quotes),
        _parts = parts is MessagePartSnapshot
@@ -365,6 +370,7 @@ class ChatMessage extends HiveObject {
     int? reasoningTokens,
     int? cacheWriteTokens,
     TokenUsage? finishUsage,
+    List<TokenUsage>? requestUsages,
     bool clearFinishUsage = false,
     int? requestCount,
   }) {
@@ -404,6 +410,7 @@ class ChatMessage extends HiveObject {
         reasoningTokens: reasoningTokens ?? this.reasoningTokens,
         cacheWriteTokens: cacheWriteTokens ?? this.cacheWriteTokens,
         finishUsage: clearFinishUsage ? null : finishUsage ?? this.finishUsage,
+        requestUsages: requestUsages ?? this.requestUsages,
         requestCount: requestCount ?? this.requestCount,
       )
       .._storageOrder = (id == null || id == this.id) ? _storageOrder : null
@@ -450,6 +457,8 @@ class ChatMessage extends HiveObject {
       'reasoningTokens': reasoningTokens,
       'cacheWriteTokens': cacheWriteTokens,
       if (finishUsage != null) 'finishUsage': finishUsage!.toJson(),
+      if (requestUsages.isNotEmpty)
+        'requestUsages': [for (final usage in requestUsages) usage.toJson()],
       if (requestCount != null) 'requestCount': requestCount,
     };
   }
@@ -510,6 +519,7 @@ class ChatMessage extends HiveObject {
       reasoningTokens: json['reasoningTokens'] as int?,
       cacheWriteTokens: json['cacheWriteTokens'] as int?,
       requestCount: json['requestCount'] as int?,
+      requestUsages: TokenUsage.decodeList(json['requestUsages']),
       finishUsage: json['finishUsage'] is Map
           ? TokenUsage.fromJson(
               Map<String, dynamic>.from(json['finishUsage'] as Map),

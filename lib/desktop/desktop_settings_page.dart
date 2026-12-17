@@ -256,6 +256,7 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
           DesktopSettingsPane.mcp => _SettingsMenuItem.mcp,
           DesktopSettingsPane.providers => _SettingsMenuItem.providers,
           DesktopSettingsPane.defaultModel => _SettingsMenuItem.defaultModel,
+          DesktopSettingsPane.voice => _SettingsMenuItem.tts,
         };
         _selectMenuItem(menu, providerKey: providerKey);
         if (menu == _SettingsMenuItem.providers) _providerNavigation++;
@@ -357,8 +358,11 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
                         key: ValueKey('search'),
                       );
                     case _SettingsMenuItem.toolSchemas:
-                      return const DesktopToolSchemasPane(
-                        key: ValueKey('toolSchemas'),
+                      return DesktopToolSchemasPane(
+                        key: ValueKey(('toolSchemas', _searchNavigation)),
+                        initialToolName: _searchTarget?.targetLabel == null
+                            ? null
+                            : _searchTarget?.id,
                       );
                     case _SettingsMenuItem.mcp:
                       return const DesktopMcpPane(key: ValueKey('mcp'));

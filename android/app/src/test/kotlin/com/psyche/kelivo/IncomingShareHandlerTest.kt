@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.StandardMethodCodec
@@ -75,6 +76,49 @@ class IncomingShareHandlerTest {
             assertEquals(0, payload.getInt("failedFiles"))
             val file = payload.getJSONArray("files").getJSONObject(0)
             assertEquals("original bytes", File(file.getString("path")).readText())
+        }
+    }
+
+    @Test fun onlyLiveSingleImagesFromTheSelectedKeyboardAreEligible() {
+        val ime = "test.keyboard"
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD, "$ime/.Ime")
+        shadowOf(context.packageManager).addOrUpdateProvider(ProviderInfo().apply {
+            authority = "share.test"
+            packageName = ime
+            name = "$ime.Stickers"
+        })
+        val messenger = Messenger()
+        val handler = IncomingShareHandler(context, messenger)
+        fun image() = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uri("one"))
+        fun eligible(intent: Intent, live: Boolean = true, caller: String? = null): Boolean {
+            messenger.events.clear()
+            assertTrue(handler.receive(intent, liveSend = live, callerPackage = caller))
+            val share = (messenger.call("getPendingShares") as List<*>).single() as Map<*, *>
+            if (share["keyboardImage"] == true) assertEquals("shareStarted", messenger.events.first())
+            if (!live || intent.action != Intent.ACTION_SEND) assertFalse("shareStarted" in messenger.events)
+            messenger.call("acknowledgeShares", listOf(share["id"]))
+            return share["keyboardImage"] == true
+        }
+        try {
+            assertTrue(eligible(image()))
+            assertFalse(eligible(image(), live = false))
+            assertFalse(eligible(image(), caller = "test.gallery"))
+            assertFalse(eligible(image().putExtra(Intent.EXTRA_TEXT, "caption")))
+            assertFalse(eligible(share(uri("one"))))
+            assertFalse(eligible(Intent(Intent.ACTION_VIEW, uri("one"))))
+            assertFalse(eligible(image().apply { clipData = ClipData.newRawUri("other", uri("two")) }))
+            provider.mime = "application/pdf"
+            assertFalse(eligible(image()))
+            provider.mime = "image/gif"
+            provider.onGetType = {
+                Settings.Secure.putString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD, "other.ime/.Ime")
+            }
+            assertTrue(eligible(image()))
+            provider.onGetType = null
+            assertFalse(eligible(image().putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://other.ime"))))
+            assertTrue(eligible(image(), caller = "other.ime"))
+        } finally {
+            handler.dispose()
         }
     }
 
@@ -208,10 +252,15 @@ class IncomingShareHandlerTest {
 
     private class SourceProvider(private val source: File) : ContentProvider() {
         var name = "photo.png"
+        var mime = "image/png"
+        var onGetType: (() -> Unit)? = null
         var reportedSize: Long? = source.length()
         var openCount = 0
         override fun onCreate() = true
-        override fun getType(uri: Uri) = "image/png"
+        override fun getType(uri: Uri): String {
+            onGetType?.invoke()
+            return mime
+        }
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor =
             MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(name, reportedSize)) }
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

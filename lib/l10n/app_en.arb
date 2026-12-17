@@ -1892,6 +1892,9 @@
   "defaultModelPageChatModelSubtitle": "Global default chat model",
   "defaultModelPageTitleModelTitle": "Title Summary Model",
   "defaultModelPageTitleModelSubtitle": "Summarizes conversation titles using the current chat model by default, or a selected model. Creation also uses it to name topics automatically.",
+  "titleModelAutoTiming": "When to generate titles",
+  "titleModelAfterFirstMessage": "After first message",
+  "titleModelAfterFirstReply": "After first reply",
   "titleModelThinkingTitle": "Enable Thinking",
   "defaultModelPageSummaryModelTitle": "Summary Model",
   "defaultModelPageSummaryModelSubtitle": "Used for generating conversation summaries; prefer fast and cheap models",
@@ -2242,11 +2245,43 @@
   "modelSpecFormLimitsPricingSection": "Limits & pricing",
   "modelSpecFormContextWindow": "Context window",
   "modelSpecFormMaxOutput": "Max output",
-  "modelSpecFormPricingSection": "Pricing / 1M",
+  "modelSpecFormPricingSection": "Pricing",
+  "modelSpecFormPerRequestHint": "Each model request costs the same. A reply that uses tools may require several requests.",
+  "@modelSpecFormPerRequestHint": {
+    "description": "Help below per-request pricing in the model editor. The fixed price applies to each call to the model, including follow-up requests after tool results."
+  },
   "modelSpecFormPricingInput": "Input",
   "modelSpecFormPricingOutput": "Output",
   "modelSpecFormPricingCacheRead": "Cache read",
   "modelSpecFormPricingCacheWrite": "Cache write",
+  "modelSpecFormAddPriceTier": "Add pricing tier",
+  "@modelSpecFormAddPriceTier": {
+    "description": "Action below the model editor's base token prices. Adds another set of rates for requests with longer inputs."
+  },
+  "modelSpecFormRemovePriceTier": "Remove pricing tier",
+  "@modelSpecFormRemovePriceTier": {
+    "description": "Tooltip and accessible label on the model editor button that removes one long-context pricing tier."
+  },
+  "modelSpecFormTierThreshold": "Input over (tokens)",
+  "@modelSpecFormTierThreshold": {
+    "description": "Model editor field for the exclusive lower bound of a pricing tier, measured in input tokens per request."
+  },
+  "modelSpecFormTierHint": "Each request uses the prices for the highest threshold it exceeds. Input includes cache reads and writes. Leave cache prices blank to estimate them from this tier’s input price.",
+  "@modelSpecFormTierHint": {
+    "description": "Help below the model editor pricing tiers. A single tier applies to all tokens of each request. Only the two cache prices are optional within a tier."
+  },
+  "modelSpecFormInvalidPriceTier": "Use a different positive whole number for each threshold. Enter non-negative input and output prices for every tier, including the base price.",
+  "@modelSpecFormInvalidPriceTier": {
+    "description": "Validation message in the model editor when a threshold is invalid or repeated, a required price is missing, or a tier price is invalid."
+  },
+  "tokenUsagePriceTier": "Pricing tier",
+  "@tokenUsagePriceTier": {
+    "description": "Label for the applicable context-length price tier in token usage details and in the model editor. A reply with several requests can use more than one tier."
+  },
+  "tokenUsageBaseTier": "Base",
+  "@tokenUsageBaseTier": {
+    "description": "Name of the lowest pricing tier in the token usage details for a model with context-length tiers."
+  },
   "modelSpecFormCurrency": "Currency",
   "modelSpecFormAdvancedSection": "Request",
   "modelSelectSheetDesktopSearchHint": "Search model name, ID or provider…",
@@ -2277,6 +2312,166 @@
   "providerDetailPageProviderDeletedSnackbar": "Provider deleted",
   "providerDetailPageConfigTab": "Config",
   "providerDetailPageModelsTab": "Models",
+  "providerDetailWebsite": "Website",
+  "@providerDetailWebsite": {
+    "description": "Provider details. Link to the provider website in the sponsor card."
+  },
+  "providerDetailBuy": "Buy",
+  "@providerDetailBuy": {
+    "description": "Provider details. Link to the sponsor’s purchase page."
+  },
+  "providerDetailEditName": "Edit name",
+  "@providerDetailEditName": {
+    "description": "Provider details. Accessibility label for editing the provider name in place."
+  },
+  "providerDetailChangeAvatar": "Change icon",
+  "@providerDetailChangeAvatar": {
+    "description": "Provider details. Accessibility label for choosing a new provider avatar."
+  },
+  "providerDetailEnabled": "Enabled",
+  "@providerDetailEnabled": {
+    "description": "Provider details. Status under the provider name when enabled."
+  },
+  "providerDetailDisabled": "Disabled",
+  "@providerDetailDisabled": {
+    "description": "Provider details. Status under the provider name when disabled."
+  },
+  "providerDetailBalanceOff": "Off",
+  "@providerDetailBalanceOff": {
+    "description": "Provider details. Value on the account balance row when balance queries are disabled."
+  },
+  "providerDetailBalanceFailed": "Query failed",
+  "@providerDetailBalanceFailed": {
+    "description": "Provider details. Short error replacing the account balance after a failed query."
+  },
+  "providerDetailConnection": "Connection",
+  "@providerDetailConnection": {
+    "description": "Provider details. Heading above the API credentials, base URL and path."
+  },
+  "providerDetailInterface": "API",
+  "@providerDetailInterface": {
+    "description": "Provider details. Section heading for the provider protocol and API options."
+  },
+  "providerDetailResponsesTitle": "Response API",
+  "@providerDetailResponsesTitle": {
+    "description": "Title of the OpenAI Response API switch on the mobile provider detail page. The separate subtitle gives the endpoint. Keep the API name in English."
+  },
+  "providerDetailResponsesHint": "Send requests to /responses",
+  "@providerDetailResponsesHint": {
+    "description": "Provider details. Subtitle of the Response API toggle. Keep the endpoint literal."
+  },
+  "providerDetailCacheKeyHint": "Include prompt_cache_key if supported",
+  "@providerDetailCacheKeyHint": {
+    "description": "Provider details. Short subtitle of the conversation cache key switch. Preserve prompt_cache_key."
+  },
+  "providerDetailVertexHint": "Use a region, project ID and service account JSON",
+  "@providerDetailVertexHint": {
+    "description": "Provider details. Subtitle of the Vertex AI authentication switch."
+  },
+  "providerDetailClaudeCacheHint": "Include cache_control for Claude requests",
+  "@providerDetailClaudeCacheHint": {
+    "description": "Provider details. Subtitle of the Claude prompt caching switch. Preserve cache_control."
+  },
+  "providerDetailMultiKeyHint": "Rotate keys using the load balancing strategy",
+  "@providerDetailMultiKeyHint": {
+    "description": "Provider details. Subtitle explaining how multiple API keys are used."
+  },
+  "providerDetailMoreHint": "Context window, request budget, proxy, custom requests and pricing",
+  "@providerDetailMoreHint": {
+    "description": "Provider details. Subtitle summarizing settings behind More."
+  },
+  "providerDetailTestHeading": "Connection test",
+  "@providerDetailTestHeading": {
+    "description": "Provider details. Section heading for the inline connection test."
+  },
+  "providerDetailUntested": "Not tested yet",
+  "@providerDetailUntested": {
+    "description": "Provider details. Title before the first connection test."
+  },
+  "providerDetailTestHint": "Send a minimal request to check the key and URL",
+  "@providerDetailTestHint": {
+    "description": "Provider details. Subtitle explaining the connection test."
+  },
+  "providerDetailAwaiting": "Waiting for the provider",
+  "@providerDetailAwaiting": {
+    "description": "Provider details. Subtitle while a connection test is in progress."
+  },
+  "providerDetailTestFailed": "Test failed",
+  "@providerDetailTestFailed": {
+    "description": "Provider details. Title of a failed connection test on mobile and desktop."
+  },
+  "providerDetailModified": "Configuration changed",
+  "@providerDetailModified": {
+    "description": "Provider details. Title replacing a previous result after editing the connection or API options."
+  },
+  "providerDetailRetestHint": "Changes haven’t been tested yet",
+  "@providerDetailRetestHint": {
+    "description": "Provider details. Subtitle explaining that the previous result is out of date."
+  },
+  "providerDetailTestModel": "Test model",
+  "@providerDetailTestModel": {
+    "description": "Provider details. Row for selecting the model used in the connection test."
+  },
+  "providerDetailRequestDetails": "Request details",
+  "@providerDetailRequestDetails": {
+    "description": "Provider details. Expand or collapse the failed connection test request and response."
+  },
+  "providerDetailResponse": "Response",
+  "@providerDetailResponse": {
+    "description": "Provider details. Heading above the response or error in the failed connection test details."
+  },
+  "providerDetailSearch": "Search models",
+  "@providerDetailSearch": {
+    "description": "Provider details. Placeholder for the mobile provider model ID filter."
+  },
+  "providerDetailMatches": "{count} matches",
+  "@providerDetailMatches": {
+    "description": "Provider details. Number of models matching the current filter. count is the number of matches.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "providerDetailNoMatch": "No model IDs contain “{query}”",
+  "@providerDetailNoMatch": {
+    "description": "Provider details. Empty result in model search. query is the entered filter.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailEmptyHint": "Fetch available models from {provider} or enter a model ID manually.",
+  "@providerDetailEmptyHint": {
+    "description": "Provider details. Empty model list. provider is the display name of this provider.",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailManualAdd": "Add manually",
+  "@providerDetailManualAdd": {
+    "description": "Provider details. Secondary action on an empty model list to enter a model ID."
+  },
+  "providerDetailStream": "Stream",
+  "@providerDetailStream": {
+    "description": "Provider details. Short label for the switch to use streaming in batch model tests."
+  },
+  "providerDetailRemoved": "Removed {model}",
+  "@providerDetailRemoved": {
+    "description": "Provider details. Desktop undo notification for a single removed model. model is the model ID.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailRestored": "Restored",
+  "@providerDetailRestored": {
+    "description": "Provider details. Confirmation after undoing a model removal."
+  },
   "providerDetailPageMore": "More",
   "providerDetailPageCustomRequestTitle": "Custom Request",
   "providerDetailPageCustomRequestDescription": "Applies to every model from this provider. Model settings override these values; these values override assistant settings.",
@@ -2286,6 +2481,7 @@
   "providerDetailPageNameLabel": "Name",
   "providerDetailPageApiKeyHint": "Leave empty to use default",
   "providerSponsorSeanAiDescription": "Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.",
+  "providerSponsorLaysoAiDescription": "Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.",
   "providerSponsorX6AiDescription": "One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Plans start at just $5 a month, about 1 RMB a day. Clients for Windows, Mac, Android, iPhone, and HarmonyOS — zero setup, works out of the box, beginner-friendly. Sign up and get 20% off your first top-up.",
   "providerSponsorMumuApiDescription": "Mumu API offers direct, stable access to genuine GPT, Claude, Gemini, and other leading models, with transparent 1:1 credit conversion and no conversation storage.\nEnter kelivo to claim exclusive limited-time credits!",
   "providerSponsorXinyunDescription": "芯云 self-hosts models for AI emotional companionship. Its most empathetic model, deepseek v3.2-wj, outperforms Gemini at emotional companionship.",
@@ -3265,6 +3461,10 @@
   "ttsServicesFieldModelLabel": "Model",
   "ttsServicesFieldVoiceLabel": "Voice",
   "ttsServicesDeepSeekVoice": "{voiceId, select, stella{Stella (female)} tide{Tide (male)} other{{voiceId}}}",
+  "ttsServicesVolcengineApiKeyLabel": "Doubao Speech API Key",
+  "ttsServicesVolcengineVoice": "{voice, select, tuanzi{Tuanzi} xiaotian{Xiaotian} yunzhou{Yunzhou} marcus{Marcus} vivi{Vivi} xiaohe{Xiaohe} other{Custom}}",
+  "ttsServicesBaseUrlInvalid": "Enter an HTTP or HTTPS base URL without credentials or a fragment.",
+  "ttsServicesVoiceIdInvalid": "Enter a valid voice ID for the selected model.",
   "ttsServicesFieldVoiceIdLabel": "Voice ID",
   "ttsServicesFieldEmotionLabel": "Emotion",
   "ttsServicesFieldSpeedLabel": "Speed",
@@ -7210,6 +7410,10 @@
   "browserAgentDescription": "Send a task in chat to let AI use the browser. Allowing it to continue only removes the pause; it does not send a message or start a task.",
   "browserOpenExternal": "Open in default browser",
   "browserCopyLink": "Copy link",
+  "browserCopyImageAddress": "Copy image address",
+  "@browserCopyImageAddress": {
+    "description": "Android browser image long-press menu action that copies the image source URL to the clipboard."
+  },
   "browserLinkCopied": "Link copied",
   "browserUnsupported": "The embedded browser is not available on this platform.",
   "browserStorageUnsupported": "This workspace app requires Android System WebView or Microsoft Edge WebView2 Runtime version 152 or later. Update the browser engine and try again.",
@@ -7926,7 +8130,7 @@
   "contextTaskFailed": "Compression didn’t finish",
   "wsDeniedSkillsReadonly": "Skills folder is read-only.",
   "compressTaskMerging": "Merging summaries",
-  "toolPermissionFullAccessDesc": "Lets this conversation access files on this device, run commands, and use enabled online tools without asking each time.",
+  "toolPermissionFullAccessDesc": "Lets this conversation access device files, run commands, use enabled online tools, and change settings through enabled app control without asking each time.",
   "compressStaleSnack": "The chat changed before compression finished, so this result wasn’t used. Compress again if you still want to.",
   "@contextDetailKeptCount": {
     "placeholders": {
@@ -7957,7 +8161,7 @@
   "contextOriginalMessages": "View original messages",
   "storageSpaceDeleteImagesConfirmMessage": "Delete {count} images? Related chat images, tool screenshots, and conversation copies will no longer be available. Avatars and backgrounds in use will be kept.",
   "chatInputBarQueuedAfterCompress": "Sends after compression",
-  "toolPermissionFullAccessDescMobile": "Lets this conversation run tools automatically inside the sandbox and authorized folders, without asking each time.",
+  "toolPermissionFullAccessDescMobile": "Lets this conversation use sandbox and authorized-folder tools and change settings through enabled app control without asking each time.",
   "@compressUsageOriginal": {
     "placeholders": {
       "value": {
@@ -12639,6 +12843,15 @@
   "@defaultModelPageTitleModelSubtitle": {
     "description": "Subtitle of the title-summary model card explaining the current chat model fallback and its use when automatically naming creation topics."
   },
+  "@titleModelAutoTiming": {
+    "description": "Label for the timing selector in the title model settings dialog. It controls when chat titles are generated automatically."
+  },
+  "@titleModelAfterFirstMessage": {
+    "description": "Timing option in the title model settings. Start naming the chat as soon as the first user message with text is sent."
+  },
+  "@titleModelAfterFirstReply": {
+    "description": "Timing option in the title model settings. Wait until the assistant finishes the first reply before naming the chat."
+  },
   "@titleModelThinkingTitle": {
     "description": "Label for a toggle controlling whether thinking/reasoning is enabled for the title-summary model."
   },
@@ -13159,7 +13372,7 @@
     "description": "Text field label for the model's maximum output token count in the limits section."
   },
   "@modelSpecFormPricingSection": {
-    "description": "Field header label 'Pricing / 1M' for the per-million-token pricing inputs."
+    "description": "Heading in the model editor above the choice between token pricing and a fixed price per request."
   },
   "@modelSpecFormPricingInput": {
     "description": "Text field label for the input token price in the pricing section."
@@ -13294,6 +13507,9 @@
   },
   "@providerSponsorSeanAiDescription": {
     "description": "Sean AI's sponsor description at the top of its provider details in Kelivo. The 20 free trials are chat requests. Keep the model brand 入梦 recognizable."
+  },
+  "@providerSponsorLaysoAiDescription": {
+    "description": "Sponsor copy on the LAYSO AI provider detail card. Describes its OpenAI-compatible API, pay-as-you-go pricing below 10% of the official price for select models, signup and referral rewards, and commissions on each referred top-up. Keep the 1🍪 credit amounts and brand names unchanged."
   },
   "@providerSponsorX6AiDescription": {
     "description": "Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration."
@@ -14832,6 +15048,23 @@
         "type": "String"
       }
     }
+  },
+  "@ttsServicesVolcengineApiKeyLabel": {
+    "description": "Label for the API key field in the mobile and desktop Volcengine text-to-speech editor. Doubao Speech is the specific speech service the key must authorize."
+  },
+  "@ttsServicesVolcengineVoice": {
+    "description": "Voice selector in the mobile and desktop Volcengine text-to-speech editor. The voice placeholder is the preset name key. Preserve all select keys, transliterate the Chinese voice names as appropriate, and use the other branch for entering a custom voice ID.",
+    "placeholders": {
+      "voice": {
+        "type": "String"
+      }
+    }
+  },
+  "@ttsServicesBaseUrlInvalid": {
+    "description": "Error shown when the API base URL in the text-to-speech editor is invalid. Credentials are embedded username or password information, and a fragment is the part after a hash sign."
+  },
+  "@ttsServicesVoiceIdInvalid": {
+    "description": "Validation error for an empty, invalid or incompatible custom voice identifier in the text-to-speech editor."
   },
   "@ttsServicesFieldVoiceIdLabel": {
     "description": "Label for the voice ID field, used for providers like MiniMax, xAI and ElevenLabs."
@@ -21872,7 +22105,7 @@
     "description": "Compression status text shown while multiple summaries are being merged."
   },
   "@toolPermissionFullAccessDesc": {
-    "description": "Description of full-access tool permission: lets the conversation access device files, run commands, and use online tools without asking each time."
+    "description": "Description of full access in the conversation permission picker, including settings changes by the enabled app control tool."
   },
   "@compressStaleSnack": {
     "description": "Snackbar shown when chat history changed during compression so the summary was not applied."
@@ -21905,7 +22138,7 @@
     "description": "Input bar hint indicating a queued message will be sent after compression finishes."
   },
   "@toolPermissionFullAccessDescMobile": {
-    "description": "Mobile description of full-access tool permission: runs tools automatically inside the sandbox and authorized folders without asking each time."
+    "description": "Description of full access in the conversation permission picker, including settings changes by the enabled app control tool."
   },
   "@compressTaskAdjustRetry": {
     "description": "Action label to adjust compression options and then retry the task."
@@ -24583,6 +24816,10 @@
   "@creationInvalidImageSize": {
     "description": "Validation message under a custom GPT Image size in Creation when its shape or pixel budget is unsupported."
   },
+  "creationInvalidImageDimensions": "Enter two positive whole numbers for width and height, e.g. 1536×864.",
+  "@creationInvalidImageDimensions": {
+    "description": "Validation message below the custom image size field in Creation for OpenAI-compatible endpoints that accept arbitrary pixel dimensions. Keep the width × height example."
+  },
   "creationExtraHighQuality": "Extra high",
   "@creationExtraHighQuality": {
     "description": "Rendering quality option for GPT Image in Creation, above High and below Max."
@@ -24678,6 +24915,10 @@
   "creationMaxPerRequestHelp": "Larger batches are split into multiple requests and kept in one group.",
   "@creationMaxPerRequestHelp": {
     "description": "Explains automatic batching in the media model options editor."
+  },
+  "creationGeminiCountHelp": "Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.",
+  "@creationGeminiCountHelp": {
+    "description": "Help below the fixed per-request image count in the model editor for Gemini generateContent. Creation is the app's image creation page, where users can still choose the total number of images."
   },
   "creationReferenceLimit": "Reference images",
   "@creationReferenceLimit": {
@@ -26093,6 +26334,10 @@
   "@appUpdateWhatsNew": {
     "description": "Notification action opening notes for the installed version."
   },
+  "appUpdateNotesAction": "What’s new",
+  "@appUpdateNotesAction": {
+    "description": "Short text button beside the installed version in the About header. Opens release notes for this version. Keep it brief and omit the app name and version number."
+  },
   "appUpdateNotes": "What’s new in Kelivo {version}",
   "@appUpdateNotes": {
     "description": "Heading above release notes for the newly installed version.",
@@ -26232,6 +26477,18 @@
       }
     }
   },
+  "tokenUsageConversationCost": "Conversation total",
+  "@tokenUsageConversationCost": {
+    "description": "Row in the token usage details popup for a chat reply. Shows the cumulative estimated cost of all recorded requests for this conversation, including requests after this reply."
+  },
+  "tokenUsagePricedConversationCost": "Conversation total (priced only)",
+  "@tokenUsagePricedConversationCost": {
+    "description": "Alternative row label in token usage details when the conversation cost is a subtotal. Some requests have no price or cannot be converted to the selected display currency."
+  },
+  "tokenUsageShowConversationCost": "Show conversation cost in usage details",
+  "@tokenUsageShowConversationCost": {
+    "description": "Opt-in switch on the Token usage display settings page on mobile and desktop. Shows the conversation cost when opening the token details popup for a reply."
+  },
   "tokenUsageCacheSavings": "Cache savings {amount}",
   "@tokenUsageCacheSavings": {
     "description": "Note below the reply cost. The amount is the formatted net saving compared to uncached input at the same price.",
@@ -26277,6 +26534,14 @@
   "@tokenUsageRequestsHint": {
     "description": "Note below the list of mobile footer options explaining when the request count is available."
   },
+  "tokenUsageEnglishFooter": "Use English for the token usage line",
+  "@tokenUsageEnglishFooter": {
+    "description": "Opt-in switch in mobile and desktop token display settings. Shows the usage metrics below each assistant reply in English regardless of the app language."
+  },
+  "tokenUsageEnglishFooterHint": "Only the usage line below each reply changes. Details still use the app language.",
+  "@tokenUsageEnglishFooterHint": {
+    "description": "Help for the English usage line switch in mobile and desktop settings. The token usage details popup keeps the app language."
+  },
   "tokenUsageMultiRequest": "Replies with multiple requests",
   "@tokenUsageMultiRequest": {
     "description": "Mobile token display settings section for the scope of multi-request replies."
@@ -26307,11 +26572,11 @@
   },
   "mediaPricingRate": "Unit price",
   "@mediaPricingRate": {
-    "description": "Amount paid per selected billing unit in the image or video model editor."
+    "description": "Numeric field in the model editor for the price of one request or one selected media billing unit."
   },
   "mediaPricingRequest": "Per request",
   "@mediaPricingRequest": {
-    "description": "Media billing unit. One successful upstream generation request, including one that returns multiple outputs."
+    "description": "Billing unit in the model editor for one upstream model request, even when it generates multiple outputs. Keep the label short for a two-option selector."
   },
   "mediaPricingImage": "Per image",
   "@mediaPricingImage": {
@@ -26331,7 +26596,7 @@
   },
   "mediaPricingTokens": "Per 1M tokens",
   "@mediaPricingTokens": {
-    "description": "Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates."
+    "description": "Billing unit in the model editor for one million tokens, with separate input and output rates. Keep the label short for a two-option selector."
   },
   "mediaPricingRefresh": "Refresh reference price",
   "@mediaPricingRefresh": {
@@ -26613,5 +26878,408 @@
   "compressionBackgroundAndTools": "Background and tools",
   "@compressionBackgroundAndTools": {
     "description": "Expandable section in manual compression for optional reference sources, tool references and world book matching in this conversation."
+  },
+  "displaySettingsPageModelSelectorTitle": "Model Selector",
+  "@displaySettingsPageModelSelectorTitle": {
+    "description": "Row in mobile Display Settings and page title for configuring the mobile chat model selector layout and provider index."
+  },
+  "displaySettingsPageModelSelectorTwoLineTitle": "Two-Line Model Rows",
+  "@displaySettingsPageModelSelectorTwoLineTitle": {
+    "description": "Switch label in mobile Model Selector settings that puts the model name on the first line and capability badges on the second line."
+  },
+  "displaySettingsPageModelSelectorTwoLineSubtitle": "Show the model name on top and capability badges below. Helpful for long relay model IDs and multimodal models.",
+  "@displaySettingsPageModelSelectorTwoLineSubtitle": {
+    "description": "Explanation under the Two-Line Model Rows switch in mobile Model Selector settings."
+  },
+  "displaySettingsPageModelSelectorRightRailTitle": "Right-Side Provider Index",
+  "@displaySettingsPageModelSelectorRightRailTitle": {
+    "description": "Switch label in mobile Model Selector settings that replaces the bottom provider dock with a scrubbable right-edge index rail."
+  },
+  "displaySettingsPageModelSelectorRightRailSubtitle": "Slide up or down to jump to a group. Hold a provider icon still to open its model list.",
+  "@displaySettingsPageModelSelectorRightRailSubtitle": {
+    "description": "Gesture instructions below the Right-Side Provider Index switch in mobile Model Selector settings. Sliding navigates between groups; a stationary long press on a provider opens the Models tab of its details page."
+  },
+  "displaySettingsPageModelSelectorAutoExpandTitle": "Expand Groups on Tap",
+  "@displaySettingsPageModelSelectorAutoExpandTitle": {
+    "description": "Opt-in switch in mobile Model Selector settings. Only a confirmed tap on a right-side provider index entry temporarily expands that group. Dragging the index preserves folded groups."
+  },
+  "displaySettingsPageModelSelectorAutoExpandSubtitle": "Tap the right-side index to expand a group. Sliding keeps groups folded.",
+  "@displaySettingsPageModelSelectorAutoExpandSubtitle": {
+    "description": "Explanation beneath Expand Groups on Tap in mobile Model Selector settings. Distinguishes tapping a provider index entry from sliding across entries."
+  },
+  "modelSelectSheetRailModelCount": "{count, plural, one{1 model} other{{count} models}}",
+  "@modelSelectSheetRailModelCount": {
+    "description": "Model count shown inside the floating preview bubble while scrubbing the right-side provider index rail in the mobile model selector. {count} is the number of models in that group.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "modelSelectSheetRailExpandedBadge": "Expanded",
+  "@modelSelectSheetRailExpandedBadge": {
+    "description": "Short status pill shown inside the floating preview bubble when jumping to a previously collapsed provider auto-expands it."
+  },
+  "modelSelectSheetRailSemanticsLabel": "Provider quick index",
+  "@modelSelectSheetRailSemanticsLabel": {
+    "description": "Accessibility label for the vertical right-side provider quick-jump rail in the mobile model selector."
+  },
+  "appControlTitle": "App control",
+  "@appControlTitle": {
+    "description": "Name of the per-assistant local tool that operates Kelivo itself."
+  },
+  "appControlSubtitle": "Let this assistant manage Kelivo settings and look up app capabilities.",
+  "@appControlSubtitle": {
+    "description": "Subtitle of the App control switch in assistant settings."
+  },
+  "appControlEnableAction": "Enable",
+  "@appControlEnableAction": {
+    "description": "Primary button in the first-use app control dialog or sheet. Enables app control for this assistant."
+  },
+  "appControlEnableTitle": "Enable app control",
+  "@appControlEnableTitle": {
+    "description": "Title of the one-time explanation before enabling the local tool."
+  },
+  "appControlEnableIntro": "{name} will be able to view and change Kelivo settings.",
+  "@appControlEnableIntro": {
+    "description": "Introduction in the app control opt-in sheet or dialog. The name is the assistant being configured.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "appControlDirectTitle": "Runs directly",
+  "@appControlDirectTitle": {
+    "description": "Heading for ordinary actions in the app control introduction."
+  },
+  "appControlDirectBody": "Read logs and settings, add providers, and edit prompts or world books. Reversible changes have an Undo button.",
+  "@appControlDirectBody": {
+    "description": "Explains reads and reversible configuration changes in the app control introduction."
+  },
+  "appControlAskTitle": "Asks first",
+  "@appControlAskTitle": {
+    "description": "Heading for actions that require approval under the default permission mode."
+  },
+  "appControlAskBody": "Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.",
+  "@appControlAskBody": {
+    "description": "Lists actions that normally ask for approval, including increases to shared subtask limits, in the app control introduction."
+  },
+  "appControlLimitsTitle": "Outside its permissions",
+  "@appControlLimitsTitle": {
+    "description": "Heading for unavailable app control operations."
+  },
+  "appControlLimitsBody": "Reading saved credentials, granting tool access, and backing up or restoring the app are unavailable.",
+  "@appControlLimitsBody": {
+    "description": "Explains restrictions in the app control introduction."
+  },
+  "appControlWebNotice": "This assistant can also read web content. A page could influence the changes it requests.",
+  "@appControlWebNotice": {
+    "description": "Contextual note when the assistant also has web search or browser access."
+  },
+  "appControlReadGroup": "Lookups",
+  "@appControlReadGroup": {
+    "description": "Title of adjacent read-only app control steps folded into a single timeline row."
+  },
+  "appControlFillKey": "Enter API key",
+  "@appControlFillKey": {
+    "description": "Button on an added provider opening its settings to enter a missing API key."
+  },
+  "appControlUndoChanged": "The object or its references have changed since this step.",
+  "@appControlUndoChanged": {
+    "description": "Snackbar when undo would overwrite newer settings."
+  },
+  "appControlUndoUnavailable": "This step can no longer be undone here.",
+  "@appControlUndoUnavailable": {
+    "description": "Snackbar for an unavailable, foreign-device or invalid undo receipt."
+  },
+  "appControlImpact": "Impact",
+  "@appControlImpact": {
+    "description": "Label above app-generated consequences on approval cards."
+  },
+  "appControlEffect": "{kind, select, credential{The previous credential will be lost.} endpoint{Saved credentials may be sent to the new endpoint.} localCommand{Connecting starts this process on your device.} schedule{This task can run and use model credits while you are away.} bulk{Multiple existing entries will be updated.} delete{Deletion cannot be undone.} overwrite{Existing file contents will be replaced.} currentConversation{This conversation is using the provider.} selected{The current selection will change.} other{{kind}}}",
+  "@appControlEffect": {
+    "description": "Localized consequence of an app control operation. kind selects a specific effect or carries a reference name.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "appControlConversationReferences": "{count, plural, one {One conversation will switch back to its assistant’s model.} other {{count} conversations will switch back to their assistants’ models.}}",
+  "@appControlConversationReferences": {
+    "description": "Impact shown on the app control card before removing or disabling a provider or model. count is the number of conversations whose explicit model selection will be cleared.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appControlModelReference": "The {slot} model selection will be cleared.",
+  "@appControlModelReference": {
+    "description": "App control approval impact for a model selection. slot is its localized name.",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "appControlAction": "{action, select, list{List} show{View} help{Look up} add{Add} set{Update} remove{Delete} enable{Enable} disable{Disable} fetch{Fetch} clear{Clear} open{Open} assign{Assign} choose{Select} import{Import} export{Export} other{View}} {object} {target}",
+  "@appControlAction": {
+    "description": "Locally generated title of an app control timeline or approval step. action is a command verb, object is the localized resource, target is its name.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "object": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "appControlFailed": "Not executed",
+  "@appControlFailed": {
+    "description": "Status on a failed app control step."
+  },
+  "appControlKeyState": "{state, select, set{Set} other{Not set}}",
+  "@appControlKeyState": {
+    "description": "Write-only credential status on an app control card. state is set or unset.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "appControlEditConflict": "These settings changed while the editor was open. Reopen it to review the current values.",
+  "@appControlEditConflict": {
+    "description": "Message shown when a settings editor would overwrite concurrent changes to the same object."
+  },
+  "appControlUndoHistoryFailed": "The change was undone, but the chat could not save the updated step.",
+  "@appControlUndoHistoryFailed": {
+    "description": "Snackbar when app settings were successfully reverted but recording that undo in the conversation failed."
+  },
+  "toolApprovalFullAccessScope": "Approves pending requests for the parent chat and all its subtasks.",
+  "@toolApprovalFullAccessScope": {
+    "description": "Subtitle for full access in the tool approval and chat permissions menus. Switching also approves pending calls in the parent chat and all of its delegated subtasks."
+  },
+  "appControlSubagentLimit": "Raising this limit affects all assistants and may increase usage costs.",
+  "@appControlSubagentLimit": {
+    "description": "Warning on the app control approval card when increasing the shared number of parallel subtasks or requests per subtask."
+  },
+  "subagentDelegation": "Delegation",
+  "@subagentDelegation": {
+    "description": "Assistant settings tab for assigning independent tasks to subagents."
+  },
+  "subagentEnable": "Delegate subtasks",
+  "@subagentEnable": {
+    "description": "Assistant setting that enables the delegate tool in its chats."
+  },
+  "subagentEnableHelp": "Send independent tasks to subagents and collect their conclusions.",
+  "@subagentEnableHelp": {
+    "description": "Explanation below the delegation switch."
+  },
+  "subagentEligible": "Available as a subagent",
+  "@subagentEligible": {
+    "description": "Assistant setting that lets other assistants assign work to this assistant."
+  },
+  "subagentRole": "As a subagent",
+  "@subagentRole": {
+    "description": "Heading for how this assistant is presented to other assistants when they delegate to it."
+  },
+  "subagentEligibleHelp": "Let other assistants assign tasks to it, or mention it with @.",
+  "@subagentEligibleHelp": {
+    "description": "Explanation under the setting that makes this assistant eligible for delegation and @ mentions."
+  },
+  "subagentDescriptionHelp": "Helps other assistants decide when to delegate.",
+  "@subagentDescriptionHelp": {
+    "description": "Short help below the subagent description. Other assistants use the description when choosing whom to delegate to."
+  },
+  "subagentRoster": "Available subagents",
+  "@subagentRoster": {
+    "description": "Settings heading above one list containing the built-in subagent and eligible user-created assistants."
+  },
+  "subagentGeneral": "General subagent",
+  "@subagentGeneral": {
+    "description": "Built-in subagent name. It inherits the current chat model and tools."
+  },
+  "subagentGeneralHelp": "Uses the current model and tools",
+  "@subagentGeneralHelp": {
+    "description": "Settings and mention picker subtitle for the built-in general subagent."
+  },
+  "subagentDescription": "Description",
+  "subagentDescriptionHint": "What tasks is this assistant suited for?",
+  "@subagentDescriptionHint": {
+    "description": "Placeholder inside the editable subagent description in assistant settings. The description helps the parent choose an assistant."
+  },
+  "subagentRunSettings": "Run settings for all assistants",
+  "@subagentRunSettings": {
+    "description": "Section heading above the shared concurrency, request limit, model choices and desktop notification settings on the delegation tab."
+  },
+  "subagentGroupWorking": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
+  "@subagentGroupWorking": {
+    "description": "Title of the delegation step while some subtasks are still running, queued or awaiting approval.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "@subagentDescription": {
+    "description": "Field label for the short description that helps a parent choose a subagent."
+  },
+  "subagentGenerate": "Generate from instructions",
+  "@subagentGenerate": {
+    "description": "Button to generate a short subagent description from its system prompt."
+  },
+  "subagentConcurrency": "Concurrent subtasks",
+  "@subagentConcurrency": {
+    "description": "Global limit on simultaneously executing subagent tasks in delegation settings."
+  },
+  "subagentRounds": "Model requests per subtask",
+  "@subagentRounds": {
+    "description": "Global request budget per delegated task before returning partial results."
+  },
+  "subagentModelChoices": "Model overrides",
+  "@subagentModelChoices": {
+    "description": "Row label in Assistant settings > Delegation and heading of its multi-select model picker. These models can be explicitly requested for individual subtasks. The list applies to all assistants."
+  },
+  "subagentModelChoicesHelp": "The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.",
+  "@subagentModelChoicesHelp": {
+    "description": "Tooltip next to the title in the delegation model picker. Explain what the selection restricts and which defaults apply when no models are selected."
+  },
+  "subagentModelChoicesCount": "{count, plural, =0{None} other{{count} selected}}",
+  "@subagentModelChoicesCount": {
+    "description": "Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "modelSelectSheetClearSelection": "Clear",
+  "@modelSelectSheetClearSelection": {
+    "description": "Button in the multi-select chat model picker to uncheck all selected models, including those hidden by search or filters. The change is saved only on Done."
+  },
+  "modelSelectSheetSelected": "Selected",
+  "@modelSelectSheetSelected": {
+    "description": "Filter in the multi-select chat model picker to show only the models currently checked. Followed by the selected count and limit."
+  },
+  "subagentPlanning": "Splitting the task",
+  "@subagentPlanning": {
+    "description": "Timeline header while the model streams delegate arguments."
+  },
+  "subagentGroup": "{count, plural, =1{Delegated 1 subtask} other{Delegated {count} subtasks}}",
+  "@subagentGroup": {
+    "description": "Delegation timeline header. Count is the number of children in the call.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subagentQueued": "Queued",
+  "@subagentQueued": {
+    "description": "Status of a subtask waiting for available execution capacity."
+  },
+  "subagentRunning": "Working",
+  "@subagentRunning": {
+    "description": "Status of a subtask actively generating a response."
+  },
+  "subagentApproval": "Awaiting approval",
+  "@subagentApproval": {
+    "description": "Subtask row status while a tool needs user approval."
+  },
+  "subagentCompleted": "Completed",
+  "@subagentCompleted": {
+    "description": "Subtask row status after successful completion."
+  },
+  "subagentFailed": "Failed",
+  "subagentFailedCount": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@subagentFailedCount": {
+    "description": "Status at the right of the delegation timeline header when some subtasks failed. Count is the number of failed subtasks.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "@subagentFailed": {
+    "description": "Subtask row status after an unsuccessful model request."
+  },
+  "subagentStopped": "Stopped",
+  "@subagentStopped": {
+    "description": "Subtask row status after explicit cancellation."
+  },
+  "subagentInterrupted": "Interrupted",
+  "@subagentInterrupted": {
+    "description": "Subtask row status after the app closed before completion."
+  },
+  "subagentLimit": "Request limit reached",
+  "@subagentLimit": {
+    "description": "Subtask row status when its model request budget runs out."
+  },
+  "subagentStop": "Stop subtask",
+  "@subagentStop": {
+    "description": "Tooltip for stopping one subagent while its siblings continue."
+  },
+  "subagentContinue": "Continue subtask",
+  "@subagentContinue": {
+    "description": "Action to explicitly resume an interrupted subtask."
+  },
+  "subagentFollowUp": "Ask a follow-up",
+  "@subagentFollowUp": {
+    "description": "Composer placeholder in a finished subtask conversation."
+  },
+  "subagentSteer": "Add instructions",
+  "@subagentSteer": {
+    "description": "Composer placeholder while a subagent is working."
+  },
+  "subagentPromote": "Keep as a separate chat",
+  "@subagentPromote": {
+    "description": "Action to retain a subtask transcript in the ordinary conversation list."
+  },
+  "subagentBackground": "{count, plural, =1{1 background subtask} other{{count} background subtasks}}",
+  "@subagentBackground": {
+    "description": "Status bar above the composer. Count is the number of unfinished background subtasks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subagentReport": "Subagent report",
+  "@subagentReport": {
+    "description": "Label for a background completion delivered to the parent chat."
+  },
+  "subagentReportReady": "Your subagent results are ready.",
+  "@subagentReportReady": {
+    "description": "Desktop system notification body when a batch of background subtasks finishes. Opening it takes the user back to the parent chat."
+  },
+  "subagentNotificationHelp": "Notify when background subtasks finish while you are away from their chat.",
+  "@subagentNotificationHelp": {
+    "description": "Subtitle for the global desktop completion notification switch in assistant delegation settings."
+  },
+  "subagentBrief": "Task brief",
+  "@subagentBrief": {
+    "description": "Heading of the expandable original task instructions at the top of a child transcript. The collapsed card shows a short preview."
+  },
+  "subagentMention": "Delegate to",
+  "@subagentMention": {
+    "description": "Heading for the chat composer at-mention picker for enabled subagents."
+  },
+  "subagentGone": "This subtask is no longer available.",
+  "@subagentGone": {
+    "description": "Placeholder in an open subtask tab after the conversation was deleted."
+  },
+  "subagentContinuePrompt": "Continue the assigned task from the existing work and return your conclusion.",
+  "@subagentContinuePrompt": {
+    "description": "Instruction sent when the user explicitly resumes an interrupted task."
+  },
+  "subagentUsagePurpose": "Subtask",
+  "@subagentUsagePurpose": {
+    "description": "Usage statistics purpose for the model requests made by a delegated subagent."
+  },
+  "subagentQueueAhead": "Queued · {count} ahead",
+  "@subagentQueueAhead": {
+    "description": "Subtask row while waiting for an execution slot. Count is the number of queued tasks ahead of it.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subagentSend": "Send instructions",
+  "@subagentSend": {
+    "description": "Send button in the subtask transcript for steering or following up."
   }
 }

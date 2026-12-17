@@ -584,6 +584,7 @@ class ContextCompressionService extends ChangeNotifier {
           : setting,
       budgetTokens: budget,
       kind: request.carryProviderKind,
+      timeTagTokens: request.carryTimeTagTokens,
       wires: wires,
       automaticWire: automaticWire,
       attachmentTexts: attachmentTexts,

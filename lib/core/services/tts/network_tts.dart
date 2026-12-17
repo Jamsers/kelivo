@@ -8,10 +8,13 @@ import 'package:uuid/uuid.dart';
 
 import '../network/deepseek_endpoint.dart';
 
+part 'volcengine_tts.dart';
+
 enum NetworkTtsKind {
   openaiRealtime,
   openai,
   deepseek,
+  volcengine,
   gemini,
   azure,
   minimax,
@@ -33,6 +36,8 @@ String networkTtsKindDisplayName(NetworkTtsKind k) {
       return 'OpenAI Compatible';
     case NetworkTtsKind.deepseek:
       return 'DeepSeek';
+    case NetworkTtsKind.volcengine:
+      return 'Volcengine';
     case NetworkTtsKind.gemini:
       return 'Gemini';
     case NetworkTtsKind.azure:
@@ -134,6 +139,18 @@ abstract class TtsServiceOptions {
               .toString(),
           voiceId: (json['voiceId'] ?? DeepSeekTtsOptions.defaultVoiceId)
               .toString(),
+        );
+      case 'volcengine':
+        return VolcengineTtsOptions(
+          id: id.isEmpty ? null : id,
+          enabled: enabled,
+          name: name.isEmpty ? 'Volcengine' : name,
+          apiKey: (json['apiKey'] ?? '').toString(),
+          baseUrl: (json['baseUrl'] ?? '').toString(),
+          model:
+              VolcengineTtsModel.byId(json['model']?.toString()) ??
+              VolcengineTtsModel.v3,
+          voiceId: (json['voiceId'] ?? '').toString(),
         );
       case 'gemini':
         final baseUrl = (json['baseUrl'] ?? GeminiTtsOptions.defaultBaseUrl)
@@ -987,6 +1004,13 @@ class NetworkTtsService {
             c,
             cancelled,
           );
+        case NetworkTtsKind.volcengine:
+          return await _volcengineSpeech(
+            options as VolcengineTtsOptions,
+            text,
+            c,
+            cancelled,
+          );
         case NetworkTtsKind.gemini:
           return await _geminiSpeech(
             options as GeminiTtsOptions,
@@ -1564,7 +1588,7 @@ class NetworkTtsService {
               ..body = body;
         resp = await c.send(req);
         if (await cancellationRequested()) {
-          await _cancelAzureResponseStream(resp.stream);
+          await _cancelResponseStream(resp.stream);
           throw _Cancelled();
         }
         if (!const <int>{429, 502, 503}.contains(resp.statusCode) ||
@@ -1574,7 +1598,7 @@ class NetworkTtsService {
         final delay =
             _azureRetryAfterDelay(resp.headers['retry-after']) ??
             fallbackDelays[attempt];
-        await _cancelAzureResponseStream(resp.stream);
+        await _cancelResponseStream(resp.stream);
         await _waitForAzureRetry(delay, cancellationRequested);
       }
       final responseBytes = await _readAzureResponseBytes(
@@ -2576,7 +2600,7 @@ Duration? _azureRetryAfterDelay(String? value) {
   }
 }
 
-Future<void> _cancelAzureResponseStream(Stream<List<int>> stream) async {
+Future<void> _cancelResponseStream(Stream<List<int>> stream) async {
   try {
     await stream.listen((_) {}).cancel();
   } catch (_) {}

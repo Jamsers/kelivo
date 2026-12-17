@@ -1,5 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import 'context_price_tier.dart';
+
+/// A configured provider and its logical model ID, before upstream overrides.
+typedef ModelRoute = ({String providerKey, String modelId});
+
 enum ModelType {
   chat,
   embedding,
@@ -551,11 +556,14 @@ class ReasoningSpecOverride {
 
 @immutable
 class ModelPricing {
+  /// A fixed amount in [currency] for one upstream request, exclusive of token rates.
+  final double? perRequest;
   final double? input;
   final double? output;
   final double? cacheRead;
   final double? cacheWrite;
   final String currency;
+  final List<ContextPriceTier> tiers;
 
   const ModelPricing({
     this.input,
@@ -563,7 +571,16 @@ class ModelPricing {
     this.cacheRead,
     this.cacheWrite,
     this.currency = 'USD',
-  });
+    this.tiers = const [],
+  }) : perRequest = null;
+
+  const ModelPricing.perRequest(double price, {this.currency = 'USD'})
+    : perRequest = price,
+      input = null,
+      output = null,
+      cacheRead = null,
+      cacheWrite = null,
+      tiers = const [];
 
   ModelPricing copyWith({
     double? input,
@@ -571,33 +588,49 @@ class ModelPricing {
     double? cacheRead,
     double? cacheWrite,
     String? currency,
+    List<ContextPriceTier>? tiers,
   }) {
+    if (perRequest case final price?) {
+      return ModelPricing.perRequest(
+        price,
+        currency: currency ?? this.currency,
+      );
+    }
     return ModelPricing(
       input: input ?? this.input,
       output: output ?? this.output,
       cacheRead: cacheRead ?? this.cacheRead,
       cacheWrite: cacheWrite ?? this.cacheWrite,
       currency: currency ?? this.currency,
+      tiers: tiers ?? this.tiers,
     );
   }
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
+      if (perRequest != null) 'perRequest': perRequest,
       if (input != null) 'input': input,
       if (output != null) 'output': output,
       if (cacheRead != null) 'cacheRead': cacheRead,
       if (cacheWrite != null) 'cacheWrite': cacheWrite,
       'currency': currency,
+      if (tiers.isNotEmpty) 'tiers': [for (final tier in tiers) tier.toJson()],
     };
   }
 
   factory ModelPricing.fromJson(Map json) {
+    final currency = _asNonEmptyString(json['currency']) ?? 'USD';
+    final price = _asDouble(json['perRequest']);
+    if (price != null && price.isFinite && price >= 0) {
+      return ModelPricing.perRequest(price, currency: currency);
+    }
     return ModelPricing(
       input: _asDouble(json['input']),
       output: _asDouble(json['output']),
       cacheRead: _asDouble(json['cacheRead']),
       cacheWrite: _asDouble(json['cacheWrite']),
-      currency: _asNonEmptyString(json['currency']) ?? 'USD',
+      currency: currency,
+      tiers: ContextPriceTier.parseList(json['tiers']),
     );
   }
 
@@ -606,16 +639,25 @@ class ModelPricing {
     return identical(this, other) ||
         (other is ModelPricing &&
             runtimeType == other.runtimeType &&
+            perRequest == other.perRequest &&
             input == other.input &&
             output == other.output &&
             cacheRead == other.cacheRead &&
             cacheWrite == other.cacheWrite &&
-            currency == other.currency);
+            currency == other.currency &&
+            listEquals(tiers, other.tiers));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(input, output, cacheRead, cacheWrite, currency);
+  int get hashCode => Object.hash(
+    perRequest,
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    currency,
+    Object.hashAll(tiers),
+  );
 }
 
 @immutable

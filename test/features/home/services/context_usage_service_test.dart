@@ -16,6 +16,7 @@ import 'package:Kelivo/core/models/image_context.dart';
 import 'package:Kelivo/core/models/request_budget.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/models/token_usage.dart';
+import 'package:Kelivo/core/models/tool_schema_override.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/instruction_injection_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
@@ -23,6 +24,8 @@ import 'package:Kelivo/core/providers/world_book_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
 import 'package:Kelivo/core/services/api/request_image_context.dart';
 import 'package:Kelivo/core/services/model_spec/model_list_metadata_cache.dart';
+import 'package:Kelivo/core/services/subagent/delegation.dart';
+import 'package:Kelivo/core/services/tools/tool_schema_overrides.dart';
 import 'package:Kelivo/core/utils/token_estimator.dart';
 import 'package:Kelivo/features/home/services/context_assembly.dart';
 import 'package:Kelivo/features/home/services/context_usage_service.dart';
@@ -203,12 +206,218 @@ void main() {
     providerKey: 'TestProvider',
     modelId: modelId,
     assistant: providers.assistants.currentAssistant,
+    assistants: providers.assistants,
     instructions: instructions,
     worldBooks: worldBooks,
     conversation: conversation,
   );
 
   String tokenWords(int count) => 'abcd' * count;
+
+  test(
+    'delegation previews refresh for model choices and custom descriptions',
+    () async {
+      final chat = await createChat();
+      final providers = await createProviders();
+      final settings = providers.settings;
+      final config = settings.getProviderConfig('TestProvider');
+      await settings.setProviderConfig(
+        'TestProvider',
+        config.copyWith(
+          modelOverrides: const {
+            'window-model': {
+              'abilities': ['tool'],
+            },
+          },
+        ),
+      );
+      final id = await providers.assistants.addAssistant(name: 'Main');
+      final assistant = providers.assistants.getById(id)!;
+      await providers.assistants.updateAssistant(
+        assistant.copyWith(delegationEnabled: true),
+      );
+      final conversation = await chat.createDraftConversation(
+        title: 'Delegate',
+        assistantId: assistant.id,
+      );
+      final usage = createUsage(
+        chat: chat,
+        settings: settings,
+        assistants: providers.assistants,
+        assemble:
+            ({
+              required conversationId,
+              required providerKey,
+              required modelId,
+              required assistantId,
+            }) async => ContextAssemblyPreview(
+              systemText: '',
+              injectionsText: '',
+              historyText: '',
+              tools: ToolSchemaOverrides.apply([
+                Delegation.definition(
+                  [],
+                  models: Delegation.modelChoices(settings).keys,
+                ),
+              ], settings.toolSchemaOverrides),
+              images: [],
+            ),
+      );
+      usage.setActiveConversation(conversation.id);
+      await usage.refresh(conversation.id, force: true);
+      final initial = usage.current!.buckets.tools;
+      final modelDescription = ToolSchemaOverride(
+        paramDescriptions: {'tasks.items.model': tokenWords(200)},
+      );
+      // With no overrides, editing the description or favorites has no effect.
+      final beforeEdit = usage.current;
+      await settings.setToolSchemaOverride(Delegation.name, modelDescription);
+      expect(usage.current, same(beforeEdit));
+      await settings.resetToolSchemaOverride(Delegation.name);
+      await settings.togglePinModel('TestProvider', 'plain-model');
+      expect(usage.current, same(beforeEdit));
+      await settings.setSubagentModels([
+        (providerKey: 'TestProvider', modelId: 'plain-model'),
+      ]);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.buckets.tools, greaterThan(initial));
+      final withModel = usage.current!.buckets.tools;
+      await settings.setToolSchemaOverride(Delegation.name, modelDescription);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.buckets.tools, greaterThan(withModel));
+      await settings.resetToolSchemaOverride(Delegation.name);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.buckets.tools, withModel);
+      await settings.setSubagentModels([]);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.buckets.tools, initial);
+    },
+  );
+
+  test(
+    'only eligible subagent labels and descriptions refresh the parent estimate',
+    () async {
+      final chat = await createChat();
+      final providers = await createProviders();
+      final settings = providers.settings;
+      final assistants = providers.assistants;
+      final config = settings.getProviderConfig('TestProvider');
+      await settings.setProviderConfig(
+        'TestProvider',
+        config.copyWith(
+          modelOverrides: const {
+            'window-model': {
+              'abilities': ['tool'],
+            },
+          },
+        ),
+      );
+      final id = await assistants.addAssistant(name: 'Main');
+      final helperId = await assistants.addAssistant(name: 'Helper');
+      final main = assistants
+          .getById(id)!
+          .copyWith(delegationEnabled: true, delegateAssistantIds: [helperId]);
+      await assistants.updateAssistant(main);
+      final conversation = await chat.createDraftConversation(
+        title: 'Chat',
+        assistantId: id,
+      );
+      final usage = createUsage(
+        chat: chat,
+        settings: settings,
+        assistants: assistants,
+        assemble:
+            ({
+              required conversationId,
+              required providerKey,
+              required modelId,
+              required assistantId,
+            }) async {
+              final roster = Delegation.roster(main, assistants.assistants);
+              return ContextAssemblyPreview(
+                systemText: roster.values
+                    .map((a) => a.subagentDescription)
+                    .join(),
+                injectionsText: '',
+                historyText: '',
+                tools: [Delegation.definition(roster.keys)],
+                images: [],
+              );
+            },
+      );
+      usage.setActiveConversation(conversation.id);
+      await usage.refresh(conversation.id, force: true);
+      final initial = usage.current!;
+      final helper = assistants
+          .getById(helperId)!
+          .copyWith(subagentDescription: tokenWords(100));
+      await assistants.updateAssistant(helper);
+      expect(usage.current, same(initial));
+      final eligible = helper.copyWith(availableAsSubagent: true);
+      await assistants.updateAssistant(eligible);
+      await usage.refresh(conversation.id);
+      final previous = usage.current!.usedTokens;
+      expect(previous, greaterThan(initial.usedTokens));
+      await assistants.updateAssistant(
+        eligible.copyWith(subagentDescription: tokenWords(350)),
+      );
+      await usage.refresh(conversation.id);
+      expect(usage.current!.usedTokens, greaterThan(previous));
+      await assistants.updateAssistant(helper);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.usedTokens, initial.usedTokens);
+    },
+  );
+
+  test(
+    'delegate descriptions only count if Gemini accepts client tools',
+    () async {
+      const model = 'gemini-2.5-flash';
+      final providers = await createProviders(modelId: model);
+      final settings = providers.settings;
+      final id = await providers.assistants.addAssistant(name: 'Main');
+      final assistant = providers.assistants
+          .getById(id)!
+          .copyWith(delegationEnabled: true);
+      final conversation = Conversation(title: 'Delegate', assistantId: id);
+      final config = settings
+          .getProviderConfig('TestProvider')
+          .copyWith(
+            providerType: ProviderKind.google,
+            modelOverrides: const {
+              model: {
+                'abilities': ['tool'],
+                'builtInTools': ['search'],
+              },
+            },
+          );
+      ContextUsageConfiguration snapshot({bool customTools = false}) =>
+          contextUsageConfiguration(
+            settings: settings,
+            config: config,
+            providerKey: 'TestProvider',
+            modelId: model,
+            assistant: customTools
+                ? assistant.copyWith(
+                    customBody: const [
+                      {'key': 'tools', 'value': '[]'},
+                    ],
+                  )
+                : assistant,
+            conversation: conversation,
+            instructions: null,
+            worldBooks: null,
+          );
+      final nativeOnly = snapshot();
+      final custom = snapshot(customTools: true);
+      await settings.setToolSchemaOverride(
+        Delegation.name,
+        const ToolSchemaOverride(description: 'Assign reviews only.'),
+      );
+      expect(snapshot(), nativeOnly);
+      expect(snapshot(customTools: true), isNot(custom));
+    },
+  );
 
   test('model list metadata refreshes the active context window', () async {
     final chat = await createChat();

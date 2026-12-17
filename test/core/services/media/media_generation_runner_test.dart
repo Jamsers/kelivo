@@ -345,6 +345,132 @@ void main() {
   });
 
   test(
+    'Nano Banana 3 sends one transparent PNG request per image in a batch',
+    () async {
+      const id = 'gemini-nano-banana-3';
+      final config = ProviderConfig.defaultsFor('Gemini').copyWith(
+        enabled: true,
+        apiKey: 'fixture',
+        models: [id],
+        modelOverrides: {
+          id: {
+            'media': {
+              'maxPerRequest': 4,
+              'extra': {
+                'generationConfig': {
+                  'imageConfig': {'background': 'TRANSPARENT'},
+                },
+              },
+            },
+          },
+        },
+      );
+      final requests = <Object?>[];
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        clientFactory: (_, _) => MockClient((req) async {
+          requests.add(jsonDecode(req.body)['generationConfig']);
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'inlineData': {'mimeType': 'image/png', 'data': png},
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(runner.dispose);
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: const MediaRequest(
+          modelId: id,
+          mode: MediaMode.image,
+          prompt: 'Draw a sticker',
+          count: 2,
+          parameters: {'size': '8K', 'format': 'jpeg'},
+        ),
+      );
+      expect(await ticket.completed, GenerationStatus.succeeded);
+      expect(requests, hasLength(2));
+      expect(
+        requests,
+        everyElement({
+          'responseModalities': ['IMAGE'],
+          'imageConfig': {'imageSize': '8K', 'background': 'TRANSPARENT'},
+          'responseFormat': {
+            'image': {'mimeType': 'IMAGE_PNG'},
+          },
+        }),
+      );
+      expect(await repository.itemsForBatch(ticket.batchId), hasLength(2));
+    },
+  );
+
+  test(
+    'retrying a Nano Banana 3 batch rejects stale 8K after a model or protocol change',
+    () async {
+      const id = 'gemini-nano-banana-3';
+      final config = ProviderConfig.defaultsFor(
+        'Gemini',
+      ).copyWith(enabled: true, apiKey: 'fixture', models: [id]);
+      var sent = 0;
+      final runner = MediaGenerationRunner(
+        repository: repository,
+        files: files,
+        clientFactory: (_, _) => MockClient((req) async {
+          sent++;
+          return http.Response('{}', 400);
+        }),
+      );
+      addTearDown(runner.dispose);
+      final ticket = await runner.enqueue(
+        provider: config,
+        request: const MediaRequest(
+          modelId: id,
+          mode: MediaMode.image,
+          prompt: 'A poster',
+          parameters: {'size': '8K'},
+        ),
+      );
+      expect(await ticket.completed, GenerationStatus.failed);
+      for (final override in [
+        {'apiModelId': 'gemini-nano-banana-2.1'},
+        {
+          'media': {
+            'protocol': 'chatImage',
+            'sizes': ['8K'],
+          },
+        },
+      ]) {
+        await expectLater(
+          runner.retry(
+            ticket.batchId,
+            config.copyWith(modelOverrides: {id: override}),
+          ),
+          throwsA(
+            isA<MediaFailure>().having(
+              (e) => e.kind,
+              'kind',
+              MediaFailureKind.parameters,
+            ),
+          ),
+        );
+      }
+      expect(sent, 1);
+    },
+  );
+
+  test(
     'Gemini response notes survive storage, and a retry replaces the text-only result',
     () async {
       final ledger = attachLedger();

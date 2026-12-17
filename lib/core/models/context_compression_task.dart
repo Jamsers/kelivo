@@ -72,6 +72,7 @@ class CompressionRequest {
     this.codex = false,
     this.carryProviderKind = ProviderKind.openai,
     this.carryBudgetTokens,
+    this.carryTimeTagTokens = 0,
     this.prepareNative,
   }) : assert((generate == null) != (compactNative == null));
   final CompressContextOptions options;
@@ -86,6 +87,7 @@ class CompressionRequest {
   final bool codex;
   final ProviderKind carryProviderKind;
   final int? carryBudgetTokens;
+  final int carryTimeTagTokens;
   final Future<Map<String, dynamic>> Function(CompressionSelection)?
   prepareNative;
   final Future<NativeCompactionResult> Function(

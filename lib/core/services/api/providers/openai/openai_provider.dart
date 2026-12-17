@@ -2,11 +2,11 @@ import '../../../network/inline_response.dart';
 import '../../../network/provider_http_exception.dart';
 import '../../../../models/image_context.dart';
 import 'responses_request.dart';
+import 'responses_media.dart';
 import 'responses_image_payload.dart';
 import '../../native_compaction_context.dart';
 import '../../request_history_context.dart';
 import '../../request_token_estimate.dart';
-import '../../request_image_context.dart';
 import '../../../custom_request_merger.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -164,6 +164,19 @@ Stream<StreamChunk> sendOpenAIStream(
       ? resolveToolCall
       : null;
 
+  var request = http.Request('POST', url);
+  final headers = customHeaders(
+    config,
+    modelId,
+    baseHeaders: <String, String>{
+      'Authorization': 'Bearer ${apiKeyForRequest(config, modelId)}',
+      'Content-Type': 'application/json',
+      'Accept': stream ? 'text/event-stream' : 'application/json',
+    },
+    assistantHeaders: extraHeaders,
+  );
+  request.headers.addAll(headers);
+  ResponsesMediaInput? media;
   Map<String, dynamic> body;
   // Keep initial Responses request context so we can perform follow-up requests when tools are called
   List<Map<String, dynamic>> responsesInitialInput =
@@ -179,11 +192,17 @@ Stream<StreamChunk> sendOpenAIStream(
       ? HistoryWireFormat.responses
       : HistoryWireFormat.chatCompletions;
   if (config.useResponseApi == true) {
+    media = ResponsesMediaInput(
+      files: ResponsesFiles(client, request.headers, config.id, conversationId),
+      overrides: extraBodyCfg,
+      tools: tools,
+    );
     body = await buildOpenAIResponsesBody(
       config,
       modelId,
       messages,
       tools: tools,
+      media: media,
       userImagePaths: userImagePaths,
       configuredBuiltInTools: configuredBuiltInTools,
       stream: stream,
@@ -249,18 +268,6 @@ Stream<StreamChunk> sendOpenAIStream(
     setMaxTokens(body);
   }
 
-  final request = http.Request('POST', url);
-  final headers = customHeaders(
-    config,
-    modelId,
-    baseHeaders: <String, String>{
-      'Authorization': 'Bearer ${apiKeyForRequest(config, modelId)}',
-      'Content-Type': 'application/json',
-      'Accept': stream ? 'text/event-stream' : 'application/json',
-    },
-    assistantHeaders: extraHeaders,
-  );
-  request.headers.addAll(headers);
   maybeAddStreamingUsageOptions(body, stream: stream, config: config);
   if (config.useResponseApi != true) {
     formulaToolNames.addAll(
@@ -279,6 +286,7 @@ Stream<StreamChunk> sendOpenAIStream(
   // Custom body keys go last so they win over the reasoning dialect.
   validateNativeCompactionOverrides(body, extraBodyCfg);
   CustomRequestMerger.applyBody(body, extraBodyCfg);
+  media?.restoreVideoTool(body);
   applyServiceTier(body, config, serviceTier);
   if (promptCacheKey != null) {
     body.putIfAbsent('prompt_cache_key', () => promptCacheKey);
@@ -295,11 +303,12 @@ Stream<StreamChunk> sendOpenAIStream(
       configuredTools: configuredBuiltInTools,
     );
   }
-  request.body = await RequestImageContext.encodeBody(body);
+  request = await prepareOpenAIRequest(request, body, config, media);
 
   final response = await client.send(request);
   if (response.statusCode < 200 || response.statusCode >= 300) {
     final errorBody = await response.stream.bytesToString();
+    media?.files?.discardRejected(errorBody);
     throw ProviderHttpException(response, errorBody);
   }
 
@@ -416,7 +425,9 @@ Stream<StreamChunk> sendOpenAIStream(
         final calls = responsesCallsFromOutput(outputItems);
         final storedOutput = await storeResponsesOutput(outputItems);
         yield responsesRecorder.record(storedOutput, calls);
-        if (calls.isNotEmpty && effectiveOnToolCall != null) {
+        if (calls.isNotEmpty &&
+            effectiveOnToolCall != null &&
+            media?.hasVideo != true) {
           yield* emitDelta(
             ids: ids,
             content: outText,
@@ -449,6 +460,7 @@ Stream<StreamChunk> sendOpenAIStream(
             initialUsage: usage,
             streamRound: 1,
             initialRequest: request,
+            media: media,
             approxCompletionBytes: utf8ByteLength(outText),
             stream: false,
             retryRound: retryRound,
@@ -546,7 +558,8 @@ Stream<StreamChunk> sendOpenAIStream(
       return;
     } on ImageContextBudgetException {
       rethrow;
-    } on HttpException {
+    } on HttpException catch (error) {
+      media?.files?.discardRejected(error.message);
       rethrow;
     } catch (e) {
       throw HttpException('Invalid JSON: $e');
@@ -603,16 +616,21 @@ Stream<StreamChunk> sendOpenAIStream(
   } else {
     await for (final event in parseSseEventStrings(sse)) {
       final data = event.data;
-      final incomplete = data.isNotEmpty && data != '[DONE]'
-          ? throwIfInBandStreamError(data, deferIncomplete: true)
-          : null;
       final decoder = responsesDecoder!;
-      final decoded = await decoder.acceptForReplay(event);
-      for (final chunk in decoded.chunks) {
-        yield chunk;
+      try {
+        final incomplete = data.isNotEmpty && data != '[DONE]'
+            ? throwIfInBandStreamError(data, deferIncomplete: true)
+            : null;
+        final decoded = await decoder.acceptForReplay(event);
+        for (final chunk in decoded.chunks) {
+          yield chunk;
+        }
+        if (incomplete != null) throw incomplete;
+        if (!decoded.completed) continue;
+      } on HttpException catch (error) {
+        media?.files?.discardRejected(error.message);
+        rethrow;
       }
-      if (incomplete != null) throw incomplete;
-      if (!decoded.completed) continue;
       for (final chunk in decoder.onClosed()) {
         yield chunk;
       }
@@ -642,7 +660,9 @@ Stream<StreamChunk> sendOpenAIStream(
       // Responses tool calling follow-up handling
       final bool hasRespCalls =
           respToolCallsByIndex.isNotEmpty || toolAccResp.isNotEmpty;
-      if (effectiveOnToolCall != null && hasRespCalls) {
+      if (effectiveOnToolCall != null &&
+          hasRespCalls &&
+          media?.hasVideo != true) {
         final callInfos = respToolCallsByIndex.isNotEmpty
             ? responsesCallsFromIndexMap(respToolCallsByIndex)
             : [
@@ -688,6 +708,7 @@ Stream<StreamChunk> sendOpenAIStream(
           initialUsage: usage,
           streamRound: streamRound,
           initialRequest: request,
+          media: media,
           approxCompletionBytes: approxCompletionBytes,
           retryRound: retryRound,
         );

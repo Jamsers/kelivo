@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import '../providers/settings_provider.dart';
 import '../services/api/carried_truncation.dart';
 import '../services/api/request_token_estimate.dart';
+import '../services/memory/memory_prompts.dart';
 import '../../features/chat/utils/thinking_tag_parser.dart';
 import 'carried_original.dart';
 import 'chat_message.dart';
@@ -94,6 +95,7 @@ CarriedOriginal carriedFromMessage(
   bool fingerprint = true,
 }) => CarriedOriginal(
   sourceMessageId: m.id,
+  timestamp: m.timestamp,
   sourceGroupId: ContextHistory.group(m),
   sourceVersion: m.version,
   contentHash: !fingerprint
@@ -137,6 +139,9 @@ Map<String, List<CarriedOriginal>> inheritedCarryItems(
       result[op.id] = [
         for (final item in carried.items)
           item.copyWith(
+            timestamp: item.resolveTimestamp(
+              byId[item.sourceMessageId]?.timestamp,
+            ),
             text: item.effectiveText,
             clearEdit: true,
             inheritedEdit: item.isEdited,
@@ -159,6 +164,9 @@ Map<String, List<CarriedOriginal>> inheritedCarryItems(
           (byId[id] == null
                   ? CarriedOriginal(
                       sourceMessageId: id,
+                      timestamp: MemoryPrompts.trailingTime(
+                        carriedWireText(wire),
+                      ),
                       sourceGroupId: id,
                       sourceVersion: 0,
                       contentHash: sha256
@@ -267,6 +275,7 @@ CarrySelection selectCarriedOriginals({
   required Set<String> replies,
   required int? budgetTokens,
   required int Function(CarriedOriginal) count,
+  int timeTagTokens = 0,
   ProviderKind kind = ProviderKind.openai,
   bool includeAttachments = true,
   bool newConversation = false,
@@ -329,6 +338,21 @@ CarrySelection selectCarriedOriginals({
       ? setting.count
       : ordered.length;
   final budget = budgetTokens ?? (setting.mode == CarryMode.all ? 64000 : null);
+  int measure(CarriedOriginal copy) {
+    if (automaticWire ||
+        timeTagTokens == 0 ||
+        copy.timestamp == null ||
+        MemoryPrompts.hasTimeTag(copy.effectiveText)) {
+      return count(copy);
+    }
+    // Image-only Responses inputs need a new text part. Count the framing
+    // without constructing extra copies of potentially large text prompts.
+    if (copy.effectiveText.isEmpty && copy.wire != null) {
+      copy = copy.copyWith(wire: appendCarriedWireSuffix(copy.wire!, ''));
+    }
+    return count(copy) + timeTagTokens;
+  }
+
   for (var i = 0; i < ordered.length && i < limit; i++) {
     var item = ordered[i];
     if (item.fromOperationId == null &&
@@ -362,7 +386,11 @@ CarrySelection selectCarriedOriginals({
     }
     final oldReply = item.reply;
     final wire = wires[item.sourceMessageId] ?? item.wire;
-    item = item.copyWith(removeReply: true, clearWire: !nativeWire);
+    item = item.copyWith(
+      timestamp: item.timestamp ?? source?.timestamp,
+      removeReply: true,
+      clearWire: !nativeWire,
+    );
     if (nativeWire && wire != null) {
       final text = automaticWire ? carriedWireText(wire) : item.effectiveText;
       item = item.copyWith(
@@ -420,9 +448,8 @@ CarrySelection selectCarriedOriginals({
       item = item.textOnly();
     }
     final replyMessages = <ChatMessage>[];
-    final pos = positions[item.sourceMessageId];
-    if (pos != null) {
-      for (final m in messages.skip(pos + 1)) {
+    if (sourcePosition != null && oldReply == null) {
+      for (final m in messages.skip(sourcePosition + 1)) {
         if (isCompressionUserMessage(m)) break;
         if (m.role == 'assistant') replyMessages.add(m);
       }
@@ -431,11 +458,14 @@ CarrySelection selectCarriedOriginals({
         .map((m) => ThinkingTagParser.parseWithRanges(m.content).visibleContent)
         .where((t) => t.trim().isNotEmpty)
         .join('\n\n');
+    final replyPosition = positions[oldReply?.messageIds.firstOrNull];
     final available = oldReply != null
-        ? CarriedReply(
-            messageIds: oldReply.messageIds,
-            text: oldReply.text,
-            editedText: oldReply.editedText,
+        ? oldReply.copyWith(
+            timestamp:
+                oldReply.timestamp ??
+                (replyPosition == null
+                    ? null
+                    : messages[replyPosition].timestamp),
             estimatedTokens: estimateRequestInput({
               'input': [textWire('assistant', oldReply.effectiveText)],
             }, kind),
@@ -444,6 +474,7 @@ CarrySelection selectCarriedOriginals({
         ? null
         : CarriedReply(
             messageIds: replyMessages.map((m) => m.id).toList(),
+            timestamp: replyMessages.first.timestamp,
             text: replyText,
             estimatedTokens: estimateRequestInput({
               'input': [textWire('assistant', replyText)],
@@ -479,14 +510,28 @@ CarrySelection selectCarriedOriginals({
                     : null)
           : null,
     );
-    var tokens = count(item);
+    var tokens = measure(item);
+    final userTokens = tokens - (item.reply?.estimatedTokens ?? 0);
     if (selected &&
         setting.mode == CarryMode.all &&
         budget != null &&
         total + tokens > budget) {
       reachedBudget = true;
+      // Truncation protects a trailing tag, but an edit can leave one in
+      // the discarded middle. Reserve space to re-append it in that case.
+      final reserve =
+          !automaticWire &&
+              timeTagTokens > 0 &&
+              item.timestamp != null &&
+              MemoryPrompts.trailingTime(item.effectiveText) == null
+          ? timeTagTokens
+          : 0;
       final shortened = item.reply == null && !item.hasAttachments
-          ? truncateCarriedText(item.wireItem, budget - total, kind: kind)
+          ? truncateCarriedText(
+              item.wireItem,
+              budget - total - reserve,
+              kind: kind,
+            )
           : null;
       if (shortened != null) {
         item = item.copyWith(
@@ -495,7 +540,7 @@ CarrySelection selectCarriedOriginals({
           truncated: true,
           wire: item.wire == null ? null : shortened,
         );
-        tokens = count(item);
+        tokens = measure(item);
         if (total + tokens <= budget) {
           items.add(item.copyWith(estimatedTokens: tokens));
           total += tokens;
@@ -506,9 +551,7 @@ CarrySelection selectCarriedOriginals({
       } else {
         notFit++;
         if (item.reply != null) {
-          rows.add(
-            row(count(item.copyWith(removeReply: true)), replyDoesNotFit: true),
-          );
+          rows.add(row(userTokens, replyDoesNotFit: true));
         }
       }
       notFit += ordered
@@ -523,11 +566,7 @@ CarrySelection selectCarriedOriginals({
       items.add(item.copyWith(estimatedTokens: tokens));
     }
     if (fitting) fitCount = i + 1;
-    rows.add(
-      row(
-        item.reply == null ? tokens : count(item.copyWith(removeReply: true)),
-      ),
-    );
+    rows.add(row(userTokens));
   }
   final frozen = <CarriedOriginal>[];
   for (var item in items.reversed) {
@@ -568,6 +607,7 @@ class CarriedSelectionJob {
     required this.setting,
     required this.budgetTokens,
     required this.kind,
+    this.timeTagTokens = 0,
     this.wires = const {},
     this.attachmentTexts = const {},
     this.orderedIds,
@@ -584,6 +624,7 @@ class CarriedSelectionJob {
   final CarrySetting setting;
   final int? budgetTokens;
   final ProviderKind kind;
+  final int timeTagTokens;
   final Map<String, Map<String, dynamic>> wires;
   final Map<String, String> attachmentTexts;
   final List<String>? orderedIds;
@@ -603,6 +644,7 @@ class CarriedSelectionJob {
         ? const {}
         : options.carryReplies.toSet(),
     budgetTokens: budgetTokens,
+    timeTagTokens: timeTagTokens,
     kind: kind,
     includeAttachments: options.includeAttachmentsAndTools,
     newConversation: options.newConversation,

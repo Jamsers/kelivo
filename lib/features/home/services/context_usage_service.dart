@@ -26,6 +26,7 @@ import '../../../core/services/memory/memory_snapshot.dart';
 import '../../../core/services/model_catalog/model_catalog_service.dart';
 import '../../../core/services/model_spec/model_list_metadata_cache.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
+import '../../../core/services/subagent/delegation.dart';
 import '../utils/model_display_helper.dart';
 import 'context_assembly.dart';
 import 'draft_token_counter.dart';
@@ -72,6 +73,7 @@ ContextUsageConfiguration contextUsageConfiguration({
   required String providerKey,
   required String modelId,
   required Assistant? assistant,
+  AssistantProvider? assistants,
   required InstructionInjectionProvider? instructions,
   required WorldBookProvider? worldBooks,
   Conversation? conversation,
@@ -79,6 +81,35 @@ ContextUsageConfiguration contextUsageConfiguration({
   String? memorySnapshotHash,
 }) {
   final spec = ModelSpecResolver.instance.spec(config, modelId);
+  final kind = ProviderConfig.classify(
+    providerKey,
+    explicitType: config.providerType,
+  );
+  final canDelegate =
+      spec.supportsTool &&
+      Delegation.canDelegate(assistant, conversation) &&
+      !contextToolPolicy(kind, config, modelId, assistant).builtInToolsOnly;
+  final delegationModels = canDelegate
+      ? Delegation.modelChoices(settings).keys.toList()
+      : const <String>[];
+  // The delegate schema and system prompt also depend on other assistants.
+  // Only include the labels and descriptions actually exposed to this model.
+  final roster = canDelegate && assistant!.delegateAssistantIds.isNotEmpty
+      ? Delegation.roster(assistant, assistants?.assistants ?? const [])
+      : const <String, Assistant>{};
+  final edits = canDelegate
+      ? settings.toolSchemaOverrides[Delegation.name]
+      : null;
+  // The catalog can edit the model description before any overrides are enabled.
+  // Only descriptions included in the request should invalidate usage.
+  final delegationDescriptions = edits == null
+      ? const <String, String>{}
+      : {
+          'description': ?edits.description,
+          for (final entry in edits.paramDescriptions.entries)
+            if (entry.key != 'tasks.items.model' || delegationModels.isNotEmpty)
+              entry.key: entry.value,
+        };
   return (
     memorySnapshotHash: memorySnapshotHash,
     // This value also identifies the request configuration after a cold start.
@@ -89,10 +120,7 @@ ContextUsageConfiguration contextUsageConfiguration({
         providerKey,
         modelId,
         assistant?.id ?? assistantId,
-        ProviderConfig.classify(
-          providerKey,
-          explicitType: config.providerType,
-        ).name,
+        kind.name,
         config.baseUrl,
         config.chatPath,
         config.useResponseApi,
@@ -107,6 +135,10 @@ ContextUsageConfiguration contextUsageConfiguration({
         config.requestBudgetForModel(modelId).toJson(),
         settings.textAttachmentLimitBytes,
         assistant?.toJson(),
+        if (roster.isNotEmpty)
+          {for (final e in roster.entries) e.key: e.value.subagentDescription},
+        if (delegationModels.isNotEmpty) delegationModels,
+        if (delegationDescriptions.isNotEmpty) delegationDescriptions,
         settings.legacyMemoryMode,
         settings.memoryInjectionMaxItems,
         settings.resolvedMemoryPromptLang.name,
@@ -1222,6 +1254,7 @@ class ContextUsageService extends ChangeNotifier {
         providerKey: providerKey,
         modelId: modelId,
         assistant: assistant,
+        assistants: _assistants,
         assistantId: assistantId,
         instructions: _instructions,
         worldBooks: _worldBooks,

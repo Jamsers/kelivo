@@ -57,19 +57,18 @@ class MediaGenerationRunner extends ChangeNotifier {
     required this.repository,
     required this.files,
     this.resolver = const MediaAdapterResolver(),
-    MediaHttpClientFactory? clientFactory,
+    this._clientFactory,
     this.assistantForConversation,
     Future<void> Function(Duration)? delay,
     MobileBackgroundCoordinator? background,
-  }) : _client = clientFactory ?? _defaultClient,
-       _delay = delay ?? Future<void>.delayed,
+  }) : _delay = delay ?? Future<void>.delayed,
        _background = background ?? MobileBackgroundCoordinator.instance;
 
   final MediaRepository repository;
   final String? Function(String)? assistantForConversation;
   final MediaFileStore files;
   final MediaAdapterResolver resolver;
-  final MediaHttpClientFactory _client;
+  final MediaHttpClientFactory? _clientFactory;
   final Future<void> Function(Duration) _delay;
   final MobileBackgroundCoordinator _background;
   final _queued = <_MediaJob>[];
@@ -143,15 +142,18 @@ class MediaGenerationRunner extends ChangeNotifier {
     return index < 0 ? 0 : index + _active.length;
   }
 
-  static http.Client _defaultClient(
+  http.Client _client(
     ProviderConfig provider,
-    CancelToken token,
-  ) => providerHttpClient(
-    provider,
-    cancelToken: token,
-    timeout: const Duration(minutes: 3),
-    logMode: HttpLogMode.media,
-  );
+    CancelToken token, {
+    Duration? timeout,
+  }) =>
+      _clientFactory?.call(provider, token) ??
+      providerHttpClient(
+        provider,
+        cancelToken: token,
+        timeout: timeout ?? const Duration(minutes: 3),
+        logMode: HttpLogMode.media,
+      );
 
   MediaCapabilities? capabilities(
     ProviderConfig provider,
@@ -172,11 +174,7 @@ class MediaGenerationRunner extends ChangeNotifier {
         request.count < 1 ||
         request.count > maxCount ||
         (caps.requiresPrompt && request.prompt.trim().isEmpty) ||
-        (!caps.ratiosFor(request.resolution).contains(request.aspectRatio) &&
-            !(request.mode == MediaMode.video &&
-                request.aspectRatio == 'auto' &&
-                caps.framesUseAutomaticRatio &&
-                request.frame(MediaReferenceRole.firstFrame) != null)) ||
+        !_validAspectRatio(request, caps) ||
         (!hasFrames &&
             (images.length > referenceLimits!.max ||
                 images.length < referenceLimits.min)) ||
@@ -185,6 +183,15 @@ class MediaGenerationRunner extends ChangeNotifier {
       throw const MediaFailure(
         MediaFailureKind.parameters,
         'Invalid generation request',
+      );
+    }
+    // A saved 8K batch may now point to a different model or protocol.
+    if (request.mode == MediaMode.image &&
+        request.parameters['size'] == '8K' &&
+        !caps.sizes.contains('8K')) {
+      throw const MediaFailure(
+        MediaFailureKind.parameters,
+        'This model does not support 8K output.',
       );
     }
     final platformImages = {
@@ -221,6 +228,26 @@ class MediaGenerationRunner extends ChangeNotifier {
       );
     }
     return caps;
+  }
+
+  static bool _validAspectRatio(MediaRequest request, MediaCapabilities caps) {
+    if (caps.ratiosFor(request.resolution).contains(request.aspectRatio)) {
+      return true;
+    }
+    if (request.aspectRatio != 'auto') return false;
+    // Exact pixels or a first frame can determine the shape independently.
+    return switch (request.mode) {
+      MediaMode.image =>
+        caps.sizes.contains('custom') &&
+            OpenAiImagesAdapter.customDimensions(
+                  request.parameters['size'],
+                  flexible: true,
+                ) !=
+                null,
+      MediaMode.video =>
+        caps.framesUseAutomaticRatio &&
+            request.frame(MediaReferenceRole.firstFrame) != null,
+    };
   }
 
   static bool _validVideoRequest(MediaRequest request, MediaCapabilities caps) {
@@ -531,7 +558,11 @@ class MediaGenerationRunner extends ChangeNotifier {
           phase: BackgroundTaskPhase.generating,
         );
       }
-      final raw = _client(job.provider, job.token);
+      final raw = _client(
+        job.provider,
+        job.token,
+        timeout: job.capabilities.requestTimeout,
+      );
       try {
         final auth = ProviderOAuthService.instance.authenticatedClient(
           raw,

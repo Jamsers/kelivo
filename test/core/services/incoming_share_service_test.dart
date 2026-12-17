@@ -52,6 +52,47 @@ void main() {
     expect(calls.last, 'acknowledgeShares');
   });
 
+  test('keyboard image delivery keeps the original live share id', () async {
+    final started = <String>{};
+    var changed = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getImportProgress') return null;
+      expect(call.method, 'getPendingShares');
+      return [
+        {
+          'id': 'sticker',
+          'keyboardImage': true,
+          'files': [
+            {'path': '/share/one.gif', 'name': 'one.gif', 'mime': 'image/gif'},
+          ],
+        },
+        {'id': 'ordinary', 'text': 'hello'},
+      ];
+    });
+    service.listen(
+      onShareStarted: started.add,
+      onShareAborted: started.remove,
+      onChanged: () => changed = true,
+      onFailed: () => fail('unexpected error'),
+    );
+    Future<void> emit(String method, [String? id]) =>
+        messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method, id)),
+          null,
+        );
+    await emit('shareStarted', 'cancelled');
+    await emit('shareStarted', 'sticker');
+    await emit('shareAborted', 'cancelled');
+    expect(changed, isFalse);
+    await emit('changed');
+    expect(changed, isTrue);
+    final pending = await service.pending();
+    expect(started, {pending.first.id});
+    expect(pending.first.keyboardImage, isTrue);
+    expect(pending.last.keyboardImage, isFalse);
+  });
+
   test(
     'cancelling preparation rolls back copies without deleting sources',
     () async {

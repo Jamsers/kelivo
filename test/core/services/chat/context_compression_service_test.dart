@@ -3,6 +3,8 @@ import 'package:Kelivo/core/services/api/request_history_context.dart';
 import 'package:Kelivo/core/models/carried_original.dart';
 import 'package:Kelivo/core/models/context_operation.dart';
 import 'package:Kelivo/core/models/native_compaction.dart';
+import 'package:Kelivo/core/models/provider_oauth.dart';
+import 'package:Kelivo/core/services/memory/memory_prompts.dart';
 import 'package:Kelivo/core/services/api/request_timeout.dart';
 import 'package:Kelivo/features/chat/widgets/context_compression_status.dart';
 import 'package:Kelivo/features/home/services/message_builder_service.dart';
@@ -266,6 +268,18 @@ void main() {
         originals[3].content,
         op.contextText,
       ]);
+      await builder.processUserMessagesForApi(
+        assembled,
+        settings,
+        assistant.copyWith(appendCurrentTimeToUserMessage: true),
+        conversation: conversation,
+        sourceMessages: projected,
+      );
+      expect(assembled.take(3).map((m) => m['content']), [
+        '${selected.content}\n\n${MemoryPrompts.formatCurrentTimeTag(selected.timestamp)}',
+        originals[3].content,
+        op.contextText,
+      ]);
       expect(
         await repo.getMessagePrompts([projected[0].id, projected[1].id]),
         isEmpty,
@@ -491,6 +505,205 @@ void main() {
       );
     }
   });
+
+  test(
+    'pre-timestamp carried copies recover the exact user and assistant revisions',
+    () async {
+      final snapshot = await chat.loadContextSnapshot(id);
+      final user = snapshot.messages[0];
+      final reply = snapshot.messages[1];
+      final old =
+          carriedFromMessage(user)
+              .copyWith(
+                reply: CarriedReply(
+                  messageIds: [reply.id],
+                  text: 'old answer',
+                  estimatedTokens: 3,
+                ),
+              )
+              .toJson()
+            ..remove('timestampMicros');
+      final op =
+          ContextOperation(
+            id: 'legacy',
+            kind: ContextOperationKind.compress,
+            anchorGroupId: reply.id,
+            appliedAfterGroupId: snapshot.messages.last.id,
+            sourceGroups: [user.id, reply.id],
+            dependencies: [],
+            createdAt: DateTime(2025),
+            summary: 'summary',
+          ).withCarried(
+            CarriedOriginals(
+              setting: const CarrySetting(mode: CarryMode.count),
+              items: [CarriedOriginal.fromJson(old)],
+            ),
+          );
+      await chat.appendContextOperation(
+        id,
+        op,
+        expectedFingerprint: snapshot.fingerprint,
+      );
+      final history = await chat.loadSelectedContextMessages(id, limit: 100);
+      expect(history[0].timestamp, user.timestamp);
+      expect(history[1].timestamp, reply.timestamp);
+      expect(history[1].content, 'old answer');
+      // A chat created by an older version has the summary and tail only.
+      final copied = await chat.createCompressedConversation(
+        id,
+        op,
+        expectedFingerprint: (await chat.loadContextSnapshot(id)).fingerprint,
+        retained: snapshot.messages.skip(2).toList(),
+      );
+      final next = await chat.loadContextSnapshot(copied.id);
+      expect(next.messages.any((m) => m.id == user.id), isFalse);
+      compression.estimateCandidate = (_, _, {bool? fixedContextStart}) async =>
+          (usedTokens: 100, contextWindow: 20000);
+      final reselected = await compression.previewCarried(
+        copied.id,
+        request(
+          (_, _) async => 'summary',
+          options: CompressContextOptions(
+            mode: CompressContextLimitMode.keepRecent,
+            keepUserMessages: 2,
+            carry: const CarrySetting(mode: CarryMode.all),
+            carryReplies: [user.id],
+          ),
+        ),
+        snapshot: next,
+      );
+      final inherited = reselected.items.firstWhere(
+        (item) => item.sourceMessageId == user.id,
+      );
+      expect(inherited.timestamp, user.timestamp);
+      expect(inherited.reply?.timestamp, reply.timestamp);
+      await chat.deleteConversation(id);
+      final details = await chat.loadContextOperation(
+        copied.id,
+        next.operations.single.id,
+      );
+      final latest = (await chat.loadContextSnapshot(
+        copied.id,
+      )).operations.single;
+      expect(details!.carried!.toJson(), latest.carried!.toJson());
+    },
+  );
+
+  test(
+    'explicit Codex retention replays the original time exactly once in Responses',
+    () async {
+      final source = (await chat.loadContextSnapshot(id)).messages[2];
+      final sent = DateTime(2026, 9, 2, 14, 30, 5);
+      final user = source.copyWith(timestamp: sent, content: 'earlier');
+      await repo.putMessage(user, messageOrder: 2);
+      final config = nativeResponsesConfig(
+        ProviderConfig(
+          id: 'codex',
+          name: 'Codex',
+          enabled: true,
+          providerType: ProviderKind.openai,
+          oauthProvider: OAuthProvider.chatgpt,
+          baseUrl: OAuthProvider.chatgpt.baseUrl,
+          apiKey: 'test',
+        ),
+      );
+      final builder = MessageBuilderService(
+        chatService: chat,
+        chatRepository: repo,
+        contextProvider: _TestContext(),
+      );
+      final settings = SettingsProvider(createBusinessTestPreferences());
+      addTearDown(settings.dispose);
+      await settings.loaded;
+      final conversation = chat.getConversation(id)!;
+      const assistant = Assistant(
+        id: 'a',
+        name: 'a',
+        appendCurrentTimeToUserMessage: true,
+      );
+      Future<Map<String, dynamic>> prepare(
+        List<ChatMessage> history,
+        Assistant a,
+      ) async {
+        final api = builder.buildApiMessages(
+          messages: history,
+          versionSelections: {},
+          currentConversation: conversation,
+        );
+        await builder.processUserMessagesForApi(
+          api,
+          settings,
+          a,
+          conversation: conversation,
+          sourceMessages: history,
+        );
+        return buildOpenAIResponsesBody(
+          config,
+          'test',
+          RequestHistoryContext.identify(api),
+        );
+      }
+
+      final before = await prepare([user], assistant);
+      expect(
+        carriedWireText(before['input'].first),
+        'earlier\n\n${MemoryPrompts.formatCurrentTimeTag(sent)}',
+      );
+      await compression.start(
+        id,
+        CompressionRequest(
+          options: const CompressContextOptions(
+            mode: CompressContextLimitMode.keepRecent,
+            keepUserMessages: 6,
+            native: true,
+            carry: CarrySetting(mode: CarryMode.count, count: 1),
+          ),
+          model: 'test',
+          codex: true,
+          quoteMarker: (_) => '',
+          prepareNative: (selection) => prepare(selection.input, assistant),
+          compactNative: (_, _) async => NativeCompactionResult(
+            payload: NativeCompactionPayload(
+              protocol: NativeCompactionProtocol.codex,
+              scope: nativeCompactionScope(config),
+              modelId: 'test',
+              output: [
+                {'type': 'compaction', 'encrypted_content': 'opaque'},
+              ],
+            ),
+          ),
+        ),
+      );
+      await until(
+        () => compression.taskFor(id)!.phase == CompressionPhase.completed,
+      );
+      final history = await chat.loadSelectedContextMessages(id, limit: 100);
+      final iso = assistant.copyWith(useIso8601TimeFormat: true);
+      for (final a in [
+        iso,
+        iso,
+        assistant.copyWith(appendCurrentTimeToUserMessage: false),
+      ]) {
+        final input =
+            RequestHistoryContext.stripSources(
+                  await prepare(history, a),
+                )['input']
+                as List;
+        expect(
+          carriedWireText(input.first),
+          a.appendCurrentTimeToUserMessage
+              ? 'earlier\n\n${MemoryPrompts.formatCurrentTimeTag(sent, useIso8601: true)}'
+              : 'earlier',
+        );
+        expect(input[1]['encrypted_content'], 'opaque');
+      }
+      expect(history.first.content, 'earlier');
+      expect(
+        (await repo.getMessagePrompt(user.id))!.payload,
+        carriedWireText(before['input'].first),
+      );
+    },
+  );
 
   test(
     'Codex unset freezes actual wire outside payload and remains editable',

@@ -10,6 +10,12 @@ class _Ledger implements UsageLedgerRepository {
   final written = <UsageEvent>[];
 
   @override
+  Future<List<TokenUsage>> messageRequests(String id) async => [
+    for (final request in written)
+      if (request.messageId == id) request.usage,
+  ];
+
+  @override
   Future<void> insertAll(List<UsageEvent> events) async {
     if (locked) throw StateError('database is locked');
     written.addAll(events);
@@ -38,6 +44,14 @@ void main() {
   tearDown(() async {
     recorder.isTemporaryConversation = null;
     await recorder.detach();
+  });
+
+  test('reading a resumed reply flushes its last queued request', () async {
+    ledger.written.addAll([event(), event()]);
+    recorder.record(event());
+    expect(ledger.written, hasLength(2));
+    expect(await recorder.messageRequests('message'), hasLength(3));
+    expect(ledger.written, hasLength(3));
   });
 
   test('a failed write is kept for the next one', () async {

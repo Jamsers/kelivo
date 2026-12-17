@@ -411,8 +411,14 @@ class _FetchHeading extends StatelessWidget {
     final number = addedCount, total = group.models.length;
     final all = number == total;
     final sample = group.models.first;
-    final icon = group.name == l.providerDetailPageEmbeddingsGroupTitle
-        ? Icon(LucideIcons.binary, size: 14, color: context._muted)
+    final embeddings = group.name == l.providerDetailPageEmbeddingsGroupTitle;
+    final icon =
+        embeddings || group.name == l.providerDetailPageOtherModelsGroupTitle
+        ? Icon(
+            embeddings ? LucideIcons.binary : LucideIcons.boxes,
+            size: 14,
+            color: context._muted,
+          )
         : ConfigurableAvatar(
             name: group.name,
             fallbackAsset: BrandAssets.assetForModel(

@@ -681,8 +681,14 @@ class ContextHistory {
               parts: [TextPart(item.effectiveText), ...images],
               conversationId:
                   conversationId ?? selected.firstOrNull?.conversationId ?? '',
-              timestamp: op.createdAt,
+              timestamp:
+                  original.resolveTimestamp(source?.timestamp) ??
+                  unknownCarriedTimestamp,
             )..hydrateProviderArtifacts({
+              // Unedited Codex auto-retention replays the exact original
+              // prompt, even if time injection has since been enabled.
+              if (carried?.origin == 'auto' && item.editedText == null)
+                carriedFrozenInputKey: 'true',
               if ((carried?.origin == 'auto' || item.fromOperationId != null) &&
                   item.text != source?.content &&
                   (item.text.contains('<user_profile') || item.truncated))
@@ -697,13 +703,17 @@ class ContextHistory {
         owners[id] = index;
         if (item.reply case final reply?) {
           final rid = '$carriedReplyPrefix${op.id}:${item.sourceMessageId}';
+          final first = reply.messageIds.firstOrNull;
           carriedMessages[rid] = ChatMessage(
             id: rid,
             role: 'assistant',
             content: reply.effectiveText,
             conversationId:
                 conversationId ?? selected.firstOrNull?.conversationId ?? '',
-            timestamp: op.createdAt,
+            timestamp:
+                reply.timestamp ??
+                messages[first]?.timestamp ??
+                unknownCarriedTimestamp,
           );
           carriedMessages[rid]!.hydrateProviderArtifacts({
             carriedTextOnlyArtifactKind: 'true',

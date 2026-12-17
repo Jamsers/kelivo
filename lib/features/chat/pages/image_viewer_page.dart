@@ -20,7 +20,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
-import 'package:super_clipboard/super_clipboard.dart';
+import '../../../utils/clipboard_image_data.dart';
 import '../../../core/services/native_file_save.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../utils/sandbox_path_resolver.dart';
@@ -29,26 +29,6 @@ import '../../../utils/clipboard_images.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../l10n/app_localizations.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
-
-@visibleForTesting
-const int kMaxViewerDecodeEdge = 4096;
-@visibleForTesting
-const int kMaxViewerDecodePixels = 12 * 1024 * 1024;
-
-@visibleForTesting
-({int width, int height}) computeViewerDecodePixels({
-  required double logicalWidth,
-  required double logicalHeight,
-  required double devicePixelRatio,
-}) {
-  final dpr = devicePixelRatio <= 0 ? 1.0 : devicePixelRatio;
-  return clampDecodedPixelSize(
-    width: math.max(1.0, logicalWidth * dpr),
-    height: math.max(1.0, logicalHeight * dpr),
-    maxEdge: kMaxViewerDecodeEdge,
-    maxPixels: kMaxViewerDecodePixels,
-  );
-}
 
 @visibleForTesting
 const List<int> kViewerDecodeSizeBuckets = <int>[
@@ -101,17 +81,6 @@ int _snapViewerDecodeBucket(int value) {
 }
 
 @visibleForTesting
-int debugClipboardImageCodecCalls = 0;
-
-@visibleForTesting
-({int width, int height})? debugLastClipboardDecodeTarget;
-
-@visibleForTesting
-String detectClipboardImageFormat({required List<int> bytes}) {
-  return _formatFromMagicBytes(bytes);
-}
-
-@visibleForTesting
 String inferClipboardImageFormatHint(String hint) {
   final raw = hint.trim().toLowerCase();
   if (raw.isEmpty) return '';
@@ -149,15 +118,10 @@ String? resolveClipboardFallbackSourcePath({
   return converted ? null : sourcePath;
 }
 
-bool _isSupportedClipboardFormat(String format) {
-  return format == 'png' ||
-      format == 'jpeg' ||
-      format == 'gif' ||
-      format == 'webp';
-}
-
 Size? _readPngSizeFromBytes(List<int> bytes) {
-  if (bytes.length < 24 || _formatFromMagicBytes(bytes) != 'png') return null;
+  if (bytes.length < 24 || detectClipboardImageFormat(bytes: bytes) != 'png') {
+    return null;
+  }
   final view = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
   // IHDR is the first chunk: length (8..11) + 'IHDR' (12..15) + w/h (16..23).
   if (view[12] != 0x49 ||
@@ -171,103 +135,6 @@ Size? _readPngSizeFromBytes(List<int> bytes) {
   final height = data.getUint32(20);
   if (width == 0 || height == 0) return null;
   return Size(width.toDouble(), height.toDouble());
-}
-
-String _formatFromMagicBytes(List<int> bytes) {
-  if (bytes.isEmpty) return '';
-  final view = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-  return switch (sniffClipboardImageMime(view)) {
-    'image/png' => 'png',
-    'image/jpeg' => 'jpeg',
-    'image/gif' => 'gif',
-    'image/webp' => 'webp',
-    _ => '',
-  };
-}
-
-/// Strict signatures for clipboard passthrough. Does not change
-/// [sniffMimeFromBytes], which other MIME callers still use.
-@visibleForTesting
-String? sniffClipboardImageMime(Uint8List bytes) {
-  if (bytes.length >= 3 &&
-      bytes[0] == 0xFF &&
-      bytes[1] == 0xD8 &&
-      bytes[2] == 0xFF) {
-    return 'image/jpeg';
-  }
-  if (bytes.length >= 8 &&
-      bytes[0] == 0x89 &&
-      bytes[1] == 0x50 &&
-      bytes[2] == 0x4E &&
-      bytes[3] == 0x47 &&
-      bytes[4] == 0x0D &&
-      bytes[5] == 0x0A &&
-      bytes[6] == 0x1A &&
-      bytes[7] == 0x0A) {
-    return 'image/png';
-  }
-  if (bytes.length >= 6 &&
-      bytes[0] == 0x47 &&
-      bytes[1] == 0x49 &&
-      bytes[2] == 0x46 &&
-      bytes[3] == 0x38 &&
-      (bytes[4] == 0x37 || bytes[4] == 0x39) &&
-      bytes[5] == 0x61) {
-    return 'image/gif';
-  }
-  if (bytes.length >= 12 &&
-      bytes[0] == 0x52 &&
-      bytes[1] == 0x49 &&
-      bytes[2] == 0x46 &&
-      bytes[3] == 0x46 &&
-      bytes[8] == 0x57 &&
-      bytes[9] == 0x45 &&
-      bytes[10] == 0x42 &&
-      bytes[11] == 0x50) {
-    return 'image/webp';
-  }
-  return null;
-}
-
-@visibleForTesting
-Future<({Uint8List bytes, String format, bool converted})?>
-prepareClipboardImageBytes({required Uint8List bytes}) async {
-  final magic = _formatFromMagicBytes(bytes);
-  if (_isSupportedClipboardFormat(magic)) {
-    return (bytes: bytes, format: magic, converted: false);
-  }
-
-  ui.ImmutableBuffer? buffer;
-  ui.ImageDescriptor? descriptor;
-  ui.Codec? codec;
-  ui.Image? image;
-  try {
-    debugClipboardImageCodecCalls += 1;
-    buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    descriptor = await ui.ImageDescriptor.encoded(buffer);
-    final decode = computeViewerDecodePixels(
-      logicalWidth: descriptor.width.toDouble(),
-      logicalHeight: descriptor.height.toDouble(),
-      devicePixelRatio: 1,
-    );
-    debugLastClipboardDecodeTarget = decode;
-    codec = await descriptor.instantiateCodec(
-      targetWidth: decode.width,
-      targetHeight: decode.height,
-    );
-    final frame = await codec.getNextFrame();
-    image = frame.image;
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (data == null) return null;
-    return (bytes: data.buffer.asUint8List(), format: 'png', converted: true);
-  } catch (_) {
-    return null;
-  } finally {
-    image?.dispose();
-    codec?.dispose();
-    descriptor?.dispose();
-    buffer?.dispose();
-  }
 }
 
 class _DisplayProviderEntry {
@@ -297,6 +164,7 @@ class ImageViewerPage extends StatefulWidget {
     this.heroTags,
     this.initialPreview,
     this.dismissOnTap = false,
+    this.resolveLocalPath = SandboxPathResolver.fix,
   }) : assert(heroTags == null || heroTags.length == images.length);
 
   final List<String> images; // local paths, http urls, or data urls
@@ -305,6 +173,7 @@ class ImageViewerPage extends StatefulWidget {
   final Map<String, ImageProvider> imageProviders;
   final List<Object>? heroTags;
   final bool dismissOnTap;
+  final String? Function(String) resolveLocalPath;
 
   /// The already visible thumbnail supplies both the first frame and its aspect ratio.
   final ({ImageProvider provider, Size size})? initialPreview;
@@ -474,6 +343,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       _baseProviderCache[source] = SvgImageProvider(
         provider.source,
         currentColor: color,
+        resolveLocalPath: provider.resolveLocalPath,
       );
       _displayProviderCache.remove(source);
       final listener = _imageSizeListeners.remove(source);
@@ -933,6 +803,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       return SvgImageProvider(
         src,
         currentColor: Theme.of(context).colorScheme.onSurface,
+        resolveLocalPath: widget.resolveLocalPath,
       );
     }
     if (src.startsWith('http://') || src.startsWith('https://')) {
@@ -952,15 +823,18 @@ class _ImageViewerPageState extends State<ImageViewerPage>
         }
       } catch (_) {}
     }
-    final fixed = SandboxPathResolver.fix(src);
-    // Use a FileImage with a unique key per path so Hero tags remain stable
-    return FileImage(File(fixed));
+    return FileImage(_localImageFile(src));
   }
+
+  // A non-local file URI follows the same error path as a missing image.
+  File _localImageFile(String src) => File(widget.resolveLocalPath(src) ?? '');
 
   Future<Uint8List> _svgPngBytes(String src) {
     final provider = _baseProviderFor(src);
-    return (provider is SvgImageProvider ? provider : SvgImageProvider(src))
-        .pngBytes();
+    final svg = provider is SvgImageProvider
+        ? provider
+        : SvgImageProvider(src, resolveLocalPath: widget.resolveLocalPath);
+    return svg.pngBytes();
   }
 
   bool _canDragDismiss() {
@@ -1072,8 +946,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
           return;
         }
       } else {
-        final local = SandboxPathResolver.fix(src);
-        final file = File(local);
+        final file = _localImageFile(src);
         if (await file.exists()) {
           bytes = await file.readAsBytes();
         } else {
@@ -1098,7 +971,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
       }
 
       final name = 'kelivo-${DateTime.now().millisecondsSinceEpoch}';
-      final format = _formatFromMagicBytes(bytes);
+      final format = detectClipboardImageFormat(bytes: bytes);
       final dynamic result;
       if (format == 'png' || format == 'gif') {
         // saveImage re-encodes as JPEG, discarding transparency and animation.
@@ -1244,8 +1117,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
           return;
         }
       } else {
-        final local = SandboxPathResolver.fix(src);
-        final f = File(local);
+        final f = _localImageFile(src);
         if (await f.exists()) {
           pathToSave = f.path;
         }
@@ -1345,8 +1217,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
           return null;
         }
       } else {
-        final local = SandboxPathResolver.fix(src);
-        final file = File(local);
+        final file = _localImageFile(src);
         if (await file.exists()) {
           sourcePath = file.path;
           bytes = await file.readAsBytes();
@@ -1367,7 +1238,7 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     }
 
     final prepared = await prepareClipboardImageBytes(bytes: bytes);
-    if (prepared == null || !_isSupportedClipboardFormat(prepared.format)) {
+    if (prepared == null) {
       setError('unsupported-format');
       return null;
     }
@@ -1388,26 +1259,11 @@ class _ImageViewerPageState extends State<ImageViewerPage>
   Future<bool> _writeClipboardPayload(_CopyPayload payload) async {
     bool ok = false;
     try {
-      final clipboard = SystemClipboard.instance;
-      if (clipboard != null) {
-        final item = DataWriterItem(suggestedName: payload.suggestedName);
-        switch (payload.format) {
-          case 'png':
-            item.add(Formats.png(payload.bytes));
-            break;
-          case 'jpeg':
-            item.add(Formats.jpeg(payload.bytes));
-            break;
-          case 'gif':
-            item.add(Formats.gif(payload.bytes));
-            break;
-          case 'webp':
-            item.add(Formats.webp(payload.bytes));
-            break;
-        }
-        await clipboard.write([item]);
-        ok = true;
-      }
+      ok = await writeClipboardImage(
+        payload.bytes,
+        format: payload.format,
+        suggestedName: payload.suggestedName,
+      );
     } catch (_) {
       ok = false;
     }
@@ -2339,11 +2195,10 @@ class _ImageViewerPageState extends State<ImageViewerPage>
           return;
         }
       } else {
-        final local = SandboxPathResolver.fix(src);
-        final file = File(local);
+        final file = _localImageFile(src);
         if (await file.exists()) {
           bytes = await file.readAsBytes();
-          final pathExt = p.extension(local);
+          final pathExt = p.extension(file.path);
           if (pathExt.isNotEmpty) ext = pathExt;
         } else {
           if (!mounted) return;

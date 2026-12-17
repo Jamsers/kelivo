@@ -1,7 +1,6 @@
 import '../../../network/inline_response.dart';
 import '../../../network/provider_http_exception.dart';
 import '../../../../models/image_context.dart';
-import '../../request_image_context.dart';
 import '../../request_token_estimate.dart';
 import '../../../custom_request_merger.dart';
 import '../../../../models/provider_oauth.dart';
@@ -32,6 +31,7 @@ import 'openai_tool_transcript.dart';
 import 'openai_request_shaping.dart';
 import 'responses_decoder.dart';
 import 'responses_history.dart';
+import 'responses_media.dart';
 import 'responses_image_payload.dart';
 
 export 'responses_decoder.dart' show isResponsesImageGenerationType;
@@ -217,6 +217,7 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
   required TokenUsage? initialUsage,
   required int streamRound,
   required http.Request initialRequest,
+  ResponsesMediaInput? media,
   required int approxCompletionBytes,
   bool stream = true,
   StreamRoundRunner? retryRound,
@@ -232,7 +233,7 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
   String? lastToolSignature;
   var consecutiveDupeCount = 0;
 
-  yield* runClientToolFollowUps(
+  final rounds = runClientToolFollowUps(
     initialCalls: initialCalls,
     onToolCall: onToolCall,
     emitCalls: !stream,
@@ -301,20 +302,25 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
         }
       } catch (_) {}
 
-      final req2 = http.Request('POST', url);
+      var req2 = http.Request('POST', url);
+      // A Files API ID belongs to the project that uploaded it. Do not
+      // rotate credentials between tool calls referencing that same file.
       req2.headers.addAll(
-        customHeaders(
-          config,
-          modelId,
-          baseHeaders: <String, String>{
-            'Authorization': 'Bearer ${apiKeyForRequest(config, modelId)}',
-            'Content-Type': 'application/json',
-            'Accept': stream ? 'text/event-stream' : 'application/json',
-          },
-          assistantHeaders: extraHeaders,
-        ),
+        media?.files?.used == true
+            ? initialRequest.headers
+            : customHeaders(
+                config,
+                modelId,
+                baseHeaders: <String, String>{
+                  'Authorization':
+                      'Bearer ${apiKeyForRequest(config, modelId)}',
+                  'Content-Type': 'application/json',
+                  'Accept': stream ? 'text/event-stream' : 'application/json',
+                },
+                assistantHeaders: extraHeaders,
+              ),
       );
-      req2.body = await RequestImageContext.encodeBody(body2);
+      req2 = await prepareOpenAIRequest(req2, body2, config, media);
       lastRequest = req2;
       final http.StreamedResponse resp2;
       try {
@@ -455,4 +461,11 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
     retryRound: retryRound,
     usageOf: () => usage,
   );
+  final files = media?.files;
+  yield* files == null || !files.used
+      ? rounds
+      : rounds.handleError((Object error) {
+          files.discardRejected(error.toString());
+          throw error;
+        });
 }

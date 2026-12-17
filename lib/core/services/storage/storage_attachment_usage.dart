@@ -9,13 +9,19 @@ import 'package:uuid/uuid.dart';
 
 import '../../database/app_database.dart';
 import '../../database/chat_database_repository.dart'
-    show assetLocalPaths, attachmentReferencePayloadSql, ChatStorageMetaKeys;
+    show
+        assetLocalPaths,
+        attachmentReferencePayloadSql,
+        ChatStorageMetaKeys,
+        sharedFileSessionsSql,
+        decodeSharedFileSessions;
 import '../backup/backup_file_digest.dart';
 import '../api/providers/openai/responses_image_payload.dart'
     show detachResponsesImages;
 import '../workspace/workspace_file_coordinator.dart';
+import '../workspace/workspace_file_permissions.dart';
 import '../workspace/workspace_session_sync.dart'
-    show deleteSessionAttachmentCopies;
+    show deleteSessionAttachmentCopies, sessionAttachmentIndexName;
 import '../workspace/file_link_resolver.dart';
 import 'attachment_file_lock.dart';
 import 'storage_file_change_stamp.dart';
@@ -34,6 +40,20 @@ import '../../../utils/mcp_structured_image.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 
 part 'storage_chat_image_removal.dart';
+
+typedef SessionCleanupResult = ({
+  int bytes,
+  int fileCount,
+  int directories,
+  int failedDirectories,
+});
+
+const _noSessionsCleaned = (
+  bytes: 0,
+  fileCount: 0,
+  directories: 0,
+  failedDirectories: 0,
+);
 
 enum StorageImageKind {
   chat,
@@ -158,7 +178,12 @@ class StorageAttachmentUsage {
     for (final entry in references.entries) {
       for (final conversation in entry.value.entries) {
         for (final path in _paths(
-          resolveStorageSessionReference(entry.key, conversation.key, _root),
+          resolveStorageSessionReference(
+            entry.key,
+            conversation.key,
+            _root,
+            fileSessions: _references.fileSessions,
+          ),
           _root,
         )) {
           _conversations.putIfAbsent(path, () => {})[conversation.key] =
@@ -178,11 +203,19 @@ class StorageAttachmentUsage {
         _conversations.containsKey(normalized);
   }
 
-  bool hasReferencesWithin(String directory) => {
-    ..._appearance,
-    ..._protected,
-    ..._conversations.keys,
-  }.any((path) => p.equals(directory, path) || p.isWithin(directory, path));
+  // Check the reference inventory once, not once per orphan directory.
+  p.PathSet _referencedSessionIds(String root) {
+    final ids = p.PathSet();
+    final paths = _appearance
+        .followedBy(_protected)
+        .followedBy(_conversations.keys);
+    for (final path in paths) {
+      if (p.isWithin(root, path)) {
+        ids.add(p.split(p.relative(path, from: root)).first);
+      }
+    }
+    return ids;
+  }
 
   Map<String, String> conversationsFor(String path) =>
       Map.unmodifiable(_conversations[p.normalize(path)] ?? const {});
@@ -306,11 +339,10 @@ class StorageAttachmentUsage {
   }
 
   /// Empty roots may contain only the attachment index and empty directories.
-  /// Workspaces/shells and attachment copying use the same directory lock.
-  static Future<({int bytes, int files, int directories})> cleanSessions({
+  /// File tools and attachment copying use the same directory lock.
+  static Future<SessionCleanupResult> cleanSessions({
     bool includeOrphans = false,
     Directory? sessionsDirectory,
-    Set<String>? conversationIds,
     Set<String> protectedPaths = const {},
   }) async {
     final sessions =
@@ -323,95 +355,62 @@ class StorageAttachmentUsage {
           ((sessionsDirectory != null && !await sessions.exists()) ||
               await sessions.list(followLinks: false).isEmpty) &&
           !WorkspaceFileCoordinator.hasPendingOperations) {
-        return (bytes: 0, files: 0, directories: 0);
+        return _noSessionsCleaned;
       }
-      return WorkspaceFileCoordinator.run(
-        sessions.path,
-        () => Isolate.run(() => _pruneEmptySessions(sessions)),
-      );
+      return WorkspaceFileCoordinator.run(sessions.path, () {
+        final live = AttachmentFileLock.liveSessionIds;
+        return Isolate.run(
+          () => _cleanSessionDirectories(_sessionsIn(sessions, live)),
+        );
+      });
     }
     final root = (await AppDirectories.getContentDirectory()).path;
     final databasePath = p.join(
       (await AppDirectories.getAppDataDirectory()).path,
       AppDatabase.databaseFileName,
     );
-    final transient = AttachmentFileLock.captureTransient();
-    return WorkspaceFileCoordinator.run(
-      sessions.path,
-      () => Isolate.run(() {
-        if (!sessions.existsSync() ||
-            sessions.listSync(followLinks: false).isEmpty) {
-          return (bytes: 0, files: 0, directories: 0);
-        }
-        final database = File(databasePath).existsSync()
-            ? sqlite3.open(databasePath, mode: OpenMode.readWrite)
-            : null;
+    return WorkspaceFileCoordinator.run(sessions.path, () {
+      final live = AttachmentFileLock.liveSessionIds;
+      final transient = AttachmentFileLock.captureTransient();
+      return Isolate.run(() {
+        final directories = _sessionsIn(sessions, live);
+        if (directories.isEmpty) return _noSessionsCleaned;
+        // A missing database cannot establish that a session is unreferenced.
+        final database = sqlite3.open(databasePath, mode: OpenMode.readWrite);
         try {
-          database?.execute('PRAGMA busy_timeout = 5000');
-          database?.execute('BEGIN IMMEDIATE');
+          database.execute('PRAGMA busy_timeout = 5000');
+          database.execute('BEGIN IMMEDIATE');
           final usage = StorageAttachmentUsage._(
             root,
-            database == null
-                ? _AttachmentReferences()
-                : _readReferences(database, true, root),
+            _readReferences(database, true, root),
           );
           usage.includeConversations(
             transient.resolve(),
             generationActive: transient.generationActive,
           );
           usage._protected.addAll(usage._resolveSet(protectedPaths));
-          final ids = database == null
-              ? (conversationIds ?? <String>{})
-              : {
-                  for (final row in database.select(
-                    'SELECT id FROM conversation_rows',
-                  ))
-                    row['id'] as String,
-                  for (final row in database.select(
-                    "SELECT id FROM extension_entity_rows WHERE kind = 'composerDraft'",
-                  ))
-                    row['id'] as String,
-                };
-          var bytes = 0, files = 0, directories = 0;
-          if (!sessions.existsSync()) {
-            return (bytes: bytes, files: files, directories: directories);
-          }
-          for (final session in sessions.listSync(followLinks: false)) {
-            if (session is! Directory) continue;
-            final entries = session.listSync(
-              recursive: true,
-              followLinks: false,
-            );
-            if (entries.any((entry) => entry is Link)) continue;
-            final content = entries.whereType<File>().toList();
-            final empty = content.every(
-              (file) => p.equals(
-                file.path,
-                p.join(session.path, '.attachment-index.json'),
-              ),
-            );
-            if (!empty && usage.hasReferencesWithin(session.path)) continue;
-            if (!empty &&
-                (usage._references.hasActiveGenerations ||
-                    ids.contains(p.basename(session.path)))) {
-              continue;
-            }
-            final size = content.fold<int>(
-              0,
-              (sum, file) => sum + file.lengthSync(),
-            );
-            session.deleteSync(recursive: true);
-            bytes += size;
-            files += content.length;
-            directories++;
-          }
-          database?.execute('COMMIT');
-          return (bytes: bytes, files: files, directories: directories);
+          final ids = {
+            for (final row in database.select(
+              "SELECT id FROM conversation_rows UNION ALL "
+              "SELECT id FROM extension_entity_rows WHERE kind = 'composerDraft'",
+            ))
+              row['id'] as String,
+          };
+          late final referenced = usage._referencedSessionIds(sessions.path);
+          final result = _cleanSessionDirectories(
+            directories,
+            canRemoveContents: (id) =>
+                !usage._references.hasActiveGenerations &&
+                !ids.contains(id) &&
+                !referenced.contains(id),
+          );
+          database.execute('COMMIT');
+          return result;
         } finally {
-          database?.close();
+          database.close();
         }
-      }),
-    );
+      });
+    });
   }
 
   StorageImageKind? kindFor(String path, {String? realPath}) {
@@ -433,34 +432,78 @@ class StorageAttachmentUsage {
   }
 }
 
-({int bytes, int files, int directories}) _pruneEmptySessions(
-  Directory sessions,
-) {
-  var bytes = 0, files = 0, directories = 0;
-  if (!sessions.existsSync()) {
-    return (bytes: bytes, files: files, directories: directories);
+Iterable<Directory> _sessionsIn(Directory root, Set<String> live) {
+  if (!root.existsSync()) return const [];
+  if (FileSystemEntity.typeSync(root.path, followLinks: false) !=
+      FileSystemEntityType.directory) {
+    throw FileSystemException('Invalid session directory', root.path);
   }
-  for (final session in sessions.listSync(followLinks: false)) {
-    if (session is! Directory) continue;
-    final entries = session.listSync(recursive: true, followLinks: false);
-    if (entries.any((entry) => entry is Link)) continue;
-    final content = entries.whereType<File>().toList();
-    if (content.any(
-      (file) =>
-          !p.equals(file.path, p.join(session.path, '.attachment-index.json')),
-    )) {
-      continue;
+  return root
+      .listSync(followLinks: false)
+      .whereType<Directory>()
+      .where((dir) => live.isEmpty || !live.contains(p.basename(dir.path)));
+}
+
+SessionCleanupResult _cleanSessionDirectories(
+  Iterable<Directory> sessions, {
+  bool Function(String id)? canRemoveContents,
+}) {
+  var bytes = 0, files = 0, directories = 0, failed = 0;
+  for (final session in sessions) {
+    final orphan = canRemoveContents?.call(p.basename(session.path)) ?? false;
+    var deleting = false;
+    try {
+      final usage = _inspectSession(session, orphan: orphan);
+      if (usage == null) {
+        if (orphan) failed++;
+        continue;
+      }
+      deleting = true;
+      session.deleteSync(recursive: true);
+      bytes += usage.bytes;
+      files += usage.files;
+      directories++;
+    } on FileSystemException {
+      // An unreadable tree is never evidence of an empty session.
+      if (orphan || deleting) failed++;
     }
-    final size = content.fold<int>(0, (sum, file) => sum + file.lengthSync());
-    session.deleteSync(recursive: true);
-    bytes += size;
-    files += content.length;
-    directories++;
   }
-  return (bytes: bytes, files: files, directories: directories);
+  return (
+    bytes: bytes,
+    fileCount: files,
+    directories: directories,
+    failedDirectories: failed,
+  );
+}
+
+/// Stop at the first real file for empty-only pruning. Only a confirmed
+/// orphan can have its directory permissions repaired, never a link target.
+({int bytes, int files})? _inspectSession(
+  Directory session, {
+  required bool orphan,
+}) {
+  final pending = [session];
+  final index = p.join(session.path, sessionAttachmentIndexName);
+  var files = 0, bytes = 0;
+  while (pending.isNotEmpty) {
+    final dir = pending.removeLast();
+    if (orphan) ensureSessionDirectoryAccess(session, dir);
+    for (final entry in dir.listSync(followLinks: false)) {
+      if (entry is Directory) {
+        pending.add(entry);
+      } else if (entry is File && (orphan || p.equals(entry.path, index))) {
+        bytes += entry.lengthSync();
+        files++;
+      } else {
+        return null;
+      }
+    }
+  }
+  return (bytes: bytes, files: files);
 }
 
 class _AttachmentReferences {
+  final fileSessions = <String, String>{};
   bool hasActiveGenerations = false;
   final appearance = <String>{};
   final tools = <String>{};
@@ -473,8 +516,9 @@ class _AttachmentReferences {
 String resolveStorageSessionReference(
   String uri,
   String conversationId,
-  String root,
-) {
+  String root, {
+  Map<String, String> fileSessions = const {},
+}) {
   final link = KelivoLink.tryParse(uri);
   if (link != null) {
     final folder = switch (link.kind) {
@@ -485,10 +529,11 @@ String resolveStorageSessionReference(
       _ => null,
     };
     if (folder != null) {
+      final owner = link.conversationId ?? conversationId;
       return p.join(
         root,
         'sessions',
-        link.conversationId ?? conversationId,
+        fileSessions[owner] ?? owner,
         folder,
         link.relativePath,
       );
@@ -499,7 +544,7 @@ String resolveStorageSessionReference(
     return p.join(
       root,
       'sessions',
-      conversationId,
+      fileSessions[conversationId] ?? conversationId,
       p.posix.relative(uri, from: '/chat'),
     );
   }
@@ -712,6 +757,13 @@ _AttachmentReferences _readReferences(
   }
 
   if (includeMessages) {
+    result.fileSessions.addAll(
+      decodeSharedFileSessions(
+        database
+            .select(sharedFileSessionsSql)
+            .map((row) => (row['id'] as String, row['parent'])),
+      ),
+    );
     if (!kindsOnly) {
       result.hasActiveGenerations = database
           .select('SELECT 1 FROM message_rows WHERE is_streaming = 1 LIMIT 1')
@@ -759,18 +811,17 @@ _AttachmentReferences _readReferences(
                 row['conversation_id'] as String,
               ).toSet()
             : _uris(payload).toSet();
-        (row['kind'] == 'tool_call' ? result.tools : result.chat).addAll(uris);
-        if (kindsOnly) continue;
+        final id = row['conversation_id'] as String;
+        final byKind = row['kind'] == 'tool_call' ? result.tools : result.chat;
         for (final uri in uris) {
-          associate(
-            resolveStorageSessionReference(
-              uri,
-              row['conversation_id'] as String,
-              root,
-            ),
-            row['conversation_id'] as String,
-            row['title'] as String,
+          final path = resolveStorageSessionReference(
+            uri,
+            id,
+            root,
+            fileSessions: result.fileSessions,
           );
+          byKind.add(path);
+          if (!kindsOnly) associate(path, id, row['title'] as String);
         }
       }
     } finally {
@@ -830,7 +881,16 @@ _AttachmentReferences _readReferences(
       if (row['kind'] == 'composerPrivateFile') {
         result.protected.add(row['id'] as String);
       } else {
-        result.protected.addAll(_uris(jsonDecode(row['payload'] as String)));
+        for (final uri in _uris(jsonDecode(row['payload'] as String))) {
+          result.protected.add(
+            resolveStorageSessionReference(
+              uri,
+              row['id'] as String,
+              root,
+              fileSessions: result.fileSessions,
+            ),
+          );
+        }
       }
     }
   }

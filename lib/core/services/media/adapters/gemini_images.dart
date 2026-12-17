@@ -4,6 +4,7 @@ import '../../../models/creation_response_note.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../utils/provider_url.dart';
 import '../../api/chat_api_helpers.dart';
+import '../../custom_request_merger.dart';
 import '../gemini_media_models.dart';
 import '../media_adapter.dart';
 import '../media_request.dart';
@@ -15,28 +16,40 @@ class GeminiImagesAdapter implements MediaAdapter {
   final String? apiBasePath;
   final bool compatibleBase;
 
+  static bool _globalOnly(String model) =>
+      isNanoBanana21(model) || isNanoBanana3(model);
+
+  static bool _publicApi(ProviderConfig provider) =>
+      Uri.tryParse(provider.baseUrl)?.host ==
+      'generativelanguage.googleapis.com';
+
   static bool available(ProviderConfig provider, String id) {
     final name = modelName(provider, id);
     if (provider.vertexAI == true) {
       return !retiredOnVertex(name) &&
-          (!isNanoBanana21(name) || GoogleMediaRoute.globalAvailable(provider));
+          (!_globalOnly(name) || GoogleMediaRoute.globalAvailable(provider));
     }
-    return Uri.tryParse(provider.baseUrl)?.host !=
-            'generativelanguage.googleapis.com' ||
-        !isImagen(name);
+    return !_publicApi(provider) || !isImagen(name);
   }
 
   static bool isImagen(String model) => model.startsWith('imagen-');
   static bool retiredOnVertex(String model) =>
       model.startsWith('imagen-3.') || model.startsWith('imagen-4.');
-  static String modelName(ProviderConfig config, String id) =>
-      googleRequestModelId(config, apiModelId(config, id));
+  static String modelName(ProviderConfig config, String id) {
+    final name = googleRequestModelId(config, apiModelId(config, id));
+    if (name == 'nano-banana-3' &&
+        (config.vertexAI == true || _publicApi(config))) {
+      return 'gemini-nano-banana-3';
+    }
+    return name;
+  }
 
   @override
   MediaCapabilities capabilities(ProviderConfig provider, String modelId) {
     final id = geminiMediaName(modelName(provider, modelId));
     final imagen = isImagen(id);
-    final banana21 = id.contains('nano-banana-2.1');
+    final banana3 = isNanoBanana3(id);
+    final banana = banana3 || id.contains('nano-banana-2.1');
     final flashImage = id.startsWith('gemini-3.1-flash-image');
     final flashLite = id.startsWith('gemini-3.1-flash-lite-image');
     final proImage = id.startsWith('gemini-3-pro-image');
@@ -48,8 +61,10 @@ class GeminiImagesAdapter implements MediaAdapter {
         '9:16',
         if (!imagen) ...['3:2', '2:3', '4:3', '3:4', '4:5', '5:4', '21:9'],
         if (imagen) ...['4:3', '3:4'],
-        if (banana21 || flashImage) ...['1:4', '4:1', '1:8', '8:1'],
+        if (banana || flashImage) ...['1:4', '4:1', '1:8', '8:1'],
       ],
+      // High-resolution Nano Banana 3 responses can take several minutes.
+      requestTimeout: banana3 ? const Duration(minutes: 5) : null,
       maxPerRequest: imagen ? 4 : 1,
       maxReferenceImages: imagen
           ? 0
@@ -62,8 +77,9 @@ class GeminiImagesAdapter implements MediaAdapter {
                 : const []
           : id.startsWith('gemini-2.5') || flashLite
           ? const []
-          : ['1K', '2K', '4K', if (flashImage) '512'],
-      formats: imagen ? const ['png', 'jpeg'] : const [],
+          : ['1K', '2K', '4K', if (banana3) '8K', if (flashImage) '512'],
+      formats: imagen || banana3 ? const ['png', 'jpeg'] : const [],
+      supportsTransparent: banana3,
       platformOptions: [
         if (!imagen && isGeminiImageModel(id))
           MediaParameter(
@@ -72,14 +88,14 @@ class GeminiImagesAdapter implements MediaAdapter {
             choices: const ['image', 'mixed'],
             defaultValue: id.startsWith('gemini-2.5') ? 'mixed' : 'image',
           ),
-        if (banana21 || flashImage || flashLite)
+        if (banana || flashImage || flashLite)
           MediaParameter(
             'thinkingLevel',
             MediaParameterType.enumeration,
-            choices: ['auto', 'MINIMAL', if (banana21) 'MEDIUM', 'HIGH'],
+            choices: ['auto', 'MINIMAL', if (banana) 'MEDIUM', 'HIGH'],
             defaultValue: 'auto',
           ),
-        if (banana21 || flashImage || proImage)
+        if (banana || flashImage || proImage)
           const MediaParameter(
             'googleSearch',
             MediaParameterType.boolean,
@@ -95,12 +111,14 @@ class GeminiImagesAdapter implements MediaAdapter {
     MediaRequest request,
   ) async* {
     final model = modelName(context.provider, request.modelId);
+    final banana3 = isNanoBanana3(model);
+    final vertex = context.provider.vertexAI == true;
     final route = await GoogleMediaRoute.resolve(
       context,
-      globalByDefault: isNanoBanana21(model),
+      globalByDefault: _globalOnly(model),
       apiBase: apiBasePath != null
           ? context.endpoint(apiBasePath!).toString()
-          : compatibleBase
+          : compatibleBase || banana3 && !vertex && _publicApi(context.provider)
           ? context.nativeBase('v1beta')
           : null,
     );
@@ -163,6 +181,15 @@ class GeminiImagesAdapter implements MediaAdapter {
       context.provider,
       request.modelId,
     ).platformOptions;
+    final background = request.parameters['background'];
+    final imageConfig = <String, dynamic>{
+      if (request.aspectRatio != 'auto') 'aspectRatio': request.aspectRatio,
+      if (size != null) 'imageSize': size,
+      if (banana3 &&
+          background is String &&
+          (background == 'transparent' || background == 'opaque'))
+        'background': background.toUpperCase(),
+    };
     final level = request.parameters['thinkingLevel'];
     final mixed =
         request.parameters['responseModalities'] == 'mixed' ||
@@ -186,21 +213,19 @@ class GeminiImagesAdapter implements MediaAdapter {
                   field.key == 'thinkingLevel' && field.choices.contains(level),
             ))
           'thinkingConfig': {'thinkingLevel': level},
-        if (size != null || request.aspectRatio != 'auto')
-          'imageConfig': {
-            if (request.aspectRatio != 'auto')
-              'aspectRatio': request.aspectRatio,
-            if (size != null) 'imageSize': size,
-          },
+        if (imageConfig.isNotEmpty) 'imageConfig': imageConfig,
       },
     });
+    final config = body['generationConfig'];
+    if (banana3 && config is Map<String, dynamic>) {
+      _applyImageFormat(config, format, vertex: vertex);
+    }
     output = await context.jsonRequest(
       'POST',
       context.endpoint('$resource:generateContent', base: route.base),
       headers: headers,
       body: body,
     );
-    final config = body['generationConfig'];
     final modalities = config is Map ? config['responseModalities'] : null;
     final showText = modalities is List && modalities.contains('TEXT');
     final candidates =
@@ -237,7 +262,7 @@ class GeminiImagesAdapter implements MediaAdapter {
                 url: url,
                 downloadHeaders: route.resultHeaders(
                   url,
-                  vertex: context.provider.vertexAI == true,
+                  vertex: vertex,
                   headers: headers,
                 ),
               ),
@@ -267,6 +292,38 @@ class GeminiImagesAdapter implements MediaAdapter {
       sources: sources,
     );
     yield MediaOutput(images, note: note.isEmpty ? null : note);
+  }
+
+  static String? imageBackground(Object? config) => switch (config) {
+    {'imageConfig': {'background': final String value}} => value.toLowerCase(),
+    _ => null,
+  };
+
+  // Vertex uses a MIME string in imageConfig. The Gemini API uses an enum
+  // in responseFormat. Resolve transparency after model and request overrides.
+  static void _applyImageFormat(
+    Map<String, dynamic> config,
+    Object? format, {
+    required bool vertex,
+  }) {
+    final transparent = imageBackground(config) == 'transparent';
+    final selected = transparent ? 'png' : format;
+    if (selected != 'png' && selected != 'jpeg') return;
+    final section = vertex ? 'imageConfig' : 'responseFormat';
+    final key = vertex ? 'imageOutputOptions' : 'image';
+    final options = config[section];
+    final image = options is Map ? options[key] : null;
+    if (!transparent && image is Map && image.containsKey('mimeType')) return;
+    final mime = vertex
+        ? 'image/$selected'
+        : selected == 'png'
+        ? 'IMAGE_PNG'
+        : 'IMAGE_JPEG';
+    CustomRequestMerger.applyBody(config, {
+      section: {
+        key: {'mimeType': mime},
+      },
+    });
   }
 
   static void _readGrounding(

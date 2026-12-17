@@ -485,7 +485,13 @@ void main() {
               messenger.setMockMethodCallHandler(SystemChannels.platform, null),
         );
 
-        await _pumpTimeline(tester, role: role);
+        final scroll = ScrollController();
+        await _pumpTimeline(
+          tester,
+          role: role,
+          controller: scroll,
+          followingReply: 'More conversation text.\n\n' * 40,
+        );
         final paragraph = renderParagraphs(find.byType(MessageListView))
             .singleWhere(
               (paragraph) => paragraph.text.toPlainText() == _messageText,
@@ -502,17 +508,143 @@ void main() {
         expect(paragraph.selections, contains(_wordSelection));
         await _copySelection(tester);
         expect(copied, ['bravo', 'bravo']);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pumpAndSettle();
+        expect(scroll.offset, greaterThan(0));
+        await _copySelection(tester);
+        expect(copied, ['bravo', 'bravo', 'bravo']);
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+  }
+
+  for (final key in [LogicalKeyboardKey.pageUp, LogicalKeyboardKey.pageDown]) {
+    testWidgets(
+      '${key.keyLabel} keeps scrolling after the clicked reply is recycled',
+      (tester) async {
+        final scroll = ChatAutoFollowScrollController();
+        final down = key == LogicalKeyboardKey.pageDown;
+        final longReply = 'More conversation text.\n\n' * 100;
+        var scrollIntents = 0;
+        final inputFocus = await _pumpTimeline(
+          tester,
+          controller: scroll,
+          content: down ? _messageText : longReply,
+          followingReply: down ? longReply : _messageText,
+          onUserScrollIntent: () => scrollIntents++,
+        );
+        if (!down) {
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+        }
+
+        final clicked = markdownParagraph(tester, _messageText);
+        await tester.tapAt(
+          markdownGlyphCenter(tester, _messageText),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        scrollIntents = 0;
+        for (var page = 1; page <= 6; page++) {
+          final before = scroll.offset;
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          expect(
+            scroll.offset,
+            down ? greaterThan(before) : lessThan(before),
+            reason: 'page $page',
+          );
+          expect(scrollIntents, page);
+        }
+        expect(clicked.attached, isFalse);
+
+        inputFocus.requestFocus();
+        await tester.pumpAndSettle();
+        final before = scroll.offset;
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(scroll.offset, before);
       },
       variant: TargetPlatformVariant.desktop(),
     );
   }
 
   testWidgets(
-    'clicking the list background still enables keyboard scroll intent',
+    'paging within a reply preserves the anchor for Shift-click selection',
+    (tester) async {
+      await _pumpTimeline(
+        tester,
+        content: List.generate(50, (i) => 'line $i of a long reply').join('\n'),
+      );
+      await tester.tapAt(
+        markdownGlyphCenter(tester, 'line 5 of'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tapAt(
+        markdownGlyphCenter(tester, 'line 27 of'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(AppSelectionArea.focusedSelection, contains('line 10 of'));
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
+
+  testWidgets(
+    'recycling the clicked reply does not return paging to a previous control',
+    (tester) async {
+      final control = FocusNode();
+      addTearDown(control.dispose);
+      var controlPages = 0;
+      final scroll = ChatAutoFollowScrollController();
+      await _pumpTimeline(
+        tester,
+        controller: scroll,
+        followingReply: 'Another reply with an interactive card.',
+        footer: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.pageDown): () =>
+                controlPages++,
+          },
+          child: Focus(focusNode: control, child: const SizedBox(height: 3000)),
+        ),
+      );
+      control.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      expect(controlPages, 1);
+
+      await tester.tapAt(
+        markdownGlyphCenter(tester, _messageText),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      for (var page = 0; page < 4; page++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pumpAndSettle();
+      }
+      expect(controlPages, 1);
+      expect(scroll.offset, greaterThan(scroll.position.viewportDimension * 2));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'clicking the list background moves focus from the composer and enables paging',
     (tester) async {
       var scrollIntents = 0;
+      final scroll = ScrollController();
       final inputFocus = await _pumpTimeline(
         tester,
+        controller: scroll,
+        content: 'More conversation text.\n\n' * 40,
         onUserScrollIntent: () => scrollIntents++,
       );
       expect(inputFocus.hasFocus, isTrue);
@@ -525,8 +657,17 @@ void main() {
       await tester.pump();
       expect(inputFocus.hasFocus, isFalse);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      scrollIntents = 0;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(0));
       expect(scrollIntents, 1);
+      final beforeRepeat = scroll.offset;
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.pageDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(beforeRepeat));
+      expect(scrollIntents, 2);
     },
     variant: TargetPlatformVariant.desktop(),
   );
@@ -573,6 +714,7 @@ Future<FocusNode> _pumpTimeline(
   String role = 'assistant',
   String content = _messageText,
   String? followingReply,
+  Widget? footer,
   double headerHeight = 0,
   bool iosNativeSelectionMenuEnabled = true,
   ScrollController? controller,
@@ -631,6 +773,7 @@ Future<FocusNode> _pumpTimeline(
               Expanded(
                 child: MessageListView(
                   conversationFind: conversationFind,
+                  footer: footer,
                   scrollController: scrollController,
                   listController: listController,
                   messages: [

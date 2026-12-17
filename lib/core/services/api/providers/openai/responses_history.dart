@@ -1,3 +1,4 @@
+import '../../../app_control/transcript.dart';
 import 'dart:convert';
 
 import '../../../../models/model_spec.dart';
@@ -74,7 +75,18 @@ class ResponsesTurnRecorder {
   ) {
     _imageFiles.addAll(output.expand(storedResponsesImageUris));
     _rounds.add({
-      'output': output,
+      // Later turns rebuild the video reference from the attachment:
+      // never persist a server's sampled frames, raw PCM, or calls tied to expiring file IDs.
+      'output': [
+        for (final item in output)
+          if (!const {
+            'video_metadata_call',
+            'video_metadata_call_output',
+            'video_read_call',
+            'video_read_call_output',
+          }.contains(item['type']))
+            AppControlTranscript.block(item),
+      ],
       'callIds': {
         for (final call in calls) openaiTranscriptCallId(call): call.id,
       },

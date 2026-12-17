@@ -7,6 +7,7 @@ import 'package:Kelivo/core/services/tts/network_tts.dart';
 import 'package:Kelivo/desktop/setting/tts_services_pane.dart';
 import 'package:Kelivo/features/settings/pages/tts_services_page.dart';
 import 'package:Kelivo/features/settings/widgets/voice_service_widgets.dart';
+import 'package:Kelivo/shared/widgets/snackbar.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 import 'package:flutter/gestures.dart';
@@ -371,6 +372,99 @@ void main() {
   });
 
   for (final desktop in [false, true]) {
+    testWidgets(
+      'Volcengine presets and custom voices on ${desktop ? 'desktop' : 'mobile'}',
+      (tester) async {
+        if (!desktop) {
+          tester.view.physicalSize = const Size(430, 1000);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+        }
+        final settings = SettingsProvider(createBusinessTestPreferences());
+        final tts = TtsProvider(preferences: createBusinessTestPreferences());
+        addTearDown(tts.dispose);
+        await _pumpVoiceServices(
+          tester,
+          settings: settings,
+          tts: tts,
+          desktop: desktop,
+        );
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        Finder field(String value) => find.byWidgetPredicate(
+          (w) => w is TextField && w.controller?.text == value,
+        );
+        final apiKey = find.byWidgetPredicate(
+          (w) => w is TextField && w.obscureText,
+        );
+        await tap(find.byTooltip('Add'));
+        await tester.enterText(apiKey, 'unrelated-key');
+        if (desktop) await tap(find.text('OpenAI Realtime').first);
+        await tap(find.text('Volcengine'));
+        expect(tester.widget<TextField>(apiKey).controller?.text, isEmpty);
+        expect(find.text('Doubao Speech API Key'), findsOneWidget);
+        expect(field(VolcengineTtsModel.v3.baseUrl), findsOneWidget);
+        expect(find.text('Tuanzi'), findsOneWidget);
+        await tester.enterText(apiKey, 'speech-key');
+        await tap(find.text('Seed TTS 3.0'));
+        await tap(find.text('Seed TTS 2.0'));
+        expect(field(VolcengineTtsModel.v2.baseUrl), findsOneWidget);
+        await tap(find.text('Vivi'));
+        await tap(find.text('Yunzhou'));
+        await tap(desktop ? find.text('Add').last : find.byTooltip('Add'));
+        final saved = settings.selectedTtsService as VolcengineTtsOptions;
+        expect(saved.model, VolcengineTtsModel.v2);
+        expect(saved.voiceId, 'zh_male_m191_uranus_bigtts');
+        await tap(_iconBeside('Volcengine', Lucide.Settings2));
+        expect(find.text('Yunzhou'), findsOneWidget);
+        expect(tester.widget<TextField>(apiKey).controller?.text, 'speech-key');
+        const gateway = 'https://gateway.example/voice';
+        await tester.enterText(field(saved.baseUrl), gateway);
+        await tap(find.text('Seed TTS 2.0'));
+        await tap(find.text('Seed TTS 3.0'));
+        expect(field(gateway), findsOneWidget);
+        await tap(find.text('Tuanzi'));
+        await tap(find.text('Custom'));
+        expect(find.text('Voice ID'), findsOneWidget);
+        final save = desktop ? find.text('Save') : find.byTooltip('Save');
+        await tap(save);
+        expect(settings.ttsServices.single.toJson(), saved.toJson());
+        expect(find.text('Voice ID'), findsOneWidget);
+        expect(
+          AppSnackBarManager().activeToasts.first.notification.message,
+          'Enter a valid voice ID for the selected model.',
+        );
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'my-voice');
+        await tap(save);
+        final edited = settings.selectedTtsService as VolcengineTtsOptions;
+        expect(edited.id, saved.id);
+        expect(edited.model, VolcengineTtsModel.v3);
+        expect(edited.baseUrl, gateway);
+        expect(edited.voiceId, 'my-voice');
+        await tap(_iconBeside('Volcengine', Lucide.Settings2));
+        expect(find.text('Custom'), findsOneWidget);
+        expect(field('my-voice'), findsOneWidget);
+        if (desktop) {
+          await tap(
+            find.descendant(
+              of: find.byType(VoiceServiceSelectRow<NetworkTtsKind>),
+              matching: find.text('Volcengine'),
+            ),
+          );
+        }
+        await tap(find.text('DeepSeek'));
+        expect(tester.widget<TextField>(apiKey).controller?.text, isEmpty);
+      },
+    );
+
     testWidgets(
       'adds and edits a DeepSeek voice on ${desktop ? 'desktop' : 'mobile'}',
       (tester) async {

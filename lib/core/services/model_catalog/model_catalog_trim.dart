@@ -1,3 +1,4 @@
+import '../../models/context_price_tier.dart';
 import 'catalog_entry.dart';
 import 'media_price_catalog.dart';
 
@@ -123,7 +124,24 @@ CatalogModel _modelFromRaw(
     costOutput: _readDouble(cost['output']),
     costCacheRead: _readDouble(cost['cache_read']),
     costCacheWrite: _readDouble(cost['cache_write']),
+    costTiers: _contextTiers(cost['tiers']),
   );
+}
+
+// Use the explicit size. Even a 272K tier can have a context_over_200k alias.
+List<ContextPriceTier> _contextTiers(Object? raw) {
+  if (raw is! List) return const [];
+  return ContextPriceTier.parseList([
+    for (final entry in raw)
+      if (entry case {'tier': {'type': 'context', 'size': final size}})
+        {
+          'threshold': size,
+          'input': entry['input'],
+          'output': entry['output'],
+          'cacheRead': entry['cache_read'],
+          'cacheWrite': entry['cache_write'],
+        },
+  ]);
 }
 
 String? _readNonEmptyString(Object? value) {

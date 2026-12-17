@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/token_format.dart';
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../home/widgets/model_icon.dart';
@@ -197,7 +198,7 @@ class _StatsModelCardState extends State<StatsModelCard> {
         cell(
           model.cacheHitRate == null
               ? '—'
-              : formatStatsPercent(model.cacheHitRate!),
+              : formatCacheHitRate(model.cacheHitRate!),
           84,
           style: model.cacheHitRate == null ? statsSubStyle(context) : null,
         ),

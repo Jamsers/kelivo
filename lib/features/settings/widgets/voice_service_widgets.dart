@@ -3,10 +3,19 @@ import 'package:provider/provider.dart';
 
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/haptics.dart';
+import '../../../core/services/tts/network_tts.dart';
 import '../../../icons/lucide_adapter.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_font_weights.dart';
 import 'package:Kelivo/shared/widgets/section_card.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
+
+extension TtsProviderNames on AppLocalizations {
+  String ttsProviderName(NetworkTtsKind kind) =>
+      kind == NetworkTtsKind.volcengine
+      ? asrServicesVolcengineTitle
+      : networkTtsKindDisplayName(kind);
+}
 
 /// Reorders [items] using the index reported by [SliverReorderableList].
 ///

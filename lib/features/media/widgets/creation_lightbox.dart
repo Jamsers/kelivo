@@ -39,6 +39,7 @@ import '../../../shared/widgets/snackbar.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/safe_resize_image.dart';
+import '../../../utils/thumbnail_file_image.dart';
 import '../providers/media_creation_controller.dart';
 import '../../home/widgets/model_icon.dart';
 import 'creation_video_player.dart';
@@ -679,7 +680,7 @@ class _CreationLightboxState extends State<_CreationLightbox> {
     final captions = [
       if (topic != null) topic.title,
       if (conversation != null) l10n.creationChatSource(conversation.title),
-      if (batch != null) batch.modelId,
+      if (batch != null) _media.batchModelName(batch),
       ratio != 'auto' ? ratio : _artworkRatio(item, l10n),
       if (batch != null) material.formatCompactDate(batch.createdAt),
       if (batch != null)
@@ -1778,6 +1779,7 @@ class CreationFileImage extends StatelessWidget {
     this.fadeOnCacheHit = false,
     this.viewer = false,
     this.zoomed = false,
+    this.tileThumbnail,
   });
 
   final String path;
@@ -1787,11 +1789,18 @@ class CreationFileImage extends StatelessWidget {
   final bool viewer, zoomed;
   final int? cacheWidth;
 
+  /// A tile reading the original needs just one frame. Keep its saved
+  /// thumbnail available if the file is missing or exceeds the decode limits.
+  final String? tileThumbnail;
+
   @override
   Widget build(BuildContext context) {
     final file = SandboxPathResolver.resolveForIo(path);
-    const placeholder = Center(child: Icon(Lucide.Image, size: 22));
-    if (file == null) return placeholder;
+    final thumbnail = tileThumbnail;
+    Widget fallback() => thumbnail == null
+        ? const Center(child: Icon(Lucide.Image, size: 22))
+        : CreationFileImage(thumbnail);
+    if (file == null) return fallback();
     return LayoutBuilder(
       builder: (context, box) {
         final viewport = MediaQuery.sizeOf(context);
@@ -1812,9 +1821,14 @@ class CreationFileImage extends StatelessWidget {
           key: ValueKey(('creation-raster', file)),
           gaplessPlayback: true,
           image: isSvgImageSource(file)
-              ? SvgImageProvider(file)
+              ? SvgImageProvider(
+                  file,
+                  resolveLocalPath: SandboxPathResolver.resolveForIo,
+                )
               : SafeResizeImage.wrap(
-                  FileImage(File(file)),
+                  thumbnail == null
+                      ? FileImage(File(file))
+                      : ThumbnailFileImage(File(file)),
                   width: width,
                   height: height,
                   fit: fit == BoxFit.cover
@@ -1822,7 +1836,9 @@ class CreationFileImage extends StatelessWidget {
                       : SafeResizeFit.contain,
                   maxSourcePixels: maxCreationSourcePixels,
                   maxEdge: 4096,
-                  maxPixels: viewer ? 12 * 1024 * 1024 : 2 * 1024 * 1024,
+                  maxPixels: viewer
+                      ? kMaxViewerDecodePixels
+                      : (thumbnail == null ? 2 : 1) * 1024 * 1024,
                 ),
           frameBuilder: MediaQuery.disableAnimationsOf(context)
               ? null
@@ -1838,7 +1854,7 @@ class CreationFileImage extends StatelessWidget {
           fit: fit,
           width: fill ? double.infinity : null,
           height: fill ? double.infinity : null,
-          errorBuilder: (_, _, _) => placeholder,
+          errorBuilder: (_, _, _) => fallback(),
         );
       },
     );
@@ -1863,19 +1879,32 @@ class CreationMediaCover extends StatelessWidget {
   Widget build(BuildContext context) {
     if (item.mode == MediaMode.image) {
       final preview = item.thumbnailPath;
-      if (thumbnail || preview == null) {
-        return CreationFileImage(preview ?? item.path, cacheWidth: cacheWidth);
-      }
       final width = item.width, height = item.height;
-      if (width == null || height == null) {
+      if (preview == null) {
         return CreationFileImage(item.path, cacheWidth: cacheWidth);
+      }
+      if (width == null || height == null || width <= 0 || height <= 0) {
+        return CreationFileImage(
+          thumbnail ? preview : item.path,
+          cacheWidth: cacheWidth,
+        );
+      }
+      final longestEdge = math.max(width, height);
+      // Fixed-size strips and static previews of animations and vectors
+      // should not open the original while scrolling through the grid.
+      if (thumbnail &&
+          (cacheWidth != null ||
+              longestEdge <= creationThumbnailEdge ||
+              item.mime == 'image/gif' ||
+              item.mime == 'image/svg+xml' ||
+              item.byteSize > ThumbnailFileImage.maxSourceBytes ||
+              width > ThumbnailFileImage.maxSourcePixels ~/ height)) {
+        return CreationFileImage(preview, cacheWidth: cacheWidth);
       }
       return LayoutBuilder(
         builder: (context, box) {
           final dpr = MediaQuery.devicePixelRatioOf(context);
-          final longestEdge = math.max(width, height);
           final canUsePreview =
-              longestEdge > 0 &&
               box.hasBoundedWidth &&
               box.hasBoundedHeight &&
               (cacheWidth ?? (box.maxWidth * dpr).ceil()) <=
@@ -1885,6 +1914,7 @@ class CreationMediaCover extends StatelessWidget {
           return CreationFileImage(
             canUsePreview ? preview : item.path,
             cacheWidth: cacheWidth,
+            tileThumbnail: thumbnail && !canUsePreview ? preview : null,
           );
         },
       );

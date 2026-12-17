@@ -152,7 +152,9 @@ class WorkspaceToolsService {
         ? (status?.sandboxed ?? false)
         : (Platform.isAndroid || Platform.isIOS);
 
-    final sessionDir = await AppDirectories.sessionDir(conversationId);
+    final sessionDir = await AppDirectories.sessionDir(
+      conversation.fileSessionId,
+    );
     final skillsDir = await AppDirectories.getSkillsDirectory();
     final paths = sandboxed
         ? WorkspacePaths.sandboxed(
@@ -952,7 +954,7 @@ class WorkspaceToolsService {
       }
 
       final offload = await ToolOutputOffloader.maybeOffload(
-        toolCallId: toolCallId,
+        runId: runtimeRunId,
         stdout: stdout,
         stderr: stderr,
         outputsDir: ctx.outputsDir,

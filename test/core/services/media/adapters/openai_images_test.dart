@@ -7,6 +7,7 @@ import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/media/adapters/openai_images.dart';
 import 'package:Kelivo/core/services/media/media_adapter.dart';
 import 'package:Kelivo/core/services/media/media_adapter_resolver.dart';
+import 'package:Kelivo/core/services/media/media_model_overrides.dart';
 import 'package:Kelivo/core/services/media/media_request.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +93,92 @@ void main() {
           '1024x1536',
         ], reason: model);
         expect(caps.aspectRatios, isNot(contains('16:9')), reason: model);
+      }
+    },
+  );
+
+  test(
+    'custom OpenAI Images endpoints send every selectable aspect ratio',
+    () async {
+      const model = 'comfyui-local';
+      late Map<String, dynamic> body;
+      final client = MockClient((req) async {
+        expect(req.url.path, '/v1/images/generations');
+        body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response('{"data":[{"b64_json":"AQID"}]}', 200);
+      });
+      final context = _context('https://images.example.test/v1', client);
+      final caps = _adapter.capabilities(context.provider, model);
+      const sizes = {
+        'auto': null,
+        '1:1': '1024x1024',
+        '3:2': '1536x1024',
+        '2:3': '1024x1536',
+        '16:9': '1536x864',
+        '9:16': '864x1536',
+        '4:3': '1280x960',
+        '3:4': '960x1280',
+        '21:9': '1568x672',
+      };
+      expect(caps.aspectRatios, unorderedEquals(sizes.keys));
+      expect(caps.sizesForRatio('16:9'), ['custom']);
+      expect(caps.sizesForRatio('3:2'), ['1536x1024', 'custom']);
+      expect(caps.sizesForRatio('16:9', selectedSize: '1024x1024'), ['custom']);
+      for (final ratio in caps.aspectRatios) {
+        await _adapter
+            .generate(
+              context,
+              MediaRequest(
+                modelId: model,
+                mode: MediaMode.image,
+                prompt: _image.prompt,
+                aspectRatio: ratio,
+              ),
+            )
+            .drain<void>();
+        if (ratio == 'auto') {
+          expect(body.containsKey('size'), isFalse);
+        } else {
+          expect(body['size'], sizes[ratio], reason: ratio);
+        }
+      }
+      const saved = MediaModelOverrides(sizes: ['1024x1024', 'custom']);
+      for (final (provider, id) in [
+        (ProviderConfig.defaultsFor('OpenAI'), model),
+        (
+          context.provider.copyWith(oauthProvider: OAuthProvider.chatgpt),
+          model,
+        ),
+        (context.provider, 'dall-e-2'),
+        (context.provider, 'dall-e-3'),
+      ]) {
+        final limited = saved.apply(
+          _adapter.capabilities(provider, id),
+          video: false,
+        );
+        expect(limited.sizes, isNot(contains('custom')), reason: id);
+        expect(limited.aspectRatios, isNot(contains('16:9')), reason: id);
+      }
+    },
+  );
+
+  test(
+    'custom endpoints validate pixel syntax and leave limits to the server',
+    () {
+      String? parse(String value) =>
+          OpenAiImagesAdapter.customDimensions(value, flexible: true);
+      expect(parse(' 1152 × 1536 '), '1152x1536');
+      expect(parse('10000X800'), '10000x800');
+      for (final invalid in [
+        '0x512',
+        '5x0',
+        '-1x512',
+        '1.2x3',
+        '512',
+        '2K',
+        '1x2x3',
+      ]) {
+        expect(parse(invalid), isNull, reason: invalid);
       }
     },
   );

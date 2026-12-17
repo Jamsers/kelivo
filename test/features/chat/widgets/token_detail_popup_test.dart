@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:Kelivo/core/database/usage_ledger_repository.dart';
+import 'package:Kelivo/core/services/chat/chat_service.dart';
+import 'package:Kelivo/core/models/context_price_tier.dart';
 import 'package:Kelivo/core/models/model_spec.dart';
 import 'package:Kelivo/core/models/token_usage.dart';
 import 'package:Kelivo/core/utils/model_cost.dart';
@@ -27,6 +30,23 @@ class _PricedSettings extends SettingsProvider {
       apiKey: '',
       baseUrl: 'https://api.example.com/v1',
       modelOverrides: {
+        'flat': const ModelSpecOverride(
+          pricing: ModelPricing.perRequest(.5, currency: 'CNY'),
+        ).toJson(),
+        'tiered': const ModelSpecOverride(
+          pricing: ModelPricing(
+            input: 1,
+            output: 5,
+            tiers: [
+              ContextPriceTier(
+                threshold: 100000,
+                input: 5,
+                output: 25,
+                cacheRead: .5,
+              ),
+            ],
+          ),
+        ).toJson(),
         'priced-model': const ModelSpecOverride(
           contextWindow: 200000,
           pricing: ModelPricing(input: 1, output: 5, currency: 'USD'),
@@ -34,6 +54,29 @@ class _PricedSettings extends SettingsProvider {
       },
     );
   }
+}
+
+class _CostLedger extends Fake implements UsageLedgerRepository {
+  final reads = <String>[];
+
+  @override
+  Future<void> priceBackfillOnce(UsagePriceLookup priceOf) async {}
+
+  @override
+  Future<ConversationUsageCost> conversationCost(
+    String id,
+    UsageCurrency currency,
+  ) async {
+    reads.add(id);
+    return (micros: reads.length * 250000, partial: false);
+  }
+}
+
+class _ChatWithCostLedger extends ChatService {
+  final ledger = _CostLedger();
+
+  @override
+  Future<UsageLedgerRepository> usageLedger() async => ledger;
 }
 
 Widget _harness({
@@ -102,6 +145,80 @@ Future<void> _pumpChatTab(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'conversation cost is fetched only on opt-in and once per opening',
+    (tester) async {
+      final settings = _PricedSettings();
+      await settings.loaded;
+      final chat = _ChatWithCostLedger();
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ChatService>.value(
+          value: chat,
+          child: _harness(
+            settings: settings,
+            child: const Center(
+              child: TokenDisplayWidget(
+                data: MessageTokenUsage(
+                  conversationId: 'displayed-topic',
+                  turn: TokenUsage(promptTokens: 12, totalTokens: 12),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final trigger = find.byType(TokenDisplayWidget);
+      final desktop = defaultTargetPlatform == TargetPlatform.macOS;
+      final mouse = desktop
+          ? await tester.createGesture(kind: PointerDeviceKind.mouse)
+          : null;
+      await mouse?.addPointer(location: Offset.zero);
+      Future<void> open() async {
+        if (mouse == null) {
+          await tester.tap(trigger);
+        } else {
+          await mouse.moveTo(tester.getCenter(trigger));
+          await tester.pump(const Duration(milliseconds: 220));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(TokenDetailPopup), findsOneWidget);
+      }
+
+      Future<void> close() async {
+        if (mouse == null) {
+          await tester.tapAt(const Offset(5, 5));
+        } else {
+          await mouse.moveTo(Offset.zero);
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(TokenDetailPopup), findsNothing);
+      }
+
+      await open();
+      expect(chat.ledger.reads, isEmpty);
+      await close();
+      await settings.setShowConversationCost(true);
+      await tester.pumpAndSettle();
+      expect(chat.ledger.reads, isEmpty);
+      await open();
+      expect(settings.showConversationCost, isTrue);
+      expect(find.text('Conversation total'), findsOneWidget);
+      expect(chat.ledger.reads, ['displayed-topic']);
+      expect(find.text(r'$0.25'), findsOneWidget);
+      await close();
+      await open();
+      expect(find.text(r'$0.5'), findsOneWidget);
+      expect(chat.ledger.reads, ['displayed-topic', 'displayed-topic']);
+      await mouse?.removePointer();
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
 
   for (final top in [32.0, 830.0]) {
     testWidgets(
@@ -784,6 +901,253 @@ void main() {
     expect(find.text(r'$0'), findsNothing);
   });
 
+  testWidgets(
+    'tiered whole-turn cost sums the requests and their cache savings',
+    (tester) async {
+      final settings = _PricedSettings();
+      await settings.loaded;
+      addTearDown(settings.dispose);
+      const data = MessageTokenUsage(
+        turn: TokenUsage(promptTokens: 180000, cachedTokens: 60000),
+        last: TokenUsage(promptTokens: 120000, cachedTokens: 40000),
+        requestUsages: [
+          TokenUsage(promptTokens: 60000, cachedTokens: 20000),
+          TokenUsage(promptTokens: 120000, cachedTokens: 40000),
+        ],
+        requests: 2,
+        providerId: 'openai',
+        modelId: 'tiered',
+      );
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const TokenDetailPopup(data: data),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(r'$0.42'), findsOneWidget);
+      expect(find.text('> 100,000'), findsOneWidget);
+      expect(find.text(r'Cache savings $0.18'), findsOneWidget);
+      await tester.tap(find.text('Whole turn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Base · > 100,000'), findsOneWidget);
+      expect(find.text(r'$0.462'), findsOneWidget);
+      expect(find.text(r'Cache savings $0.198'), findsOneWidget);
+      await settings.setShowTotalTokens(true);
+      await settings.toggleTokenFooterItem(TokenFooterItem.cost);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const TokenDisplayWidget(data: data),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(r'$0.462', findRichText: true),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('fixed cost counts model calls without cache savings or tiers', (
+    tester,
+  ) async {
+    final settings = _PricedSettings();
+    await settings.loaded;
+    addTearDown(settings.dispose);
+    const last = TokenUsage(promptTokens: 1000, cachedTokens: 990);
+    const data = MessageTokenUsage(
+      turn: TokenUsage(
+        promptTokens: 1400,
+        cachedTokens: 990,
+        totalTokens: 1420,
+      ),
+      last: last,
+      requests: 3,
+      requestUsages: [
+        TokenUsage(totalTokens: 20),
+        TokenUsage(promptTokens: 400),
+        last,
+      ],
+      providerId: 'openai',
+      modelId: 'flat',
+    );
+    final price = data.resolveModel(settings).price;
+    expect(data.needsRequests(price), isFalse);
+    expect(data.costForScope(true, price)!.thresholds, isEmpty);
+    expect(data.costForScope(true, price)!.savings, isNull);
+    await tester.pumpWidget(
+      _harness(
+        settings: settings,
+        child: const TokenDetailPopup(data: data),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('¥0.5'), findsOneWidget);
+    await tester.tap(find.text('Whole turn'));
+    await tester.pumpAndSettle();
+    expect(find.text('¥1.5'), findsOneWidget);
+  });
+
+  test('dispatches alone cannot distinguish retries from unreported calls', () {
+    const price = UsagePrice.perRequest(micros: 500000, currency: 'CNY');
+    const usage = TokenUsage(promptTokens: 100);
+    const data = MessageTokenUsage(turn: usage, last: usage, requests: 2);
+    expect(data.needsRequests(price), isTrue);
+    expect(data.costForScope(true, price), isNull);
+    expect(
+      data.costForScope(true, price, history: const [usage])!.amount,
+      '¥0.5',
+    );
+    expect(
+      data.costForScope(true, price, history: const [usage, usage])!.amount,
+      '¥1',
+    );
+    const empty = MessageTokenUsage(turn: TokenUsage(), requests: 1);
+    expect(empty.costForScope(true, price), isNull);
+    expect(
+      empty.costForScope(true, price, history: const [usage])!.amount,
+      '¥0.5',
+    );
+    const totalOnly = MessageTokenUsage(
+      turn: TokenUsage(totalTokens: 50),
+      requests: 1,
+    );
+    expect(totalOnly.costForScope(true, price)!.amount, '¥0.5');
+  });
+
+  test('fixed costs survive different adapter and ledger token estimates', () {
+    const price = UsagePrice.perRequest(micros: 500000, currency: 'CNY');
+    const data = MessageTokenUsage(
+      turn: TokenUsage(totalTokens: 107),
+      last: TokenUsage(totalTokens: 107),
+      requests: 3,
+    );
+    const history = [
+      TokenUsage(promptTokens: 38, completionTokens: 1),
+      TokenUsage(promptTokens: 40, completionTokens: 3),
+    ];
+    expect(data.costForScope(true, price, history: history)!.amount, '¥1');
+    const resumed = MessageTokenUsage(
+      turn: TokenUsage(totalTokens: 107),
+      requests: 3,
+      requestUsages: [TokenUsage(totalTokens: 50), TokenUsage(totalTokens: 57)],
+    );
+    expect(resumed.costForScope(true, price, history: [history.last]), isNull);
+  });
+
+  test('two reported requests can be separated without reading the ledger', () {
+    const data = MessageTokenUsage(
+      turn: TokenUsage(promptTokens: 130000),
+      last: TokenUsage(promptTokens: 70000),
+      requests: 2,
+    );
+    final price = resolveUsagePrice(
+      const ModelPricing(
+        input: 1,
+        output: 5,
+        tiers: [ContextPriceTier(threshold: 100000, input: 5, output: 25)],
+      ),
+    )!;
+    expect(data.needsRequests(price), isFalse);
+    expect(data.costForScope(true, price)!.amount, r'$0.13');
+  });
+
+  test(
+    'incomplete reports use full ledger counts and reject partial charges',
+    () {
+      final price = resolveUsagePrice(
+        const ModelPricing(
+          input: 1,
+          output: 5,
+          tiers: [ContextPriceTier(threshold: 100000, input: 5, output: 25)],
+        ),
+      )!;
+      const first = TokenUsage(promptTokens: 120000);
+      const total = TokenUsage(totalTokens: 130000);
+      const data = MessageTokenUsage(
+        turn: TokenUsage(promptTokens: 120000, totalTokens: 250000),
+        last: total,
+        requests: 2,
+        requestUsages: [first, total],
+      );
+      expect(data.needsRequests(price), isTrue);
+      expect(data.costForScope(true, price), isNull);
+      expect(data.costForScope(true, price, history: const [first]), isNull);
+      final cost = data.costForScope(
+        true,
+        price,
+        history: const [
+          first,
+          TokenUsage(promptTokens: 129000, completionTokens: 1000),
+        ],
+      );
+      expect(cost!.amount, r'$1.27');
+      expect(cost.thresholds, {100000});
+    },
+  );
+
+  test(
+    'an unreported round and an unbilled retry use the recorded charges',
+    () {
+      final price = resolveUsagePrice(
+        const ModelPricing(
+          input: 1,
+          output: 5,
+          tiers: [ContextPriceTier(threshold: 100000, input: 5, output: 25)],
+        ),
+      )!;
+      const short = TokenUsage(promptTokens: 60000);
+      const long = TokenUsage(promptTokens: 120000);
+      for (final last in [null, short]) {
+        final partial = MessageTokenUsage(turn: short, last: last, requests: 2);
+        expect(partial.needsRequests(price), isTrue);
+        expect(
+          partial
+              .costForScope(true, price, history: const [short, long])!
+              .amount,
+          r'$0.66',
+        );
+      }
+      const retried = MessageTokenUsage(turn: long, last: long, requests: 2);
+      expect(
+        retried.costForScope(true, price, history: const [long])!.amount,
+        r'$0.6',
+      );
+    },
+  );
+
+  test('resumed replies do not show a partial history as the full charge', () {
+    final price = resolveUsagePrice(
+      const ModelPricing(
+        input: 1,
+        output: 5,
+        tiers: [ContextPriceTier(threshold: 100000, input: 5, output: 25)],
+      ),
+    )!;
+    const data = MessageTokenUsage(
+      turn: TokenUsage(promptTokens: 250000),
+      last: TokenUsage(promptTokens: 120000),
+      requests: 3,
+      requestUsages: [
+        TokenUsage(promptTokens: 60000),
+        TokenUsage(promptTokens: 120000),
+      ],
+    );
+    const previous = [
+      TokenUsage(promptTokens: 60000),
+      TokenUsage(promptTokens: 70000),
+    ];
+    expect(data.needsRequests(price), isTrue);
+    expect(data.costForScope(true, price, history: previous), isNull);
+    expect(
+      data
+          .costForScope(true, price, history: [...previous, data.last!])!
+          .amount,
+      r'$0.73',
+    );
+  });
+
   testWidgets('shows a formatted cost row when the model has pricing', (
     tester,
   ) async {
@@ -940,6 +1304,50 @@ void main() {
   );
 
   testWidgets(
+    'English footer switches live without changing Chinese usage details',
+    (tester) async {
+      tester.platformDispatcher.localesTestValue = const [Locale('zh')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      final settings = SettingsProvider(createBusinessTestPreferences());
+      addTearDown(settings.dispose);
+      await settings.loaded;
+      await settings.toggleTokenFooterItem(TokenFooterItem.cache);
+      await settings.toggleTokenFooterItem(TokenFooterItem.requests);
+      await tester.pumpWidget(
+        _harness(
+          settings: settings,
+          child: const Center(
+            child: TokenDisplayWidget(
+              data: MessageTokenUsage(
+                turn: TokenUsage(promptTokens: 100, cachedTokens: 99),
+                requests: 4,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('缓存 99%'), findsOneWidget);
+      expect(find.textContaining('4 次请求'), findsOneWidget);
+
+      await settings.setUseEnglishTokenFooter(true);
+      await tester.pump();
+      expect(find.textContaining('Cache 99%'), findsOneWidget);
+      expect(find.textContaining('4 requests'), findsOneWidget);
+      await tester.tap(find.byType(TokenFooterLabel));
+      await tester.pumpAndSettle();
+      expect(find.text('请求次数'), findsOneWidget);
+      expect(find.textContaining('缓存命中'), findsOneWidget);
+
+      await settings.setUseEnglishTokenFooter(false);
+      await tester.pump();
+      expect(find.textContaining('缓存 99%'), findsOneWidget);
+      expect(find.textContaining('4 次请求'), findsOneWidget);
+      expect(find.byType(TokenDetailPopup), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'priced footers rebuild only when their selected settings change',
     (tester) async {
       final settings = _PricedSettings();
@@ -1015,9 +1423,54 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(TokenDetailPopup), findsNothing);
+
+      tester.platformDispatcher.localesTestValue = const [Locale('ko')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      await tester.pumpAndSettle();
+      expect(find.text('3.2k 토큰'), findsOneWidget);
+      await settings.setUseEnglishTokenFooter(true);
+      await tester.pump();
+      expect(find.text('3.2k tokens'), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
+
+  testWidgets('the footer and popup distinguish partial cache hits', (
+    tester,
+  ) async {
+    final settings = _PricedSettings();
+    addTearDown(settings.dispose);
+    await settings.loaded;
+    await settings.toggleTokenFooterItem(TokenFooterItem.cache);
+    Future<void> showUsage(int hits) => tester.pumpWidget(
+      _harness(
+        settings: settings,
+        child: Center(
+          child: TokenDisplayWidget(
+            data: MessageTokenUsage(
+              turn: TokenUsage(promptTokens: 10000, cachedTokens: hits),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await showUsage(0);
+    expect(find.textContaining('Cache'), findsNothing);
+    await showUsage(1);
+    expect(find.textContaining('Cache <0.1%'), findsOneWidget);
+    await showUsage(9999);
+    expect(find.textContaining('Cache >99.9%'), findsOneWidget);
+    await tester.tap(find.byType(TokenDisplayWidget));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(TokenDetailPopup),
+        matching: find.textContaining('>99.9%'),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'cache writes without hits show the breakdown and cost without savings',

@@ -126,6 +126,35 @@ void main() {
         await tester.pumpAndSettle();
         expect(settings.tokenFooterPlacement, TokenFooterPlacement.below);
         expect(settings.showTotalTokens, isTrue);
+        final conversationCost = find.byWidgetPredicate(
+          (w) =>
+              w is IosSwitch &&
+              w.semanticLabel == 'Show conversation cost in usage details',
+        );
+        await tester.ensureVisible(conversationCost);
+        expect(settings.showConversationCost, isFalse);
+        await tester.tap(conversationCost);
+        await tester.pumpAndSettle();
+        expect(settings.showConversationCost, isTrue);
+
+        tester.platformDispatcher.localesTestValue = const [Locale('zh')];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        await tester.pumpAndSettle();
+        expect(settings.useEnglishTokenFooter, isFalse);
+        expect(previewText('3 次请求'), findsOneWidget);
+        final englishFooter = find.byWidgetPredicate(
+          (w) => w is IosSwitch && w.semanticLabel == '用量行使用英文',
+        );
+        await tester.ensureVisible(englishFooter);
+        await tester.tap(englishFooter);
+        await tester.pumpAndSettle();
+        expect(previewText('3 requests'), findsOneWidget);
+        expect(find.text('请求次数'), findsOneWidget);
+        if (!desktop) {
+          expect(find.text('3 requests'), findsOneWidget);
+          expect(find.text('Cache 73.8%'), findsOneWidget);
+        }
+
         final loaded = SettingsProvider(prefs);
         await loaded.loaded;
         addTearDown(loaded.dispose);
@@ -135,6 +164,8 @@ void main() {
         });
         expect(loaded.tokenFooterPlacement, TokenFooterPlacement.below);
         expect(loaded.showTotalTokens, isTrue);
+        expect(loaded.showConversationCost, isTrue);
+        expect(loaded.useEnglishTokenFooter, isTrue);
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(

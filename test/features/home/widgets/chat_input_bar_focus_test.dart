@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,7 @@ import 'package:Kelivo/core/models/chat_input_data.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/features/home/widgets/chat_input_bar.dart';
+import 'package:Kelivo/icons/lucide_adapter.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 import 'package:Kelivo/shared/widgets/app_text_selection_toolbar.dart';
 import 'package:Kelivo/shared/widgets/long_message_editor.dart';
@@ -46,7 +48,7 @@ void main() {
     TextEditingController controller,
     FocusNode focusNode, {
     FocusNode? otherFocusNode,
-    ChatInputSubmissionResult sendResult = ChatInputSubmissionResult.rejected,
+    Future<ChatInputSubmissionResult> Function(ChatInputData)? onSend,
   }) async {
     final settings = (await tester.runAsync(() async {
       final provider = SettingsProvider(createBusinessTestPreferences());
@@ -78,7 +80,7 @@ void main() {
                     child: ChatInputBar(
                       controller: controller,
                       focusNode: focusNode,
-                      onSend: (_) async => sendResult,
+                      onSend: onSend,
                     ),
                   ),
                 ),
@@ -109,6 +111,41 @@ void main() {
   }
 
   for (final longDraft in [false, true]) {
+    testWidgets('desktop keeps typing after sending a '
+        '${longDraft ? 'long' : 'short'} draft by keyboard', (tester) async {
+      final draft = longDraft ? 'draft text\n' * 500 : 'draft text';
+      final controller = TextEditingController(text: draft);
+      final focus = FocusNode();
+      final send = Completer<ChatInputSubmissionResult>();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await pumpBar(tester, controller, focus, onSend: (_) => send.future);
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.text, isEmpty);
+      expect(focus.hasPrimaryFocus, isTrue);
+      // WidgetTester.enterText would reconnect the input client itself.
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      expect(editable.cursorCurrentlyVisible, isTrue);
+      tester.testTextInput.enterText('next');
+      await tester.pump();
+      expect(controller.text, 'next');
+
+      send.complete(ChatInputSubmissionResult.sent);
+      await tester.pumpAndSettle();
+      expect(controller.text, 'next');
+      tester.testTextInput.enterText('next message');
+      await tester.pump();
+      expect(controller.text, 'next message');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: desktopPlatforms);
+
     for (final minimized in [false, true]) {
       testWidgets('desktop restores focus and selection after '
           '${minimized ? 'minimizing' : 'Alt+Tab'} '
@@ -240,7 +277,7 @@ void main() {
       tester,
       controller,
       focusNode,
-      sendResult: ChatInputSubmissionResult.sent,
+      onSend: (_) async => ChatInputSubmissionResult.sent,
     );
 
     focusNode.requestFocus();
@@ -265,6 +302,70 @@ void main() {
     tester.testTextInput.enterText('queued');
     await tester.pump();
     expect(controller.text, contains('queued'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: desktopPlatforms);
+
+  for (final byMouse in [true, false]) {
+    testWidgets('desktop send button returns focus before submission finishes '
+        '(${byMouse ? 'mouse' : 'space'})', (tester) async {
+      final controller = TextEditingController(text: 'draft');
+      final focus = FocusNode();
+      final send = Completer<ChatInputSubmissionResult>();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await pumpBar(tester, controller, focus, onSend: (_) => send.future);
+      final button = find.byIcon(Lucide.ArrowUp);
+      if (byMouse) {
+        focus.requestFocus();
+        await tester.pumpAndSettle();
+        await tester.tap(button, kind: PointerDeviceKind.mouse);
+      } else {
+        Focus.of(tester.element(button)).requestFocus();
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      }
+      await tester.pump();
+      expect(controller.text, isEmpty);
+      expect(focus.hasPrimaryFocus, isTrue);
+      tester.testTextInput.enterText('next');
+      await tester.pump();
+      send.complete(ChatInputSubmissionResult.sent);
+      await tester.pumpAndSettle();
+      expect(controller.text, 'next');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: desktopPlatforms);
+  }
+
+  testWidgets('desktop send completion respects a change of focus', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'draft');
+    final focus = FocusNode();
+    final otherFocus = FocusNode();
+    final send = Completer<ChatInputSubmissionResult>();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    addTearDown(otherFocus.dispose);
+    await pumpBar(
+      tester,
+      controller,
+      focus,
+      otherFocusNode: otherFocus,
+      onSend: (_) => send.future,
+    );
+    focus.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    otherFocus.requestFocus();
+    await tester.pump();
+    send.complete(ChatInputSubmissionResult.sent);
+    await tester.pumpAndSettle();
+
+    expect(otherFocus.hasPrimaryFocus, isTrue);
+    tester.testTextInput.enterText('search');
+    await tester.pump();
+    expect(find.text('search'), findsOneWidget);
+    expect(controller.text, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: desktopPlatforms);
 

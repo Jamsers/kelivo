@@ -1,12 +1,12 @@
 /// Shared display-only model recognition for icons and fetched-model groups.
 /// These name heuristics must not be used to infer API capabilities.
 class ModelBrand {
-  ModelBrand(this.group, String icon, String pattern)
-    : asset = 'assets/icons/$icon',
+  ModelBrand(this.group, String? icon, String pattern)
+    : asset = icon == null ? null : 'assets/icons/$icon',
       _pattern = RegExp('(^|[^a-z0-9])(?:$pattern)', caseSensitive: false);
 
   final String group;
-  final String asset;
+  final String? asset;
   final RegExp _pattern;
 
   static final _groupNames = {
@@ -18,11 +18,15 @@ class ModelBrand {
   static ModelBrand? match(String name) {
     final key = name.trim();
     // Prefer the model over its hosting namespace (e.g. google/gemma-4).
-    final model = key.split('/').last;
-    for (final candidate in model == key ? [key] : [model, key]) {
-      for (final brand in _brands) {
-        if (brand._pattern.hasMatch(candidate)) return brand;
-      }
+    final slash = key.lastIndexOf('/');
+    if (slash < 0) return _match(key);
+    return _match(key.substring(slash + 1)) ??
+        _match(key.substring(0, slash + 1));
+  }
+
+  static ModelBrand? _match(String candidate) {
+    for (final brand in _brands) {
+      if (brand._pattern.hasMatch(candidate)) return brand;
     }
     return null;
   }
@@ -70,7 +74,11 @@ class ModelBrand {
       r'mistral|mixtral|magistral|ministral|devstral|codestral|pixtral|voxtral',
     ),
     ModelBrand('Llama', 'meta-color.svg', r'(?:code|tiny)?llama'),
-    ModelBrand('Muse', 'meta-color.svg', r'muse[-_ ](?:spark|image)'),
+    ModelBrand(
+      'Muse',
+      'meta-color.svg',
+      r'muse[-_ ](?:spark|image|ember|glimmer|wonder)',
+    ),
     ModelBrand('StepFun', 'stepfun.svg', r'stepfun|step(?=$|[^a-z0-9]|\d)|阶跃'),
     ModelBrand('InternLM', 'internlm-color.svg', r'internlm|intern-s1|书生'),
     ModelBrand('LongCat', 'longcat.png', r'longcat'),
@@ -94,5 +102,37 @@ class ModelBrand {
     ModelBrand('Sora', 'sora-color.svg', r'sora'),
     ModelBrand('Devin', 'devin-color.svg', r'swe-[12](?=$|[^a-z0-9])'),
     ModelBrand('Pangu', 'huawei-color.svg', r'(?:open)?pangu(?=$|[^a-z0-9])'),
+    ModelBrand(
+      'NVIDIA',
+      'nvidia-color.svg',
+      r'nvidia(?=$|/)|nemotron(?=$|[^a-z])',
+    ),
+    ModelBrand(
+      'LiquidAI',
+      'liquid.svg',
+      r'liquid(?:[- ]?ai)?(?=$|/)|lfm(?=$|[^a-z])',
+    ),
+    ModelBrand(
+      'Recursive',
+      'recursive.svg',
+      r'recursive(?=$|/)|flint(?=$|[^a-z0-9])',
+    ),
+    ModelBrand('ScaleDown', null, r'scaledown(?=$|[^a-z0-9])'),
+    ModelBrand(
+      'Ant Digital',
+      'antgroup-color.svg',
+      r'ant[- ]?digital(?=$|/)|lingdt(?=$|[^a-z0-9])',
+    ),
+    ModelBrand(
+      'Particle AI',
+      'particle.svg',
+      r'particle[- ]ai(?=$|/)|particle[-_](?=\d)',
+    ),
+    ModelBrand('Respan', 'respan.svg', r'(?:respan|span-0\d)(?=$|[^a-z0-9])'),
+    ModelBrand(
+      'Dots',
+      null,
+      r'dots(?=$|\d|[-_.](?:\d|llm|vlm|ocr|tts|note))|rednote-hilab(?=$|/)|小红书',
+    ),
   ];
 }

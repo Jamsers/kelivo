@@ -1,3 +1,4 @@
+import 'subagent/delegation.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 
@@ -27,6 +28,24 @@ class ConversationToolPermissions {
   final _requestedModes = <String, ToolPermissionMode>{};
 
   ToolPermissionState? read(String id) {
+    final child = chat.getConversation(id);
+    final parentId = child?.subagent?['parent'];
+    if (parentId is String) {
+      final parent = chat.getConversation(parentId);
+      if (parent == null ||
+          parent.subagent != null ||
+          child!.subagent?['parentAssistant'] != parent.assistantId) {
+        return null;
+      }
+      final binding = WorkspaceBinding.fromExtras(child.extras);
+      final root = read(parentId);
+      if (root == null || root.workspaceId != binding.workspaceId) return null;
+      return ToolPermissionState(
+        mode: root.mode,
+        workspaceId: root.workspaceId,
+        assistantId: child.assistantId,
+      );
+    }
     final saved = _readStored(id);
     if (saved == null ||
         _requestedModes[id] != ToolPermissionMode.requestApproval) {
@@ -65,6 +84,8 @@ class ConversationToolPermissions {
         ),
       );
     }
+    final parent = chat.getConversation(id)?.subagent?['parent'];
+    if (parent is String) return setMode(parent, mode, approvals: approvals);
     final revision = (_revisions[id] ?? 0) + 1;
     final expectedOwner = chat.getConversation(id)?.copyWith();
     _revisions[id] = revision;
@@ -104,6 +125,15 @@ class ConversationToolPermissions {
         );
       }
       if (_revisions[id] == revision && mode == ToolPermissionMode.fullAccess) {
+        for (final child in chat.subtasksFor(id)) {
+          if (read(child.id)?.mode == ToolPermissionMode.fullAccess) {
+            approvals?.approveConversationTools(
+              conversationId: child.id,
+              workspaceId: saved.workspaceId,
+              assistantId: child.assistantId,
+            );
+          }
+        }
         approvals?.approveConversationTools(
           conversationId: id,
           workspaceId: saved.workspaceId,
@@ -191,8 +221,10 @@ class ToolCallPermission {
     required Map<String, dynamic> arguments,
     String? requestedPath,
     String? realTarget,
+    void Function()? validateScope,
   }) async {
     var state = check();
+    validateScope?.call();
     if (!needed || _approvedOnce) return;
     if (state.mode == ToolPermissionMode.fullAccess) {
       byFullAccess = true;
@@ -209,8 +241,10 @@ class ToolCallPermission {
         ? '${toolName}_${DateTime.now().microsecondsSinceEpoch}'
         : toolCallId;
     void invalidate() {
+      if (ToolCallCancellation.current?.isCancelled() == true) return;
       try {
         check();
+        validateScope?.call();
       } on ToolPermissionException catch (error) {
         approvals!.deny(
           requestId,
@@ -221,9 +255,10 @@ class ToolCallPermission {
     }
 
     stateChanges?.addListener(invalidate);
+    void Function()? removeCancellation;
     late final ToolApprovalResult result;
     try {
-      result = await approvals!.requestApproval(
+      final pending = approvals!.requestApproval(
         toolCallId: requestId,
         toolName: toolName,
         arguments: arguments,
@@ -233,10 +268,25 @@ class ToolCallPermission {
         requestedPath: requestedPath,
         realTarget: realTarget,
       );
+      void cancel() => approvals!.deny(
+        requestId,
+        conversationId: conversationId,
+        reason: 'cancelled',
+      );
+      removeCancellation = ToolCallCancellation.current?.onCancel(cancel);
+      result =
+          await (ToolApprovalWait.current?.waitForApproval(
+                pending,
+                cancel,
+                (r) => r.approved,
+              ) ??
+              pending);
     } finally {
+      removeCancellation?.call();
       stateChanges?.removeListener(invalidate);
     }
     state = check();
+    validateScope?.call();
     if (!result.approved) {
       throw ToolPermissionException(
         result.denyReason == 'context_changed'
@@ -253,6 +303,7 @@ class ToolCallPermission {
           arguments: arguments,
           requestedPath: requestedPath,
           realTarget: realTarget,
+          validateScope: validateScope,
         );
       }
       byFullAccess = true;

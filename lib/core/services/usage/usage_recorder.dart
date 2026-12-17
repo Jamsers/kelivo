@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../database/usage_ledger_repository.dart';
 import '../../models/media_pricing.dart';
+import '../../models/token_usage.dart';
 import '../../models/usage_event.dart';
 import '../../utils/model_cost.dart';
 
@@ -38,6 +39,16 @@ final class UsageRecorder {
   bool get isAttached => _ledger != null;
 
   void attach(UsageLedgerRepository ledger) => _ledger = ledger;
+
+  /// A resumed reply's final request may still be queued when its footer
+  /// first appears. Read from the same ledger only after that batch lands.
+  Future<List<TokenUsage>> messageRequests(String id) async {
+    final ledger = _ledger;
+    if (ledger == null) return const [];
+    await flush();
+    if (!identical(ledger, _ledger)) return const [];
+    return ledger.messageRequests(id);
+  }
 
   Future<bool> recoverMediaReceipt(
     String id,

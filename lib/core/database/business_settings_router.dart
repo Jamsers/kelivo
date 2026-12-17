@@ -22,10 +22,13 @@ final class BusinessKeyRegistry {
 
   static const balanceRefreshIntervalKey = 'balance_refresh_interval_v1';
   static const balanceRefreshOnReplyKey = 'balance_refresh_on_reply_v1';
+  static const appControlReceiptKey = 'app_control_receipt_key_v1';
+  static const appControlExplainedPrefix = 'app_control_explained_';
   static const codexClientVersionCacheKey = 'codex_client_version_v1';
   static const modelListMetadataCacheKey = 'model_list_metadata_v1';
   static const modelSelectorCollapsedGroupsKey =
       'model_selector_collapsed_groups_v1';
+  static const subagentModelsKey = 'subagent_models_v1';
   static const mobileSidebarStyleKey = 'mobile_sidebar_style_v1';
   static const mobileSidebarBlockOrderKey = 'mobile_sidebar_block_order_v1';
   static const mobileSidebarCenterSearchKey = 'mobile_sidebar_center_search_v1';
@@ -67,6 +70,7 @@ final class BusinessKeyRegistry {
     'flutter_log_enabled_v1',
     'model_catalog_auto_update_v1',
     'ollama_model_metadata_v1',
+    appControlReceiptKey,
     codexClientVersionCacheKey,
     modelListMetadataCacheKey,
   };
@@ -102,6 +106,7 @@ final class BusinessKeyRegistry {
     'selected_model_v1',
     'per_chat_model_enabled_v1',
     'pinned_models_v1',
+    subagentModelsKey,
     modelSelectorCollapsedGroupsKey,
     'provider_group_map_v1',
     'provider_group_collapsed_v1',
@@ -165,6 +170,7 @@ final class BusinessKeyRegistry {
     'prompt_enhance_model_v1',
     'prompt_enhance_prompt_v1',
     'title_generation_enabled_v1',
+    'title_on_first_message_v1',
     'title_prompt_v1',
     'title_generation_thinking_enabled_v1',
     'summary_generation_thinking_enabled_v1',
@@ -278,7 +284,10 @@ final class BusinessKeyRegistry {
     if (key == 'providers_order_v1') {
       return BusinessKeyDisposition.providerOrder;
     }
-    if (localOnlyKeys.contains(key) || key.startsWith('restore_')) {
+    if (localOnlyKeys.contains(key) ||
+        key.startsWith(appControlExplainedPrefix) ||
+        key.startsWith('kelivo_update_') ||
+        key.startsWith('restore_')) {
       return BusinessKeyDisposition.localOnly;
     }
     if (discardedKeys.contains(key)) {

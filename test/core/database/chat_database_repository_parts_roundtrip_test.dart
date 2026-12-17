@@ -111,6 +111,11 @@ void main() {
       final message = ChatMessage(
         id: 'reply',
         requestCount: 3,
+        requestUsages: const [
+          TokenUsage(promptTokens: 70000, cachedTokens: 60000),
+          TokenUsage(promptTokens: 90000, cacheWriteTokens: 3000),
+          TokenUsage(promptTokens: 120000, completionTokens: 500),
+        ],
         role: 'assistant',
         conversationId: conversation.id,
         parts: const [
@@ -148,6 +153,17 @@ void main() {
         message.parts.map((part) => part.kind),
       );
       expect(restored.requestCount, 3);
+      expect(restored.requestUsages.map((u) => u.promptTokens), [
+        70000,
+        90000,
+        120000,
+      ]);
+      expect(
+        ChatMessage.fromJson(
+          restored.toJson(),
+        ).requestUsages[1].cacheWriteTokens,
+        3000,
+      );
       expect(ChatMessage.fromJson(restored.toJson()).requestCount, 3);
       expect(restored.parts[0], message.parts[0]);
       expect(restored.parts[2], message.parts[2]);

@@ -523,6 +523,44 @@ Input:
     return '<current_time>$eee $yyyy-$mm-$dd $hh:$min:$ss</current_time>';
   }
 
+  static final _timeTag = RegExp(
+    r'(?:^|\n\n)<current_time>(?:'
+    r'[A-Z][a-z]{2} (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)|'
+    r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-](?:0\d|1[0-4]):[0-5]\d)'
+    r')</current_time>',
+  );
+
+  /// Only a frozen prompt suffix can supply a missing send time.
+  static DateTime? trailingTime(String text) {
+    if (!text.endsWith('</current_time>')) return null;
+    final start = text.length > 64 ? text.length - 64 : 0;
+    final match = _timeTag.allMatches(text, start).firstOrNull;
+    if (match == null || match.end != text.length) return null;
+    return _parseTimeTag(match);
+  }
+
+  /// Editing a frozen prompt can leave its tag in the middle of the text.
+  /// Weekday tags omit the UTC offset, so comparing instants after travel
+  /// would append a second tag to a message that already has one.
+  static bool hasTimeTag(String text) =>
+      text.contains('<current_time>') &&
+      _timeTag.allMatches(text).any((m) => _parseTimeTag(m) != null);
+
+  static DateTime? _parseTimeTag(Match match) {
+    if (match[1] case final local?) {
+      final time = DateTime.tryParse(local);
+      return time != null && match[0]!.endsWith(formatCurrentTimeTag(time))
+          ? time
+          : null;
+    }
+    // DateTime.parse normalizes invalid calendar dates. Check the wall
+    // clock independently of the device's current UTC offset.
+    final clock = match[2]!;
+    final utc = DateTime.tryParse('${clock}Z');
+    if (utc == null || !utc.toIso8601String().startsWith(clock)) return null;
+    return DateTime.tryParse('$clock${match[3]}')?.toLocal();
+  }
+
   /// Returns which of `{cur_date}`, `{cur_time}`, `{cur_datetime}` occur in
   /// [systemPrompt], in that fixed order. `{timezone}` etc. are ignored (§9.3).
   static List<String> detectTimeVariablesInSystemPrompt(String systemPrompt) {

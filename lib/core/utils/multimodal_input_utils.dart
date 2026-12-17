@@ -325,13 +325,17 @@ bool isRemoteOrDataUri(String uri) {
 }
 
 /// Shared MIME inference used by legacy decoder and new create paths.
-/// Order: explicit → data-URL declaration → content sniff → extension → null.
+/// The picker infers video/webm from the extension even for audio recordings.
+/// Correct that ambiguous type once when persisting the selected attachment.
 Future<String?> inferAttachmentMime({
   required String uri,
   String? explicitMime,
   String? fileName,
 }) async {
   final explicit = explicitMime?.trim();
+  if (explicit == 'video/webm' && !isRemoteOrDataUri(uri)) {
+    if (await sniffMimeFromFile(uri) == 'audio/webm') return 'audio/webm';
+  }
   if (explicit != null && explicit.isNotEmpty) {
     return explicit;
   }
@@ -367,6 +371,12 @@ Future<String?> sniffMimeFromFile(String path) async {
       if (length <= 0) return null;
       final toRead = length < 16 ? length : 16;
       final bytes = await raf.read(toRead);
+      if (bytes.length >= 4 &&
+          ByteData.sublistView(bytes).getUint32(0) == 0x1a45dfa3 &&
+          path.toLowerCase().endsWith('.webm')) {
+        await raf.setPosition(0);
+        if (_audioOnlyWebM(await raf.read(64 * 1024))) return 'audio/webm';
+      }
       return sniffMimeFromBytes(bytes);
     } finally {
       await raf.close();
@@ -374,6 +384,63 @@ Future<String?> sniffMimeFromFile(String path) async {
   } catch (_) {
     return null;
   }
+}
+
+/// Inspect only a complete WebM Tracks header, never the encoded frames.
+/// Keep the original type for truncated, unrecognized or mixed tracks.
+bool _audioOnlyWebM(Uint8List bytes) {
+  var offset = 0;
+  int readVint({bool id = false}) {
+    if (offset >= bytes.length || bytes[offset] == 0) {
+      throw const FormatException();
+    }
+    final first = bytes[offset++];
+    final extra = 8 - first.bitLength;
+    if (offset + extra > bytes.length || (id && extra > 3)) {
+      throw const FormatException();
+    }
+    var value = id ? first : first ^ (0x80 >> extra);
+    for (var i = 0; i < extra; i++) {
+      value = (value << 8) | bytes[offset++];
+    }
+    // All value bits set means an unknown element size.
+    if (!id && value == (1 << (7 * (extra + 1))) - 1) return -1;
+    return value;
+  }
+
+  // Only descend Segment -> Tracks -> TrackEntry, with fixed nesting depth.
+  // IDs: https://www.matroska.org/technical/elements.html
+  bool scan(int end, int depth) {
+    var audio = false;
+    while (offset < end) {
+      final id = readVint(id: true);
+      final size = readVint();
+      final next = offset + size;
+      if (depth == 0 && id == 0x18538067) {
+        // Streaming recordings can use an unknown (all ones) Segment size.
+        return scan(size < 0 ? end : next.clamp(0, end), 1);
+      }
+      if (size < 0 || next > end) return false;
+      if (depth == 1 && id == 0x1654ae6b) return scan(next, 2);
+      if (depth == 2 && id == 0xae) {
+        if (!scan(next, 3)) return false;
+        audio = true;
+      }
+      if (depth == 3 && id == 0x83) {
+        if (size == 0 || size > 8) return false;
+        var type = 0;
+        while (offset < next) {
+          type = (type << 8) | bytes[offset++];
+        }
+        if (type != 2) return false;
+        audio = true;
+      }
+      offset = next;
+    }
+    return audio;
+  }
+
+  return scan(bytes.length, 0);
 }
 
 String? sniffMimeFromBytes(Uint8List bytes) {

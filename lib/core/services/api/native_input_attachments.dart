@@ -7,21 +7,22 @@ import '../model_spec/model_spec_resolver.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import 'builtin_tools.dart';
 import 'chat_api_helpers.dart';
+import 'providers/openai/responses_media.dart';
 
 enum NativeInputProtocol { chatCompletions, responses, claude, gemini }
 
-/// Whether a user audio attachment reaches [modelId] as audio. Mirrors the
-/// request routing in ChatApiService: only Chat Completions and Gemini carry
-/// audio parts.
+/// Whether a user audio attachment reaches [modelId] as audio.
 bool acceptsNativeAudioInput(ProviderConfig config, String modelId) {
-  if (!ModelSpecResolver.instance.spec(config, modelId).supportsAudioInput) {
-    return false;
-  }
+  final spec = ModelSpecResolver.instance.spec(config, modelId);
+  if (!spec.supportsAudioInput) return false;
   return switch (ProviderConfig.classify(
     config.id,
     explicitType: config.providerType,
   )) {
-    ProviderKind.openai => config.useResponseApi != true,
+    ProviderKind.openai =>
+      config.useResponseApi != true ||
+          ResponsesMediaSupport.resolve(config, spec.upstreamId) !=
+              ResponsesMediaSupport.none,
     ProviderKind.google =>
       !(config.vertexAI == true && modelId.toLowerCase().startsWith('claude-')),
     ProviderKind.claude => false,
@@ -60,6 +61,8 @@ class NativeInputAttachments {
   Future<List<Map<String, dynamic>>> build(
     Map<String, dynamic> message, {
     List<String>? userPaths,
+    ResponsesMediaInput? responsesMedia,
+    bool historical = false,
   }) async {
     if (message['role'] != 'user') return const [];
     final refs = <InternalDocumentRef>[
@@ -96,12 +99,43 @@ class NativeInputAttachments {
           ? ref.uri
           : SandboxPathResolver.resolveForIo(ref.uri) ?? ref.uri;
       if (!seen.add(source)) continue;
-      if (!pdf &&
-          (protocol == NativeInputProtocol.responses ||
-              protocol == NativeInputProtocol.claude)) {
+      if (!pdf && protocol == NativeInputProtocol.responses) {
+        responsesMedia ??= ResponsesMediaInput();
+        try {
+          if (remote) {
+            throw UnsupportedError(
+              'Responses requires a local audio or video file.',
+            );
+          }
+          parts.add(
+            await responsesMedia.build(
+              support: ResponsesMediaSupport.resolve(config, spec.upstreamId),
+              upstreamId: spec.upstreamId,
+              uri: ref.uri,
+              mime: mime,
+              video: video,
+            ),
+          );
+        } catch (error) {
+          // Missing or incompatible older clips must not permanently block
+          // a conversation. Transport and provider failures still surface.
+          if (!historical ||
+              (error is! UnsupportedError &&
+                  error is! FileSystemException &&
+                  error is! FormatException)) {
+            rethrow;
+          }
+          parts.add({
+            'type': 'input_text',
+            'text':
+                '[Earlier ${audio ? 'audio' : 'video'} attachment unavailable.]',
+          });
+        }
+        continue;
+      }
+      if (!pdf && protocol == NativeInputProtocol.claude) {
         throw UnsupportedError(
-          '${protocol == NativeInputProtocol.responses ? 'Responses API' : 'Claude API'} '
-          'does not support ${audio ? 'audio' : 'video'} input. '
+          'Claude API does not support ${audio ? 'audio' : 'video'} input. '
           'Select a provider and API that support this input mode.',
         );
       }

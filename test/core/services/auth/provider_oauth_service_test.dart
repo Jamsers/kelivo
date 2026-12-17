@@ -1,4 +1,5 @@
 import 'package:Kelivo/core/models/image_context.dart';
+import 'package:Kelivo/core/utils/multimodal_input_utils.dart';
 import 'package:Kelivo/core/models/request_budget.dart';
 import 'package:Kelivo/core/models/native_compaction.dart';
 import 'package:Kelivo/core/services/api/providers/openai/native_compaction.dart';
@@ -19,6 +20,7 @@ import 'package:Kelivo/core/services/api/providers/openai/openai_provider.dart';
 import 'package:Kelivo/core/services/api/providers/claude_official.dart';
 import 'package:Kelivo/core/services/api/stream/stream_chunk.dart';
 import 'package:Kelivo/core/services/model_spec/model_spec_resolver.dart';
+import 'package:Kelivo/features/home/services/tool_handler_service.dart';
 import 'package:Kelivo/features/provider/widgets/share_provider_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,6 +65,79 @@ void main() {
     await settings.loaded;
   });
   tearDown(() => settings.dispose());
+
+  test(
+    'Codex carries original audio through authenticated tool continuation',
+    () async {
+      final service = ProviderOAuthService()..bind(settings);
+      addTearDown(service.dispose);
+      final cfg = config(provider: OAuthProvider.chatgpt, expired: false);
+      await settings.setProviderConfig(cfg.id, cfg);
+      const audio = 'data:audio/mpeg;base64,AQID';
+      var rounds = 0;
+      final client = service.authenticatedClient(
+        MockClient((request) async {
+          expect(request.url.path, endsWith('/responses'));
+          expect(request.headers['authorization'], 'Bearer access');
+          final body = jsonDecode(request.body) as Map;
+          expect(body['store'], false);
+          expect(body['stream'], true);
+          expect(body['input'].first['content'], [
+            {'type': 'input_text', 'text': '听一下'},
+            {'type': 'input_audio', 'audio_url': audio},
+          ]);
+          final events = [
+            if (++rounds == 1)
+              {
+                'type': 'response.output_item.done',
+                'output_index': 0,
+                'item': {
+                  'type': 'function_call',
+                  'id': 'f',
+                  'call_id': 'call',
+                  'name': 'inspect',
+                  'arguments': '{}',
+                },
+              },
+            {
+              'type': 'response.completed',
+              'response': {
+                'output': [],
+                'usage': {'input_tokens': 10, 'output_tokens': 1},
+              },
+            },
+          ];
+          return http.Response(
+            events.map((e) => 'data: ${jsonEncode(e)}\n\n').join(),
+            200,
+          );
+        }),
+        cfg,
+      );
+      addTearDown(client.close);
+      await sendOpenAIStream(
+        client,
+        cfg,
+        'gpt-6.3-astra',
+        [
+          {
+            'role': 'user',
+            'content': '听一下',
+            multimodalInternalMediaPathsKey: [audio],
+          },
+        ],
+        tools: [
+          {
+            'type': 'function',
+            'name': 'inspect',
+            'parameters': {'type': 'object'},
+          },
+        ],
+        onToolCall: (name, args, {toolCallId}) async => 'ok',
+      ).drain<void>();
+      expect(rounds, 2);
+    },
+  );
 
   for (final provider in [
     OAuthProvider.chatgpt,
@@ -143,6 +218,94 @@ void main() {
       expect(sends, 2);
     });
   }
+
+  test(
+    'Codex discovery and requests respect the advertised reasoning presets',
+    () async {
+      const id = 'gpt-6.3-astra';
+      const levels = [ReasoningLevel.low, ReasoningLevel.high];
+      var presets = [
+        {'effort': 'low', 'description': 'Fast'},
+        {'effort': 'high', 'description': 'Deep'},
+        {'effort': 'persistent'},
+      ];
+      final service = ProviderOAuthService(
+        clientFactory: (_) => MockClient(
+          (_) async => jsonResponse({
+            'models': [
+              {'slug': id, 'supported_reasoning_levels': presets},
+            ],
+          }),
+        ),
+      )..bind(settings);
+      addTearDown(service.dispose);
+      final original = config(provider: OAuthProvider.chatgpt, expired: false)
+          .copyWith(
+            models: [id],
+            modelOverrides: {
+              id: {
+                'input': ['text'],
+                'abilities': ['tool', 'reasoning'],
+                'reasoning': {
+                  'levels': ['low', 'high', 'max'],
+                  'canDisable': true,
+                },
+              },
+            },
+          );
+      await settings.setProviderConfig(original.id, original);
+      final discovered = (await service.models(original)).first;
+      expect(discovered.reasoning.levels, levels);
+      expect(discovered.reasoning.canDisable, isFalse);
+
+      final requests = <http.Request>[];
+      final client = service.authenticatedClient(
+        MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            'data: {"type":"response.completed","response":{"output":[]}}\n\n',
+            200,
+            headers: {'content-type': 'text/event-stream'},
+          );
+        }),
+        original,
+      );
+      addTearDown(client.close);
+
+      Future<void> checkSync(List<ReasoningLevel> expected) async {
+        await service.syncModels(original.id);
+        final synced = settings.providerConfigs[original.id]!;
+        final spec = ModelSpecResolver.instance.spec(synced, id);
+        expect(spec.reasoning.levels, expected);
+        expect(spec.reasoning.canDisable, isFalse);
+        expect(spec.supportsReasoning, expected.isNotEmpty);
+        expect(spec.supportsTool, isTrue);
+        expect(spec.input, [Modality.text]);
+        requests.clear();
+        await sendOpenAIStream(client, synced, id, [
+          {'role': 'user', 'content': 'Hi'},
+        ], reasoning: const ReasoningRequest(ReasoningLevel.max)).drain<void>();
+        final body = jsonDecode(requests.single.body) as Map;
+        expect(body['reasoning']?['effort'], expected.lastOrNull?.name);
+      }
+
+      await checkSync(levels);
+      presets = [
+        {'effort': 'none'},
+      ];
+      await checkSync([]);
+      presets = [
+        {'effort': 'low'},
+      ];
+      await checkSync([ReasoningLevel.low]);
+      presets = [];
+      await checkSync([]);
+      presets = [
+        {'effort': 'high'},
+      ];
+      await checkSync([ReasoningLevel.high]);
+    },
+  );
 
   test(
     'Codex sync stores service tiers scoped to the authenticated session',
@@ -590,8 +753,18 @@ void main() {
   }
 
   test(
-    'Codex tool continuation preserves encrypted reasoning without server item references',
+    'Codex tool continuation preserves encrypted reasoning and MCP fields named properties',
     () async {
+      const schema = <String, dynamic>{
+        'type': 'object',
+        'properties': {
+          'properties': {
+            'type': 'object',
+            'properties': <String, dynamic>{},
+            'additionalProperties': false,
+          },
+        },
+      };
       final service = ProviderOAuthService()..bind(settings);
       final original = config(provider: OAuthProvider.chatgpt, expired: false)
           .copyWith(
@@ -669,7 +842,12 @@ void main() {
             'type': 'function',
             'function': {
               'name': 'weather',
-              'parameters': {'type': 'object', 'properties': {}},
+              'parameters':
+                  ToolHandlerService.sanitizeToolParametersForProvider(
+                    schema,
+                    ProviderKind.openai,
+                    upstreamModelId: 'gpt-5.4',
+                  ),
             },
           },
         ],
@@ -682,7 +860,9 @@ void main() {
       expect(chunks.whereType<TextDelta>().map((e) => e.text).join(), 'Sunny');
       expect(requests.length, 2);
       for (final request in requests) {
-        expect((jsonDecode(request.body) as Map)['service_tier'], 'ultrafast');
+        final sent = jsonDecode(request.body) as Map;
+        expect(sent['service_tier'], 'ultrafast');
+        expect((sent['tools'] as List).single['parameters'], schema);
         expect(
           request.headers['x-codex-routing-hint'],
           'model=gpt-5.4;tier=ultrafast',
@@ -1606,6 +1786,23 @@ void main() {
         'levels': ['medium', 'high'],
         'canDisable': true,
       }),
+    );
+    expect(
+      oauthDiscoveredReasoning(OAuthProvider.chatgpt, {
+        'supported_reasoning_levels': [
+          {'effort': 'none'},
+          'medium',
+          {'effort': ' HIGH '},
+          {'effort': 'medium'},
+          {'description': 'max'},
+          {'effort': 'ultra'},
+        ],
+      }),
+      const ReasoningSpecOverride(
+        dialect: ReasoningDialect.openaiResponsesReasoning,
+        levels: [ReasoningLevel.medium, ReasoningLevel.high],
+        canDisable: true,
+      ),
     );
     expect(
       oauthDiscoveredReasoning(OAuthProvider.chatgpt, {'id': 'gpt-5.4'}),

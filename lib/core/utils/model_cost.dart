@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../models/model_spec.dart';
 import '../models/token_usage.dart';
 
@@ -42,7 +44,16 @@ final class UsageCurrency {
   }
 }
 
-/// What one million tokens of each kind cost, in [currency].
+/// Resolved prices per million tokens. Zero identifies the base tier.
+typedef UsageRates = ({
+  int threshold,
+  double input,
+  double output,
+  double cacheRead,
+  double cacheWrite,
+});
+
+/// Prices in a single currency, resolved once for all requests in a turn.
 final class UsagePrice {
   const UsagePrice({
     required this.input,
@@ -50,38 +61,78 @@ final class UsagePrice {
     required this.cacheRead,
     required this.cacheWrite,
     required this.currency,
-  });
+    this.tiers = const [],
+  }) : perRequestMicros = null;
 
+  const UsagePrice.perRequest({required int micros, required this.currency})
+    : perRequestMicros = micros,
+      input = 0,
+      output = 0,
+      cacheRead = 0,
+      cacheWrite = 0,
+      tiers = const [];
+
+  /// Fixed charge rounded once per request, in the ledger's currency unit.
+  final int? perRequestMicros;
   final double input;
   final double output;
   final double cacheRead;
   final double cacheWrite;
   final String currency;
+  final List<UsageRates> tiers;
+
+  UsageRates get base => (
+    threshold: 0,
+    input: input,
+    output: output,
+    cacheRead: cacheRead,
+    cacheWrite: cacheWrite,
+  );
+
+  /// Input already includes cache reads and writes. Select a single price for
+  /// the entire request, including its output.
+  UsageRates ratesFor(int promptTokens) {
+    for (final tier in tiers.reversed) {
+      if (promptTokens > tier.threshold) return tier;
+    }
+    return base;
+  }
 
   @override
   bool operator ==(Object other) =>
       other is UsagePrice &&
+      perRequestMicros == other.perRequestMicros &&
       input == other.input &&
       output == other.output &&
       cacheRead == other.cacheRead &&
       cacheWrite == other.cacheWrite &&
-      currency == other.currency;
+      currency == other.currency &&
+      listEquals(tiers, other.tiers);
 
   @override
-  int get hashCode =>
-      Object.hash(input, output, cacheRead, cacheWrite, currency);
+  int get hashCode => Object.hash(
+    perRequestMicros,
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    currency,
+    Object.hashAll(tiers),
+  );
 
   /// A price per million tokens is also the cost of one token in millionths.
   /// The ledger's SQL repricing repeats this arithmetic; keep them in step.
   double micros(TokenUsage usage) {
+    if (perRequestMicros case final fixed?) return fixed.toDouble();
+    final rates = ratesFor(usage.promptTokens);
     final cached = usage.cachedTokens + usage.cacheWriteTokens;
     final billedPrompt = usage.promptTokens > cached
         ? usage.promptTokens - cached
         : 0;
-    return billedPrompt * input +
-        usage.cachedTokens * cacheRead +
-        usage.cacheWriteTokens * cacheWrite +
-        usage.completionTokens * output;
+    return billedPrompt * rates.input +
+        usage.cachedTokens * rates.cacheRead +
+        usage.cacheWriteTokens * rates.cacheWrite +
+        usage.completionTokens * rates.output;
   }
 }
 
@@ -102,10 +153,12 @@ UsagePrice? resolveUsagePrice(
   String? topUpCurrency,
   UsageCurrency? currency,
 }) {
-  if (pricing == null || (pricing.input == null && pricing.output == null)) {
+  if (pricing == null ||
+      (pricing.perRequest == null &&
+          pricing.input == null &&
+          pricing.output == null)) {
     return null;
   }
-  final input = pricing.input ?? 0;
   final converted = convertModelCost(
     ModelCost(amount: 1, currency: pricing.currency),
     priceRate: priceRate,
@@ -114,13 +167,50 @@ UsagePrice? resolveUsagePrice(
     currency: currency,
   );
   final factor = converted.amount;
-  final unit = converted.currency;
-  return UsagePrice(
+  if (pricing.perRequest case final price?) {
+    final micros = price * factor * 1000000;
+    if (!micros.isFinite || micros < 0) return null;
+    return UsagePrice.perRequest(
+      micros: micros.round(),
+      currency: converted.currency,
+    );
+  }
+  UsageRates rates(
+    int threshold,
+    double input,
+    double output,
+    double? read,
+    double? write,
+  ) => (
+    threshold: threshold,
     input: input * factor,
-    output: (pricing.output ?? 0) * factor,
-    cacheRead: (pricing.cacheRead ?? input * 0.1) * factor,
-    cacheWrite: (pricing.cacheWrite ?? input * (claude ? 1.25 : 1)) * factor,
-    currency: unit,
+    output: output * factor,
+    cacheRead: (read ?? input * 0.1) * factor,
+    cacheWrite: (write ?? input * (claude ? 1.25 : 1)) * factor,
+  );
+  final base = rates(
+    0,
+    pricing.input ?? 0,
+    pricing.output ?? 0,
+    pricing.cacheRead,
+    pricing.cacheWrite,
+  );
+  return UsagePrice(
+    input: base.input,
+    output: base.output,
+    cacheRead: base.cacheRead,
+    cacheWrite: base.cacheWrite,
+    currency: converted.currency,
+    tiers: [
+      for (final tier in pricing.tiers)
+        rates(
+          tier.threshold,
+          tier.input,
+          tier.output,
+          tier.cacheRead,
+          tier.cacheWrite,
+        ),
+    ]..sort((a, b) => a.threshold.compareTo(b.threshold)),
   );
 }
 

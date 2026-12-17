@@ -23,6 +23,7 @@ class StatsRequestsView extends StatefulWidget {
     required this.range,
     required this.revision,
     required this.load,
+    required this.priceOf,
     required this.labels,
     required this.compact,
     this.header,
@@ -33,6 +34,7 @@ class StatsRequestsView extends StatefulWidget {
   /// Changes whenever the ledger was written; the list starts over.
   final int revision;
   final StatsRequestLoader load;
+  final UsagePriceLookup priceOf;
   final StatsLabels labels;
   final bool compact;
   final Widget? header;
@@ -229,6 +231,18 @@ class _StatsRequestsViewState extends State<StatsRequestsView> {
         '${formatStatsCost(micros, row.currency ?? '')}';
   }
 
+  String? _tier(UsageRequestRow row) {
+    if (row.media != null || row.costMicros == null) return null;
+    final threshold = row.priceThreshold(
+      widget.priceOf(row.providerId, row.modelId),
+    );
+    if (threshold == null) return null;
+    final l = widget.labels.l10n;
+    return threshold == 0
+        ? l.tokenUsageBaseTier
+        : '> ${NumberFormat.decimalPattern(l.localeName).format(threshold)}';
+  }
+
   Widget _pill(BuildContext context, String text, {bool warn = false}) {
     final color = warn
         ? context.appColors.warning
@@ -330,9 +344,19 @@ class _StatsRequestsViewState extends State<StatsRequestsView> {
           _widths[5],
         ),
         cell(speed, _widths[6]),
-        cell(
-          row.media != null || row.costMicros != null ? _cost(row) : null,
-          _widths[7],
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            cell(
+              row.media != null || row.costMicros != null ? _cost(row) : null,
+              _widths[7],
+            ),
+            if (_tier(row) case final tier?)
+              SizedBox(
+                width: _widths[7],
+                child: Text(tier, textAlign: TextAlign.end, style: sub),
+              ),
+          ],
         ),
       ],
     );
@@ -365,19 +389,31 @@ class _StatsRequestsViewState extends State<StatsRequestsView> {
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          [
-            _time(context, row.timestamp),
-            labels.purpose(row.purpose),
-            ?status,
-            ?_mediaOutput(row),
-            if (row.media == null || row.inputTokens + row.outputTokens > 0)
-              '$approx${formatStatsTokens(row.inputTokens)} → '
-                  '$approx${formatStatsTokens(row.outputTokens)}',
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: statsSubStyle(context, size: 11),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                [
+                  _time(context, row.timestamp),
+                  labels.purpose(row.purpose),
+                  ?status,
+                  ?_mediaOutput(row),
+                  if (row.media == null ||
+                      row.inputTokens + row.outputTokens > 0)
+                    '$approx${formatStatsTokens(row.inputTokens)} → '
+                        '$approx${formatStatsTokens(row.outputTokens)}',
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: statsSubStyle(context, size: 11),
+              ),
+            ),
+            if (_tier(row) case final tier?)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Text(tier, style: statsSubStyle(context, size: 11)),
+              ),
+          ],
         ),
       ],
     );

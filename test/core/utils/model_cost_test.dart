@@ -1,9 +1,137 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:Kelivo/core/models/context_price_tier.dart';
 import 'package:Kelivo/core/models/model_spec.dart';
 import 'package:Kelivo/core/models/token_usage.dart';
 import 'package:Kelivo/core/utils/model_cost.dart';
 
 void main() {
+  group('per-request pricing', () {
+    test('uses one exclusive rate and preserves an explicit zero', () {
+      const free = ModelPricing.perRequest(0);
+      expect(ModelPricing.fromJson(free.toJson()), free);
+      expect(resolveUsagePrice(free)!.perRequestMicros, 0);
+      expect(free, isNot(const ModelPricing()));
+      final pricing = ModelPricing.fromJson({
+        'perRequest': 0.5,
+        'input': 100,
+        'tiers': [
+          {'threshold': 1000, 'input': 1, 'output': 2},
+        ],
+      });
+      expect(pricing.copyWith(currency: 'CNY').toJson(), {
+        'perRequest': 0.5,
+        'currency': 'CNY',
+      });
+      for (final invalid in [-1, 'NaN', 'Infinity', 'unknown']) {
+        expect(
+          resolveUsagePrice(ModelPricing.fromJson({'perRequest': invalid})),
+          isNull,
+        );
+      }
+    });
+
+    test('converts the fixed amount once, irrespective of token counts', () {
+      final price = resolveUsagePrice(
+        const ModelPricing.perRequest(.5),
+        priceRate: .8,
+        topUpRate: 6,
+        topUpCurrency: 'CNY',
+        currency: const UsageCurrency(cnyPerUsd: 8),
+      )!;
+      expect(price.currency, 'USD');
+      expect(price.micros(const TokenUsage()), 300000);
+      expect(
+        price.micros(
+          const TokenUsage(
+            promptTokens: 500000,
+            cachedTokens: 400000,
+            cacheWriteTokens: 50000,
+            completionTokens: 100000,
+          ),
+        ),
+        300000,
+      );
+      expect(price.tiers, isEmpty);
+      expect(
+        price,
+        isNot(const UsagePrice.perRequest(micros: 100000, currency: 'USD')),
+      );
+    });
+  });
+
+  group('context pricing', () {
+    const pricing = ModelPricing(
+      input: 1,
+      output: 5,
+      cacheRead: .1,
+      cacheWrite: 1.25,
+      tiers: [
+        ContextPriceTier(
+          threshold: 100000,
+          input: 5,
+          output: 25,
+          cacheRead: .5,
+          cacheWrite: 6.25,
+        ),
+        ContextPriceTier(threshold: 272000, input: 10, output: 40),
+      ],
+    );
+
+    test(
+      'round-trips overrides and keeps tiers when changing the currency',
+      () {
+        expect(ModelPricing.fromJson(pricing.toJson()), pricing);
+        expect(pricing.copyWith(currency: 'CNY').tiers, pricing.tiers);
+        expect(pricing.copyWith(tiers: const []), isNot(pricing));
+        expect(
+          pricing.copyWith(tiers: const []).toJson(),
+          isNot(contains('tiers')),
+        );
+      },
+    );
+
+    test(
+      'uses strict cache-inclusive input thresholds for the entire request',
+      () {
+        final price = resolveUsagePrice(pricing, claude: true)!;
+        expect(price.ratesFor(99999).threshold, 0);
+        expect(price.ratesFor(100000).threshold, 0);
+        expect(price.ratesFor(100001).threshold, 100000);
+        expect(price.ratesFor(272000).threshold, 100000);
+        expect(price.ratesFor(272001).threshold, 272000);
+        TokenUsage request(int input) => TokenUsage(
+          promptTokens: input,
+          cachedTokens: 60000,
+          cacheWriteTokens: 20000,
+          completionTokens: 300000,
+        );
+        expect(price.micros(request(100000)), 20000 + 6000 + 25000 + 1500000);
+        expect(
+          price.micros(request(100001)),
+          20001 * 5 + 30000 + 125000 + 7500000,
+        );
+      },
+    );
+
+    test('cache defaults use the selected input rate before conversion', () {
+      final price = resolveUsagePrice(
+        pricing,
+        claude: true,
+        priceRate: .5,
+        topUpRate: 6,
+        topUpCurrency: 'CNY',
+      )!;
+      expect(price.currency, 'CNY');
+      expect(price.ratesFor(272001), (
+        threshold: 272000,
+        input: 30.0,
+        output: 120.0,
+        cacheRead: 3.0,
+        cacheWrite: 37.5,
+      ));
+    });
+  });
+
   group('estimateModelCost', () {
     test('returns null when pricing is missing or both rates are null', () {
       const usage = TokenUsage(promptTokens: 1000, completionTokens: 500);

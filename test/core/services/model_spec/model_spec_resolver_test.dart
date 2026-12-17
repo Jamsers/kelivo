@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:Kelivo/core/models/model_spec.dart';
+import 'package:Kelivo/core/models/context_price_tier.dart';
 import 'package:Kelivo/core/models/provider_oauth.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/api/reasoning/reasoning_dialects.dart';
@@ -170,6 +171,13 @@ void main() {
             costInput: input,
             costOutput: input * 4,
             costCacheRead: input / 10,
+            costTiers: [
+              ContextPriceTier(
+                threshold: 100000,
+                input: input * 2,
+                output: input * 8,
+              ),
+            ],
           );
       catalog.debugSetData(
         ModelCatalogData(
@@ -214,6 +222,12 @@ void main() {
         expect(resolved.spec.pricing?.input, 0.15, reason: baseUrl);
         expect(resolved.spec.pricing?.output, 0.6, reason: baseUrl);
         expect(resolved.spec.pricing?.cacheRead, 0.015, reason: baseUrl);
+        expect(
+          resolved.spec.pricing!.tiers.single.threshold,
+          100000,
+          reason: baseUrl,
+        );
+        expect(resolved.spec.pricing!.tiers.single.input, 0.3, reason: baseUrl);
         expect(resolved.sources[ModelSpecField.pricing], SpecSource.catalog);
       }
 

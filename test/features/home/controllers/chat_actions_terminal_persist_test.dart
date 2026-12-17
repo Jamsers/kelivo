@@ -444,6 +444,11 @@ void main() {
         expect(saved.requestCount, 3);
         expect(saved.totalTokens, finalUsageReported ? 410 : 180);
         expect(saved.promptTokens, finalUsageReported ? 350 : 150);
+        expect(saved.requestUsages.map((usage) => usage.promptTokens), [
+          50,
+          100,
+          if (finalUsageReported) 200,
+        ]);
         expect(saved.completionTokens, finalUsageReported ? 60 : 30);
         expect(saved.reasoningTokens, 5);
         expect(saved.cacheWriteTokens, 30);

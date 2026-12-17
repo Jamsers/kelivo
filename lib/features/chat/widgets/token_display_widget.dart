@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/models/token_usage.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/services/usage/usage_recorder.dart';
 import '../../../core/utils/model_cost.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_tactile.dart';
@@ -37,6 +39,37 @@ class _TokenDisplayWidgetState extends State<TokenDisplayWidget>
   bool get _isShowing => _popupController.isShowing;
   _PopupTrigger? _openedBy;
   Timer? _hoverTimer;
+  String? _requestedId;
+  List<TokenUsage> _history = const [];
+
+  Future<void> _loadRequests(String id) async {
+    _requestedId = id;
+    final recorder = UsageRecorder.instance;
+    final conversation = widget.data.conversationId;
+    if (conversation != null &&
+        recorder.isTemporaryConversation?.call(conversation) == true) {
+      return;
+    }
+    try {
+      final requests = await recorder.messageRequests(id);
+      if (mounted && _requestedId == id && requests.isNotEmpty) {
+        setState(() => _history = requests);
+      }
+    } catch (_) {
+      // Without a breakdown we can still show the last request and counts.
+    }
+  }
+
+  @override
+  void didUpdateWidget(TokenDisplayWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.data.messageId != widget.data.messageId ||
+        oldWidget.data.requests != widget.data.requests ||
+        oldWidget.data.turn.totalTokens != widget.data.turn.totalTokens) {
+      _requestedId = null;
+      _history = const [];
+    }
+  }
 
   AnimationController? _animController;
   CurvedAnimation? _curvedAnim;
@@ -150,7 +183,7 @@ class _TokenDisplayWidgetState extends State<TokenDisplayWidget>
                 onHoverExit: _hoverExit,
                 child: TapRegion(
                   groupId: this,
-                  child: TokenDetailPopup(data: widget.data),
+                  child: TokenDetailPopup(data: widget.data, history: _history),
                 ),
               ),
             ),
@@ -246,18 +279,28 @@ class _TokenDisplayWidgetState extends State<TokenDisplayWidget>
     final items = context.select<SettingsProvider, Set<TokenFooterItem>>(
       (s) => s.tokenFooterItems,
     );
-    final wholeTurn = context.select<SettingsProvider, bool>(
-      (s) => s.showTotalTokens,
-    );
-    final price = items.contains(TokenFooterItem.cost)
+    final (wholeTurn, useEnglish) = context
+        .select<SettingsProvider, (bool, bool)>(
+          (s) => (s.showTotalTokens, s.useEnglishTokenFooter),
+        );
+    final price = items.contains(TokenFooterItem.cost) || _isShowing
         ? context.select<SettingsProvider, UsagePrice?>(
             (s) => widget.data.resolveModel(s).price,
           )
         : null;
+    final id = widget.data.messageId;
+    if (id != null &&
+        _requestedId != id &&
+        (_isShowing || wholeTurn || widget.data.last == null) &&
+        widget.data.needsRequests(price)) {
+      unawaited(_loadRequests(id));
+    }
     Widget label = TokenFooterLabel(
       data: widget.data,
+      history: _history,
       items: items,
       wholeTurn: wholeTurn,
+      useEnglish: useEnglish,
       price: price,
       active: _isShowing,
       focusNode: _triggerFocus,
@@ -296,14 +339,17 @@ class TokenFooterLabel extends StatelessWidget {
     required this.data,
     required this.items,
     required this.wholeTurn,
+    required this.useEnglish,
+    this.history = const [],
     this.price,
     this.onTap,
     this.active = false,
     this.focusNode,
   });
   final MessageTokenUsage data;
+  final List<TokenUsage> history;
   final Set<TokenFooterItem> items;
-  final bool wholeTurn, active;
+  final bool wholeTurn, useEnglish, active;
   final UsagePrice? price;
   final VoidCallback? onTap;
   final FocusNode? focusNode;
@@ -311,18 +357,36 @@ class TokenFooterLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final footer = tokenFooterLocalizations(l, useEnglish: useEnglish);
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final u = data.forScope(wholeTurn);
     final labels = [
       for (final item in TokenFooterItem.values)
         if (items.contains(item))
-          if (data.inlineValue(item, l, u, price) case final value?) value,
+          if (data.inlineValue(
+                item,
+                footer,
+                u,
+                price,
+                wholeTurn: wholeTurn,
+                history: history,
+              )
+              case final value?)
+            value,
     ];
     // A message without any of the selected optional metrics still needs an
     // entry point to the breakdown (e.g. request count on a single request).
     if (labels.isEmpty) {
-      labels.add(data.inlineValue(TokenFooterItem.total, l, u, price)!);
+      labels.add(
+        data.inlineValue(
+          TokenFooterItem.total,
+          footer,
+          u,
+          price,
+          wholeTurn: wholeTurn,
+        )!,
+      );
     }
     final label = Text.rich(
       TextSpan(

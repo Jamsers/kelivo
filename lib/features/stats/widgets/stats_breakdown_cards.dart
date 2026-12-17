@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/token_format.dart';
 import '../models/stats_models.dart';
 import '../utils/stats_format.dart';
 import 'stats_labels.dart';
@@ -33,7 +34,7 @@ class StatsCompositionCard extends StatelessWidget {
       trailing: totals.cacheHitRate == null
           ? null
           : Text(
-              l10n.statsPageCacheHit(formatStatsPercent(totals.cacheHitRate!)),
+              l10n.statsPageCacheHit(formatCacheHitRate(totals.cacheHitRate!)),
               textAlign: TextAlign.right,
               style: statsSubStyle(context),
             ),

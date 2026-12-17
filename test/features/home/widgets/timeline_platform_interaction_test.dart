@@ -70,10 +70,17 @@ void main() {
 
       if (desktop) {
         await tester.tap(list);
+        await tester.pump();
+        userScrollIntentCount = 0;
         await tester.sendKeyDownEvent(LogicalKeyboardKey.pageUp);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.pageUp);
         await tester.pump();
-        expect(userScrollIntentCount, greaterThanOrEqualTo(1));
+        expect(userScrollIntentCount, 1);
+
+        // Even a timeline with no focusable rows must let Tab leave it.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(inputFocus.hasFocus, isTrue);
       } else {
         await tester.showKeyboard(find.byType(TextField));
         expect(inputFocus.hasFocus, isTrue);

@@ -429,13 +429,16 @@ class HostFileTools {
 
     Future<bool> scanFile(File file) async {
       checkCancelled?.call();
-      if (await FileSystemEntity.type(file.path, followLinks: false) ==
-          FileSystemEntityType.link) {
+      // Directory.list also returns sockets and named pipes as File objects.
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
         return false;
       }
       await access.checkDescendant(resolved.hostPath, file.path);
       final stat = await file.stat();
-      if (stat.size > maxFileBytes) return false;
+      if (stat.type != FileSystemEntityType.file || stat.size > maxFileBytes) {
+        return false;
+      }
       final bytes = await file.readAsBytes();
       if (_containsNul(
         bytes.length > binaryProbeBytes
@@ -466,10 +469,13 @@ class HostFileTools {
     await for (final entity in _walkEntities(root, skipDotDirs: true)) {
       if (entity is! File) continue;
       if (_isL2s(p.basename(entity.path))) continue;
-      if (await scanFile(entity)) {
-        truncated = true;
-        break;
+      try {
+        truncated = await scanFile(entity);
+      } on FileSystemException {
+        // A descendant may be unreadable or disappear during the search.
+        continue;
       }
+      if (truncated) break;
     }
     return GrepResult(matches: matches, truncated: truncated);
   }
@@ -542,7 +548,13 @@ class HostFileTools {
         continue;
       }
       await access.checkDescendant(root.path, dir.path);
-      final children = await dir.list(followLinks: false).toList();
+      final List<FileSystemEntity> children;
+      try {
+        children = await dir.list(followLinks: false).toList();
+      } on FileSystemException {
+        if (dir == root) rethrow;
+        continue;
+      }
       for (final entity in children) {
         checkCancelled?.call();
         if (entity is Link) continue;

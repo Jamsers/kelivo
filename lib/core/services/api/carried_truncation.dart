@@ -1,4 +1,5 @@
 import '../../providers/settings_provider.dart';
+import '../memory/memory_prompts.dart';
 import '../../../utils/utf16_safe_cut.dart';
 import 'request_token_estimate.dart';
 
@@ -52,7 +53,14 @@ Map<String, dynamic>? truncateCarriedText(
     // Recount the complete item, including JSON framing and the marker. A
     // character/token ratio alone can overflow for CJK, emoji or escaped text.
     const marker = '\n[…truncated…]\n';
-    final text = part['text'] as String;
+    final raw = part['text'] as String;
+    // Fit an existing frozen time tag as a whole, never just its closing
+    // fragment. The normal wire estimate below includes the reserved suffix.
+    final tagAt = MemoryPrompts.trailingTime(raw) == null
+        ? -1
+        : raw.lastIndexOf('\n\n<current_time>');
+    final text = tagAt < 0 ? raw : raw.substring(0, tagAt);
+    final suffix = tagAt < 0 ? '' : raw.substring(tagAt);
     var low = marker.length + 1;
     var high = text.length - 1;
     Map<String, dynamic>? best = kept.isEmpty ? null : withParts(kept);
@@ -61,7 +69,7 @@ Map<String, dynamic>? truncateCarriedText(
       final shortened = truncateHeadTailUtf16Safe(text, length, marker: marker);
       final candidate = withParts([
         ...kept,
-        {...part, 'text': shortened},
+        {...part, 'text': '$shortened$suffix'},
       ]);
       if (_carriedTokens(candidate, kind) <= maxTokens) {
         if (kept.isNotEmpty || shortened != marker) best = candidate;

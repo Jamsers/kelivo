@@ -5,6 +5,11 @@ String geminiMediaName(String id) => id.trim().toLowerCase().split('/').last;
 bool isNanoBanana21(String id) =>
     geminiMediaName(id) == 'gemini-nano-banana-2.1';
 
+bool isNanoBanana3(String id) => const {
+  'gemini-nano-banana-3',
+  'nano-banana-3',
+}.contains(geminiMediaName(id));
+
 bool isGeminiImageModel(String id) {
   final name = geminiMediaName(id);
   return _imageFamily.hasMatch(name) || _nanoBanana.hasMatch(name);

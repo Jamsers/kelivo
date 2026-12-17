@@ -93,6 +93,92 @@ class TranslationUiState {
   const TranslationUiState({this.expanded = true, this.onToggle});
 }
 
+/// A bookmark for a temporarily unmounted timeline. It holds no list state.
+class MessageListReadingPosition {
+  const MessageListReadingPosition._(this.pixels, [this._slot]);
+
+  final double pixels;
+  final ({
+    String id,
+    double offset,
+    double fraction,
+    double? width,
+    double? fontScale,
+  })?
+  _slot;
+
+  bool get atLatest => _slot == null;
+
+  static MessageListReadingPosition? capture(ScrollController controller) {
+    final position = controller.positions.singleOrNull;
+    if (position == null || !position.hasContentDimensions) return null;
+    final list = position.context.storageContext
+        .findAncestorStateOfType<_MessageListViewState>();
+    if (list == null || !list.widget.listController.isAttached) return null;
+    final pixels = position.pixels.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (!list.widget.hasMoreAfter && position.extentAfter <= 1) {
+      return MessageListReadingPosition._(pixels);
+    }
+    final index = list.widget.listController.visibleRange?.$1;
+    if (index == null || index >= list._effectiveRenderModels.length) {
+      return null;
+    }
+    final leading = list._paintedLeadingOffset(index);
+    if (leading == null) return null;
+    final height = list.widget.listController.extentForIndex(index).$1;
+    final offset = pixels - leading;
+    return MessageListReadingPosition._(pixels, (
+      id: list._effectiveRenderModels[index].slotId,
+      offset: offset,
+      fraction: height > 0 ? (offset / height).clamp(0.0, 1.0) : 0.0,
+      width: list.context.size?.width,
+      fontScale: list._estimatedFontScale,
+    ));
+  }
+
+  /// The new lazy list may estimate offscreen rows differently. Align the
+  /// reading point to its message if the initial pixel offset no longer fits.
+  bool align(ScrollPosition position) {
+    final slot = _slot;
+    if (slot == null || !position.hasContentDimensions) return true;
+    final list = position.context.storageContext
+        .findAncestorStateOfType<_MessageListViewState>();
+    if (list == null || !list.widget.listController.isAttached) return true;
+    final index = list._slotIndexById[slot.id];
+    if (index == null) return true;
+    final controller = list.widget.listController;
+    final leading = list._paintedLeadingOffset(index);
+    if (leading == null) {
+      // Bring the row into the viewport using the sliver's extent index.
+      // Its measured height and leading offset are available next frame.
+      controller.jumpToItem(
+        index: index,
+        scrollController: list.widget.scrollController,
+        alignment: slot.fraction,
+      );
+      return false;
+    }
+    final height = controller.extentForIndex(index).$1;
+    // Keep the exact offset when text is appended. If the message rewraps
+    // or becomes shorter than that offset, keep its reading point visible.
+    final useFraction =
+        slot.offset > 0 &&
+        (list.context.size?.width != slot.width ||
+            list._estimatedFontScale != slot.fontScale ||
+            slot.offset >= height);
+    final offset = useFraction ? slot.fraction * height : slot.offset;
+    final target = (leading + offset).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() > 0.5) position.jumpTo(target);
+    return true;
+  }
+}
+
 /// Widget that displays the chat message list.
 ///
 /// Accepts pre-collapsed messages and pre-computed byGroup from the controller
@@ -159,6 +245,7 @@ class MessageListView extends StatefulWidget {
     this.buildPinnedStreamingIndicator,
     this.hasMoreBefore = false,
     this.isLoadingWindow = false,
+    this.canPageOnScroll,
     this.onLoadMoreBefore,
     this.hasMoreAfter = false,
     this.onLoadMoreAfter,
@@ -276,6 +363,7 @@ class MessageListView extends StatefulWidget {
   /// True only while a cold initial window load is in flight; fast-path cache
   /// hits resolve within one frame batch and never surface the skeleton.
   final bool isLoadingWindow;
+  final bool Function()? canPageOnScroll;
   final Future<bool> Function()? onLoadMoreBefore;
   final bool hasMoreAfter;
   final Future<bool> Function()? onLoadMoreAfter;
@@ -319,7 +407,13 @@ class MessageListView extends StatefulWidget {
   final bool showTokenStats;
 
   /// Offscreen replies may wrap differently after changing these preferences.
-  final (TokenFooterPlacement, Set<TokenFooterItem>, bool)? tokenFooterSettings;
+  final ({
+    TokenFooterPlacement placement,
+    Set<TokenFooterItem> items,
+    bool wholeTurn,
+    bool useEnglish,
+  })?
+  tokenFooterSettings;
   final Assistant? assistant;
 
   @visibleForTesting
@@ -1014,10 +1108,8 @@ class _MessageListViewState extends State<MessageListView> {
       partsArrivalOrdered: message.isStreaming,
       inlineThinkingExpanded: !settings.collapseThinking,
     );
-    bool isPending(TimelineToolRef tool) => _isPendingApproval(
-      conversationId: message.conversationId,
-      toolCallId: tool.providerId,
-    );
+    bool isPending(TimelineToolRef tool) =>
+        _pendingApproval(message, tool) != null;
     var extent = 0.0;
     var visibleBlockCount = 0;
     void addVisible(double height) {
@@ -1079,7 +1171,11 @@ class _MessageListViewState extends State<MessageListView> {
       if (!block.isThinking) continue;
       final collapsed = collapseTimelineSteps(
         groupTimelineSteps(block.thinkingSteps, isPendingApproval: isPending),
-        collapseThinkingSteps: settings.collapseThinkingSteps,
+        collapseThinkingSteps:
+            settings.collapseThinkingSteps &&
+            !block.thinkingSteps.any(
+              (step) => step.tool != null && isPending(step.tool!),
+            ),
       );
       addVisible(
         _estimateVisibleThinkingHeight(
@@ -1087,7 +1183,7 @@ class _MessageListViewState extends State<MessageListView> {
             visibleSteps: collapsed.visibleSteps,
             hiddenCount: collapsed.hiddenCount,
           ),
-          conversationId: message.conversationId,
+          message: message,
           textWidth: textWidth,
           toolImageMaxWidth: toolImageMaxWidth,
           toolImageAspects: toolImageAspects,
@@ -1105,7 +1201,7 @@ class _MessageListViewState extends State<MessageListView> {
 
   double _estimateVisibleThinkingHeight(
     VisibleTimelineBlock visible, {
-    required String conversationId,
+    required ChatMessage message,
     required double textWidth,
     required double toolImageMaxWidth,
     required Map<String, double>? toolImageAspects,
@@ -1131,6 +1227,18 @@ class _MessageListViewState extends State<MessageListView> {
         extent += _estimateCollapsedCard;
       } else {
         final tool = step.tool!;
+        final approval = _pendingApproval(message, tool);
+        if (tool.toolName == LocalToolNames.appControl) {
+          extent += estimateAppControlStepExtent(
+            context,
+            data: tool.metadata?['appControl'] as Map?,
+            approval: approval,
+            showSummary: settings.showToolResultSummary,
+            bodyWidth: toolImageMaxWidth,
+            fontScale: fontScale,
+          );
+          continue;
+        }
         extent += _estimateCollapsedCard;
         extent += estimateToolExtraHeight(
           toolName: tool.toolName,
@@ -1141,10 +1249,7 @@ class _MessageListViewState extends State<MessageListView> {
           inputStreaming: tool.inputStreaming,
           showToolResultSummary: settings.showToolResultSummary,
           hideToolResultImages: settings.hideToolResultImages,
-          pendingApproval: _isPendingApproval(
-            conversationId: conversationId,
-            toolCallId: tool.providerId,
-          ),
+          pendingApproval: approval != null,
           textWidth: textWidth,
           imageMaxWidth: toolImageMaxWidth,
           imageAspects: toolImageAspects,
@@ -1168,16 +1273,17 @@ class _MessageListViewState extends State<MessageListView> {
     );
   }
 
-  bool _isPendingApproval({
-    required String conversationId,
-    required String toolCallId,
-  }) {
-    return _approvalForEstimate?.pendingFor(
-          toolCallId: toolCallId,
-          conversationId: conversationId,
-        ) !=
-        null;
-  }
+  ToolApprovalRequest? _pendingApproval(
+    ChatMessage message,
+    TimelineToolRef tool,
+  ) => _approvalForEstimate?.pendingForRunningCall(
+    toolCallId: tool.providerId,
+    conversationId: message.conversationId,
+    toolName: tool.toolName,
+    loading:
+        tool.loading &&
+        (tool.toolName != LocalToolNames.appControl || message.isStreaming),
+  );
 
   double _estimateReasoningStepHeight(
     TimelineReasoningRef reasoning, {
@@ -1943,13 +2049,6 @@ class _MessageListViewState extends State<MessageListView> {
 
               final userScrollAwareList = Listener(
                 onPointerDown: (event) {
-                  // Keep copy shortcuts on a focused text selection when the
-                  // second click of a double-click reaches the list.
-                  if (_isDesktopPlatform &&
-                      !_keyboardFocusNode.hasFocus &&
-                      !GenUiControlPointer.contains(event)) {
-                    _keyboardFocusNode.requestFocus();
-                  }
                   if (event.buttons != 0 &&
                       event.buttons != kSecondaryMouseButton) {
                     _pointerDragInProgress = true;
@@ -1965,12 +2064,7 @@ class _MessageListViewState extends State<MessageListView> {
                     _schedulePointerScrollActivityCheck();
                   }
                 },
-                child: Focus(
-                  key: const ValueKey('timeline-keyboard-scroll-region'),
-                  focusNode: _keyboardFocusNode,
-                  onKeyEvent: _handleTimelineKeyEvent,
-                  child: historyList,
-                ),
+                child: _buildKeyboardScrollRegion(historyList),
               );
 
               return Stack(
@@ -1998,21 +2092,71 @@ class _MessageListViewState extends State<MessageListView> {
     );
   }
 
+  Widget _buildKeyboardScrollRegion(Widget child) {
+    final region = Focus(
+      key: const ValueKey('timeline-keyboard-scroll-region'),
+      focusNode: _keyboardFocusNode,
+      onKeyEvent: _handleTimelineKeyEvent,
+      child: child,
+    );
+    if (!_isDesktopPlatform) return region;
+
+    // The list's focus node sits above its scrollable. Let Flutter's
+    // ScrollAction use the same controller when the list itself has focus.
+    return PrimaryScrollController(
+      controller: widget.scrollController,
+      child: TapRegion(
+        // Run after the composer's outside tap. Don't take focus back from
+        // text selection on the second click of a double-click.
+        onTapInside: (event) {
+          if (!_keyboardFocusNode.hasFocus &&
+              !GenUiControlPointer.contains(event)) {
+            _keyboardFocusNode.requestFocus();
+          }
+        },
+        child: region,
+      ),
+    );
+  }
+
   KeyEventResult _handleTimelineKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    final paging =
+        key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown;
     if (key != LogicalKeyboardKey.arrowUp &&
         key != LogicalKeyboardKey.arrowDown &&
-        key != LogicalKeyboardKey.pageUp &&
-        key != LogicalKeyboardKey.pageDown &&
+        !paging &&
         key != LogicalKeyboardKey.home &&
         key != LogicalKeyboardKey.end) {
       return KeyEventResult.ignored;
     }
+    if (paging &&
+        _isDesktopPlatform &&
+        !node.hasPrimaryFocus &&
+        event is KeyDownEvent &&
+        SingleActivator(key).accepts(event, HardwareKeyboard.instance)) {
+      _rememberListFocusForPaging();
+    }
     widget.onUserScrollIntent?.call();
     return KeyEventResult.ignored;
+  }
+
+  void _rememberListFocusForPaging() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || !_isSelectionFocus(focus)) return;
+    if (Scrollable.maybeOf(focus.context!)?.widget.controller !=
+        widget.scrollController) {
+      return;
+    }
+
+    // Flutter records focus history immediately but applies the last request
+    // in a microtask. Keep the reply's Shift-click anchor while it is mounted
+    // and return to the list instead of a card control when it is recycled.
+    _keyboardFocusNode.requestFocus();
+    focus.requestFocus();
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
@@ -2073,15 +2217,19 @@ class _MessageListViewState extends State<MessageListView> {
     return false;
   }
 
+  bool _isSelectionFocus(FocusNode focus) {
+    final selection = focus.context
+        ?.findAncestorStateOfType<SelectableRegionState>();
+    return selection?.widget.focusNode == focus;
+  }
+
   void _dismissKeyboardForScroll() {
     final scope = FocusScope.of(context, createDependency: false);
     if (!scope.hasFocus || scope.hasPrimaryFocus) return;
     final focus = FocusManager.instance.primaryFocus;
     if (focus == null) return;
     // Flutter's on-drag behavior also unfocuses selectable text, clearing it.
-    final selection = focus.context
-        ?.findAncestorStateOfType<SelectableRegionState>();
-    if (selection?.widget.focusNode != focus) focus.unfocus();
+    if (!_isSelectionFocus(focus)) focus.unfocus();
   }
 
   int _readDragRevision() => _dragRevision;
@@ -2191,14 +2339,15 @@ class _MessageListViewState extends State<MessageListView> {
   }
 
   void _scheduleHistoryLoad({required Future<bool> Function() load}) {
+    if (widget.canPageOnScroll?.call() == false) return;
     _historyLoadScheduled = true;
-    _lastHistoryLoadAt = DateTime.now();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) {
+      if (!mounted || widget.canPageOnScroll?.call() == false) {
         _historyLoadScheduled = false;
         return;
       }
 
+      _lastHistoryLoadAt = DateTime.now();
       final loaded = await load();
       if (!mounted) {
         _historyLoadScheduled = false;

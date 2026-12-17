@@ -1,9 +1,12 @@
+import '../../subagent/subagent_title_preview.dart';
 import 'dart:convert';
 
 import '../../../models/message_part.dart';
 import '../../../models/message_part_snapshot.dart';
 import '../../../models/token_usage.dart';
 import '../../tools/generate_image_tool.dart';
+import '../../app_control/command.dart';
+import '../../workspace/workspace_tool_preview.dart';
 import '../generation/text_generation_result.dart';
 import 'stream_chunk.dart';
 import 'stream_text_buffer.dart';
@@ -71,6 +74,10 @@ class StreamChunkHandler {
 
   TokenUsage? usage;
   TokenUsage? _completedUsage;
+  final List<TokenUsage> _completedRequests = [];
+
+  /// Keep the boundaries as well as the running sum for context-priced models.
+  Iterable<TokenUsage> get completedRequests => _completedRequests;
   TokenUsage? _resultTotalUsage;
 
   /// All API requests in this turn. [usage] remains the latest request only.
@@ -88,6 +95,7 @@ class StreamChunkHandler {
   void startRequest() {
     final previous = usage?.withInferredSplit();
     if (previous == null) return;
+    if (previous.hasReportedTokens) _completedRequests.add(previous);
     final completed = _completedUsage;
     _completedUsage = completed == null ? previous : completed + previous;
     usage = null;
@@ -120,6 +128,9 @@ class StreamChunkHandler {
 
   /// The opening of a call's streamed arguments, enough to read its leading
   /// members before the call has ended. Empty once the call has a result.
+  Map<String, dynamic>? delegatePreview(String id) =>
+      _tools[id]?.delegatePreview?.arguments;
+
   String toolInputHead(String id) => _tools[id]?.inputHead ?? '';
 
   void _flushTools() {
@@ -263,6 +274,7 @@ class StreamChunkHandler {
         );
       case ToolCallEnd(:final id):
         _upsertTool(id);
+        _tools[id]!.inputComplete = true;
         _flushTool(id);
       case ToolCallResult(:final id, :final output, :final metadata):
         _upsertTool(id, content: output ?? '', metadata: metadata);
@@ -483,7 +495,11 @@ class StreamChunkHandler {
     _restoreTool(id);
     if (name != null && name.isNotEmpty) buffer.name = name;
     if (nameDelta.isNotEmpty) buffer.name += nameDelta;
+    if (buffer.name == 'delegate' && buffer.delegatePreview == null) {
+      buffer.delegatePreview = SubagentTitlePreview()..add(buffer.input.value);
+    }
     if (inputDelta.isNotEmpty) {
+      buffer.delegatePreview?.add(inputDelta);
       buffer.input.add(inputDelta);
       buffer.inputDirty = true;
       final room = _ToolBuffer.inputHeadLimit - buffer.inputHead.length;
@@ -517,14 +533,30 @@ class StreamChunkHandler {
     if (!_dirtyTools.remove(id)) return;
     final buffer = _tools[id]!;
     if (buffer.inputDirty) {
-      buffer.decodedInput = _tryDecode(buffer.input.value);
-      buffer.inputDirty = false;
+      if (buffer.delegatePreview != null &&
+          !buffer.inputComplete &&
+          buffer.content == null) {
+        buffer.decodedInput = buffer.delegatePreview!.arguments;
+      } else if (buffer.name == 'kelivo' &&
+          !buffer.inputComplete &&
+          buffer.content == null) {
+        // Checkpoints need only the title and command. The optional input may
+        // contain a long book; join and decode it once at the protocol boundary.
+        buffer.decodedInput =
+            workspaceToolPreviewArguments('kelivo', buffer.inputHead) ??
+            const {};
+      } else {
+        buffer.decodedInput = _tryDecode(buffer.input.value);
+        buffer.inputDirty = false;
+      }
     }
 
     final body = jsonEncode(<String, dynamic>{
       'id': id,
       'name': buffer.name,
-      'arguments': buffer.arguments ?? buffer.decodedInput,
+      'arguments': buffer.name == 'kelivo'
+          ? AppCommand.publicArguments(buffer.arguments ?? buffer.decodedInput)
+          : buffer.arguments ?? buffer.decodedInput,
       'content': buffer.content,
       'server': buffer.server,
     });
@@ -663,10 +695,12 @@ class StreamChunkHandler {
 
 class _ToolBuffer {
   String name = '';
+  SubagentTitlePreview? delegatePreview;
   static const inputHeadLimit = 4096;
   final StreamTextBuffer input = StreamTextBuffer();
   String inputHead = '';
   bool inputDirty = false;
+  bool inputComplete = false;
   Object decodedInput = const <String, dynamic>{};
   Object? arguments;
   Object? content;
@@ -678,6 +712,7 @@ class _ToolBuffer {
   void release() {
     input.value = '';
     inputHead = '';
+    delegatePreview = null;
     inputDirty = false;
     decodedInput = const <String, dynamic>{};
     arguments = null;

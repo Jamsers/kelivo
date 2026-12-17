@@ -84,6 +84,49 @@ void main() {
     ]);
   });
 
+  test('keeps only valid context tiers and their explicit thresholds', () {
+    final raw = rawFixture();
+    final cost = raw['openai']['models']['gpt-old']['cost'];
+    cost['context_over_200k'] = {'input': 20, 'output': 70};
+    cost['tiers'] = [
+      {
+        'tier': {'type': 'context', 'size': 272000},
+        'input': 2,
+        'output': 7,
+        'cache_read': 0.2,
+        'cache_write': 2.5,
+      },
+      {
+        'tier': {'type': 'context', 'size': 32000},
+        'input': 1.5,
+        'output': 3,
+      },
+      {
+        'tier': {'type': 'context', 'size': 10000},
+        'input': -1,
+        'output': 3,
+      },
+      {
+        'tier': {'type': 'context', 'size': 20000},
+        'input': 1,
+      },
+      {
+        'tier': {'type': 'speed', 'size': 1},
+        'input': 9,
+        'output': 20,
+      },
+      null,
+      'bad',
+    ];
+    final trimmed = parseModelsDevCatalog(raw).toJson();
+    final parsed = parseTrimmedCatalog(trimmed);
+    final tiers = parsed.providers['openai']!.models['gpt-old']!.costTiers;
+    expect(tiers.map((t) => t.threshold), [32000, 272000]);
+    expect(tiers.last.cacheRead, .2);
+    expect(tiers.last.cacheWrite, 2.5);
+    expect(parsed.toJson(), trimmed);
+  });
+
   test('keeps canonical ids only where a provider sells its own models', () {
     final providers = trimmedFixture()['providers'] as Map<String, dynamic>;
     Map model(String provider, String id) =>

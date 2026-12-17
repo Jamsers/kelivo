@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/token_format.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../theme/app_font_weights.dart';
 import '../models/stats_models.dart';
@@ -130,7 +131,7 @@ class StatsCostCard extends StatelessWidget {
               ),
             if (totals.cacheHitRate case final rate?)
               Text(
-                l10n.statsPageCacheHit(formatStatsPercent(rate)),
+                l10n.statsPageCacheHit(formatCacheHitRate(rate)),
                 style: statsSubStyle(context),
               ),
           ],

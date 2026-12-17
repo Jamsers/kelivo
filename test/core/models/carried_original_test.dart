@@ -10,6 +10,7 @@ import 'package:Kelivo/core/models/native_compaction.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/api/request_history_context.dart';
 import 'package:Kelivo/core/services/api/request_token_estimate.dart';
+import 'package:Kelivo/core/services/memory/memory_prompts.dart';
 
 void main() {
   ChatMessage message(String id, {String? text, List<MessagePart>? parts}) =>
@@ -42,6 +43,7 @@ void main() {
     int count = 1,
     bool all = false,
     int? budget,
+    int timeTagTokens = 0,
     Set<String> excluded = const {},
     Set<String> replies = const {},
     bool earlier = false,
@@ -57,6 +59,7 @@ void main() {
     excluded: excluded,
     replies: replies,
     budgetTokens: budget,
+    timeTagTokens: timeTagTokens,
     count: (i) => countCarriedTokens(i, ProviderKind.openai),
   );
   ContextOperation operation(
@@ -160,6 +163,112 @@ void main() {
       false,
     );
   });
+  test('the carry budget reserves time tags before truncating text', () {
+    final m = rounds('ABCD');
+    m[0] = m[0].copyWith(content: 'word ' * 500);
+    final plain = choose(m).totalTokens;
+    expect(choose(m, budget: plain, timeTagTokens: 14).overBudget, isTrue);
+    final copy = choose(m, all: true, budget: 110, timeTagTokens: 14);
+    expect(copy.items.single.truncated, isTrue);
+    expect(copy.totalTokens, lessThanOrEqualTo(110));
+    expect(
+      copy.totalTokens,
+      countCarriedTokens(copy.items.single, ProviderKind.openai) + 14,
+    );
+    expect(copy.items.single.effectiveText, isNot(contains('<current_time>')));
+    final tag = MemoryPrompts.formatCurrentTimeTag(m.first.timestamp);
+    m[0] = m[0].copyWith(content: '${'abc ' * 500}\n\n$tag');
+    for (final budget in [40, 49]) {
+      final narrow = choose(m, all: true, budget: budget, timeTagTokens: 14);
+      expect(narrow.items.single.text, endsWith('\n\n$tag'));
+      expect(narrow.totalTokens, lessThanOrEqualTo(budget));
+    }
+    m[0] = m[0].copyWith(content: '${'a' * 1000}\n\n$tag\n${'b' * 1000}');
+    final edited = choose(m, all: true, budget: 110, timeTagTokens: 14);
+    expect(edited.items.single.truncated, isTrue);
+    expect(edited.totalTokens, lessThanOrEqualTo(110));
+  });
+  test('a carried image-only wire reserves the new input_text envelope', () {
+    final m = rounds('ABCD');
+    m[0] = m[0].copyWith(parts: [const ImagePart(uri: 'photo.png')]);
+    final wire = <String, dynamic>{
+      'role': 'user',
+      'content': [
+        {'type': 'input_image', 'image_url': 'photo.png'},
+      ],
+    };
+    final suffix =
+        '\n\n${MemoryPrompts.formatCurrentTimeTag(m.first.timestamp)}';
+    final sent = estimateRequestInput({
+      'input': [appendCarriedWireSuffix(wire, suffix)],
+    }, ProviderKind.openai);
+    final copy = selectCarriedOriginals(
+      messages: m,
+      operations: [],
+      selection: range(m),
+      setting: const CarrySetting(mode: CarryMode.count),
+      fromSummaries: false,
+      excluded: {},
+      replies: {},
+      budgetTokens: sent - 1,
+      timeTagTokens: 14,
+      nativeWire: true,
+      wires: {'Au': wire},
+      count: (i) => countCarriedTokens(i, ProviderKind.openai),
+    );
+    expect(copy.totalTokens, sent);
+    expect(copy.overBudget, isTrue);
+  });
+  test(
+    'edited originals and replies keep their times across a second compression and a new chat',
+    () {
+      final m = rounds('ABCDEFG');
+      final sent = DateTime(2026, 9, 2, 14, 30, 5, 123, 456);
+      final answered = sent.add(const Duration(minutes: 2));
+      m[2] = m[2].copyWith(timestamp: sent);
+      m[3] = m[3].copyWith(timestamp: answered);
+      final first = operation(
+        'one',
+        m,
+        choose(m, keep: 5, replies: {'Bu'}),
+        keep: 5,
+      );
+      final original = first.carried!.items.single;
+      final edited = first.withCarried(
+        first.carried!.withItems([
+          original.copyWith(
+            editedText: 'edited',
+            reply: original.reply!.copyWith(editedText: 'updated'),
+          ),
+        ]),
+      );
+      final selected = choose(
+        m,
+        operations: [edited],
+        keep: 2,
+        all: true,
+        replies: {'Bu'},
+      );
+      final second = operation(
+        'two',
+        m,
+        selected,
+        operations: [edited],
+        keep: 2,
+      );
+      final anchor = message('copyu');
+      final copy = second.copiedTo(
+        anchor,
+        keepUserMessages: 2,
+        sourceConversationId: 'chat',
+      );
+      final history = ContextHistory.resolve([anchor, ...rounds('FG')], [copy]);
+      expect(history.first.content, 'edited');
+      expect(history.first.timestamp, sent);
+      expect(history[1].content, 'updated');
+      expect(history[1].timestamp, answered);
+    },
+  );
   test('M1 M2 D1 D2 edited carried copies survive second compression once', () {
     final m = rounds('ABCDEFG');
     var first = operation('one', m, choose(m, keep: 5), keep: 5);

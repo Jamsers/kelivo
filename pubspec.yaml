@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.3.9+92
+version: 1.3.10+95
 
 environment:
   sdk: ^3.12.1
@@ -131,10 +131,11 @@ dependencies:
   haptic_feedback: ^0.6.4+3
   system_fonts: ^1.0.1
   super_clipboard: ^0.9.1
+  device_info_plus: ^11.5.0
   permission_handler: ^12.0.3
   flutter_tts:
     path: ./dependencies/flutter_tts
-  flutter_local_notifications: ^17.2.3
+  flutter_local_notifications: ^19.5.0
   image: ^4.13.0
   ffmpeg_kit_flutter_new_converter_gpl: ^2.0.0-beta.1
   downsize:
@@ -183,7 +184,7 @@ dev_dependencies:
 
   path_provider_platform_interface: ^2.1.3
   image_picker_platform_interface: ^2.11.1
-  timezone: ^0.9.4
+  timezone: ^0.10.0
   irondash_message_channel: ^0.7.0
   super_native_extensions: ^0.9.1
   audioplayers_platform_interface: ^7.2.0
@@ -245,6 +246,7 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
+    - assets/app_control/manual/
     - assets/icons/
     - path: assets/update/replace.sh
       platforms: [macos, linux]

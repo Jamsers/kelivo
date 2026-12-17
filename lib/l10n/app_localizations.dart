@@ -6898,6 +6898,24 @@ abstract class AppLocalizations {
   /// **'Summarizes conversation titles using the current chat model by default, or a selected model. Creation also uses it to name topics automatically.'**
   String get defaultModelPageTitleModelSubtitle;
 
+  /// Label for the timing selector in the title model settings dialog. It controls when chat titles are generated automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'When to generate titles'**
+  String get titleModelAutoTiming;
+
+  /// Timing option in the title model settings. Start naming the chat as soon as the first user message with text is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'After first message'**
+  String get titleModelAfterFirstMessage;
+
+  /// Timing option in the title model settings. Wait until the assistant finishes the first reply before naming the chat.
+  ///
+  /// In en, this message translates to:
+  /// **'After first reply'**
+  String get titleModelAfterFirstReply;
+
   /// Label for a toggle controlling whether thinking/reasoning is enabled for the title-summary model.
   ///
   /// In en, this message translates to:
@@ -8065,11 +8083,17 @@ abstract class AppLocalizations {
   /// **'Max output'**
   String get modelSpecFormMaxOutput;
 
-  /// Field header label 'Pricing / 1M' for the per-million-token pricing inputs.
+  /// Heading in the model editor above the choice between token pricing and a fixed price per request.
   ///
   /// In en, this message translates to:
-  /// **'Pricing / 1M'**
+  /// **'Pricing'**
   String get modelSpecFormPricingSection;
+
+  /// Help below per-request pricing in the model editor. The fixed price applies to each call to the model, including follow-up requests after tool results.
+  ///
+  /// In en, this message translates to:
+  /// **'Each model request costs the same. A reply that uses tools may require several requests.'**
+  String get modelSpecFormPerRequestHint;
 
   /// Text field label for the input token price in the pricing section.
   ///
@@ -8094,6 +8118,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cache write'**
   String get modelSpecFormPricingCacheWrite;
+
+  /// Action below the model editor's base token prices. Adds another set of rates for requests with longer inputs.
+  ///
+  /// In en, this message translates to:
+  /// **'Add pricing tier'**
+  String get modelSpecFormAddPriceTier;
+
+  /// Tooltip and accessible label on the model editor button that removes one long-context pricing tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove pricing tier'**
+  String get modelSpecFormRemovePriceTier;
+
+  /// Model editor field for the exclusive lower bound of a pricing tier, measured in input tokens per request.
+  ///
+  /// In en, this message translates to:
+  /// **'Input over (tokens)'**
+  String get modelSpecFormTierThreshold;
+
+  /// Help below the model editor pricing tiers. A single tier applies to all tokens of each request. Only the two cache prices are optional within a tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Each request uses the prices for the highest threshold it exceeds. Input includes cache reads and writes. Leave cache prices blank to estimate them from this tier’s input price.'**
+  String get modelSpecFormTierHint;
+
+  /// Validation message in the model editor when a threshold is invalid or repeated, a required price is missing, or a tier price is invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different positive whole number for each threshold. Enter non-negative input and output prices for every tier, including the base price.'**
+  String get modelSpecFormInvalidPriceTier;
+
+  /// Label for the applicable context-length price tier in token usage details and in the model editor. A reply with several requests can use more than one tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing tier'**
+  String get tokenUsagePriceTier;
+
+  /// Name of the lowest pricing tier in the token usage details for a model with context-length tiers.
+  ///
+  /// In en, this message translates to:
+  /// **'Base'**
+  String get tokenUsageBaseTier;
 
   /// Text field label for the pricing currency, with a USD hint placeholder.
   ///
@@ -8275,6 +8341,216 @@ abstract class AppLocalizations {
   /// **'Models'**
   String get providerDetailPageModelsTab;
 
+  /// Provider details. Link to the provider website in the sponsor card.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get providerDetailWebsite;
+
+  /// Provider details. Link to the sponsor’s purchase page.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy'**
+  String get providerDetailBuy;
+
+  /// Provider details. Accessibility label for editing the provider name in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit name'**
+  String get providerDetailEditName;
+
+  /// Provider details. Accessibility label for choosing a new provider avatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Change icon'**
+  String get providerDetailChangeAvatar;
+
+  /// Provider details. Status under the provider name when enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get providerDetailEnabled;
+
+  /// Provider details. Status under the provider name when disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get providerDetailDisabled;
+
+  /// Provider details. Value on the account balance row when balance queries are disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get providerDetailBalanceOff;
+
+  /// Provider details. Short error replacing the account balance after a failed query.
+  ///
+  /// In en, this message translates to:
+  /// **'Query failed'**
+  String get providerDetailBalanceFailed;
+
+  /// Provider details. Heading above the API credentials, base URL and path.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get providerDetailConnection;
+
+  /// Provider details. Section heading for the provider protocol and API options.
+  ///
+  /// In en, this message translates to:
+  /// **'API'**
+  String get providerDetailInterface;
+
+  /// Title of the OpenAI Response API switch on the mobile provider detail page. The separate subtitle gives the endpoint. Keep the API name in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Response API'**
+  String get providerDetailResponsesTitle;
+
+  /// Provider details. Subtitle of the Response API toggle. Keep the endpoint literal.
+  ///
+  /// In en, this message translates to:
+  /// **'Send requests to /responses'**
+  String get providerDetailResponsesHint;
+
+  /// Provider details. Short subtitle of the conversation cache key switch. Preserve prompt_cache_key.
+  ///
+  /// In en, this message translates to:
+  /// **'Include prompt_cache_key if supported'**
+  String get providerDetailCacheKeyHint;
+
+  /// Provider details. Subtitle of the Vertex AI authentication switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a region, project ID and service account JSON'**
+  String get providerDetailVertexHint;
+
+  /// Provider details. Subtitle of the Claude prompt caching switch. Preserve cache_control.
+  ///
+  /// In en, this message translates to:
+  /// **'Include cache_control for Claude requests'**
+  String get providerDetailClaudeCacheHint;
+
+  /// Provider details. Subtitle explaining how multiple API keys are used.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate keys using the load balancing strategy'**
+  String get providerDetailMultiKeyHint;
+
+  /// Provider details. Subtitle summarizing settings behind More.
+  ///
+  /// In en, this message translates to:
+  /// **'Context window, request budget, proxy, custom requests and pricing'**
+  String get providerDetailMoreHint;
+
+  /// Provider details. Section heading for the inline connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test'**
+  String get providerDetailTestHeading;
+
+  /// Provider details. Title before the first connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tested yet'**
+  String get providerDetailUntested;
+
+  /// Provider details. Subtitle explaining the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a minimal request to check the key and URL'**
+  String get providerDetailTestHint;
+
+  /// Provider details. Subtitle while a connection test is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the provider'**
+  String get providerDetailAwaiting;
+
+  /// Provider details. Title of a failed connection test on mobile and desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Test failed'**
+  String get providerDetailTestFailed;
+
+  /// Provider details. Title replacing a previous result after editing the connection or API options.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration changed'**
+  String get providerDetailModified;
+
+  /// Provider details. Subtitle explaining that the previous result is out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes haven’t been tested yet'**
+  String get providerDetailRetestHint;
+
+  /// Provider details. Row for selecting the model used in the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Test model'**
+  String get providerDetailTestModel;
+
+  /// Provider details. Expand or collapse the failed connection test request and response.
+  ///
+  /// In en, this message translates to:
+  /// **'Request details'**
+  String get providerDetailRequestDetails;
+
+  /// Provider details. Heading above the response or error in the failed connection test details.
+  ///
+  /// In en, this message translates to:
+  /// **'Response'**
+  String get providerDetailResponse;
+
+  /// Provider details. Placeholder for the mobile provider model ID filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Search models'**
+  String get providerDetailSearch;
+
+  /// Provider details. Number of models matching the current filter. count is the number of matches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} matches'**
+  String providerDetailMatches(int count);
+
+  /// Provider details. Empty result in model search. query is the entered filter.
+  ///
+  /// In en, this message translates to:
+  /// **'No model IDs contain “{query}”'**
+  String providerDetailNoMatch(String query);
+
+  /// Provider details. Empty model list. provider is the display name of this provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch available models from {provider} or enter a model ID manually.'**
+  String providerDetailEmptyHint(String provider);
+
+  /// Provider details. Secondary action on an empty model list to enter a model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manually'**
+  String get providerDetailManualAdd;
+
+  /// Provider details. Short label for the switch to use streaming in batch model tests.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream'**
+  String get providerDetailStream;
+
+  /// Provider details. Desktop undo notification for a single removed model. model is the model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {model}'**
+  String providerDetailRemoved(String model);
+
+  /// Provider details. Confirmation after undoing a model removal.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get providerDetailRestored;
+
   /// Navigation row label and page title in mobile provider settings for image and request budgets, network proxy, custom requests, and pricing.
   ///
   /// In en, this message translates to:
@@ -8328,6 +8604,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.'**
   String get providerSponsorSeanAiDescription;
+
+  /// Sponsor copy on the LAYSO AI provider detail card. Describes its OpenAI-compatible API, pay-as-you-go pricing below 10% of the official price for select models, signup and referral rewards, and commissions on each referred top-up. Keep the 1🍪 credit amounts and brand names unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.'**
+  String get providerSponsorLaysoAiDescription;
 
   /// Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration.
   ///
@@ -11814,6 +12096,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{voiceId, select, stella{Stella (female)} tide{Tide (male)} other{{voiceId}}}'**
   String ttsServicesDeepSeekVoice(String voiceId);
+
+  /// Label for the API key field in the mobile and desktop Volcengine text-to-speech editor. Doubao Speech is the specific speech service the key must authorize.
+  ///
+  /// In en, this message translates to:
+  /// **'Doubao Speech API Key'**
+  String get ttsServicesVolcengineApiKeyLabel;
+
+  /// Voice selector in the mobile and desktop Volcengine text-to-speech editor. The voice placeholder is the preset name key. Preserve all select keys, transliterate the Chinese voice names as appropriate, and use the other branch for entering a custom voice ID.
+  ///
+  /// In en, this message translates to:
+  /// **'{voice, select, tuanzi{Tuanzi} xiaotian{Xiaotian} yunzhou{Yunzhou} marcus{Marcus} vivi{Vivi} xiaohe{Xiaohe} other{Custom}}'**
+  String ttsServicesVolcengineVoice(String voice);
+
+  /// Error shown when the API base URL in the text-to-speech editor is invalid. Credentials are embedded username or password information, and a fragment is the part after a hash sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an HTTP or HTTPS base URL without credentials or a fragment.'**
+  String get ttsServicesBaseUrlInvalid;
+
+  /// Validation error for an empty, invalid or incompatible custom voice identifier in the text-to-speech editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid voice ID for the selected model.'**
+  String get ttsServicesVoiceIdInvalid;
 
   /// Label for the voice ID field, used for providers like MiniMax, xAI and ElevenLabs.
   ///
@@ -25548,6 +25854,12 @@ abstract class AppLocalizations {
   /// **'Copy link'**
   String get browserCopyLink;
 
+  /// Android browser image long-press menu action that copies the image source URL to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy image address'**
+  String get browserCopyImageAddress;
+
   /// Toast status confirming the page link was copied to the clipboard.
   ///
   /// In en, this message translates to:
@@ -27450,10 +27762,10 @@ abstract class AppLocalizations {
   /// **'Merging summaries'**
   String get compressTaskMerging;
 
-  /// Description of full-access tool permission: lets the conversation access device files, run commands, and use online tools without asking each time.
+  /// Description of full access in the conversation permission picker, including settings changes by the enabled app control tool.
   ///
   /// In en, this message translates to:
-  /// **'Lets this conversation access files on this device, run commands, and use enabled online tools without asking each time.'**
+  /// **'Lets this conversation access device files, run commands, use enabled online tools, and change settings through enabled app control without asking each time.'**
   String get toolPermissionFullAccessDesc;
 
   /// Snackbar shown when chat history changed during compression so the summary was not applied.
@@ -27522,10 +27834,10 @@ abstract class AppLocalizations {
   /// **'Sends after compression'**
   String get chatInputBarQueuedAfterCompress;
 
-  /// Mobile description of full-access tool permission: runs tools automatically inside the sandbox and authorized folders without asking each time.
+  /// Description of full access in the conversation permission picker, including settings changes by the enabled app control tool.
   ///
   /// In en, this message translates to:
-  /// **'Lets this conversation run tools automatically inside the sandbox and authorized folders, without asking each time.'**
+  /// **'Lets this conversation use sandbox and authorized-folder tools and change settings through enabled app control without asking each time.'**
   String get toolPermissionFullAccessDescMobile;
 
   /// Action label to adjust compression options and then retry the task.
@@ -33017,6 +33329,12 @@ abstract class AppLocalizations {
   /// **'Use multiples of 16, up to 3840 px per side and 8,294,400 pixels total. The ratio must be between 1:3 and 3:1. Still images need at least 655,360 pixels.'**
   String get creationInvalidImageSize;
 
+  /// Validation message below the custom image size field in Creation for OpenAI-compatible endpoints that accept arbitrary pixel dimensions. Keep the width × height example.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter two positive whole numbers for width and height, e.g. 1536×864.'**
+  String get creationInvalidImageDimensions;
+
   /// Rendering quality option for GPT Image in Creation, above High and below Max.
   ///
   /// In en, this message translates to:
@@ -33160,6 +33478,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Larger batches are split into multiple requests and kept in one group.'**
   String get creationMaxPerRequestHelp;
+
+  /// Help below the fixed per-request image count in the model editor for Gemini generateContent. Creation is the app's image creation page, where users can still choose the total number of images.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.'**
+  String get creationGeminiCountHelp;
 
   /// Model editor field for the maximum number of input images accepted by this model.
   ///
@@ -34877,6 +35201,12 @@ abstract class AppLocalizations {
   /// **'See what changed'**
   String get appUpdateWhatsNew;
 
+  /// Short text button beside the installed version in the About header. Opens release notes for this version. Keep it brief and omit the app name and version number.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s new'**
+  String get appUpdateNotesAction;
+
   /// Heading above release notes for the newly installed version.
   ///
   /// In en, this message translates to:
@@ -35051,6 +35381,24 @@ abstract class AppLocalizations {
   /// **'{percent} of context window · {window}'**
   String tokenUsageContext(String percent, String window);
 
+  /// Row in the token usage details popup for a chat reply. Shows the cumulative estimated cost of all recorded requests for this conversation, including requests after this reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation total'**
+  String get tokenUsageConversationCost;
+
+  /// Alternative row label in token usage details when the conversation cost is a subtotal. Some requests have no price or cannot be converted to the selected display currency.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation total (priced only)'**
+  String get tokenUsagePricedConversationCost;
+
+  /// Opt-in switch on the Token usage display settings page on mobile and desktop. Shows the conversation cost when opening the token details popup for a reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Show conversation cost in usage details'**
+  String get tokenUsageShowConversationCost;
+
   /// Note below the reply cost. The amount is the formatted net saving compared to uncached input at the same price.
   ///
   /// In en, this message translates to:
@@ -35111,6 +35459,18 @@ abstract class AppLocalizations {
   /// **'Request count appears only for replies with multiple requests.'**
   String get tokenUsageRequestsHint;
 
+  /// Opt-in switch in mobile and desktop token display settings. Shows the usage metrics below each assistant reply in English regardless of the app language.
+  ///
+  /// In en, this message translates to:
+  /// **'Use English for the token usage line'**
+  String get tokenUsageEnglishFooter;
+
+  /// Help for the English usage line switch in mobile and desktop settings. The token usage details popup keeps the app language.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the usage line below each reply changes. Details still use the app language.'**
+  String get tokenUsageEnglishFooterHint;
+
   /// Mobile token display settings section for the scope of multi-request replies.
   ///
   /// In en, this message translates to:
@@ -35153,13 +35513,13 @@ abstract class AppLocalizations {
   /// **'Billing unit'**
   String get mediaPricingUnit;
 
-  /// Amount paid per selected billing unit in the image or video model editor.
+  /// Numeric field in the model editor for the price of one request or one selected media billing unit.
   ///
   /// In en, this message translates to:
   /// **'Unit price'**
   String get mediaPricingRate;
 
-  /// Media billing unit. One successful upstream generation request, including one that returns multiple outputs.
+  /// Billing unit in the model editor for one upstream model request, even when it generates multiple outputs. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per request'**
@@ -35189,7 +35549,7 @@ abstract class AppLocalizations {
   /// **'Per megapixel'**
   String get mediaPricingMegapixel;
 
-  /// Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates.
+  /// Billing unit in the model editor for one million tokens, with separate input and output rates. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per 1M tokens'**
@@ -35524,6 +35884,522 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Background and tools'**
   String get compressionBackgroundAndTools;
+
+  /// Row in mobile Display Settings and page title for configuring the mobile chat model selector layout and provider index.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Selector'**
+  String get displaySettingsPageModelSelectorTitle;
+
+  /// Switch label in mobile Model Selector settings that puts the model name on the first line and capability badges on the second line.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-Line Model Rows'**
+  String get displaySettingsPageModelSelectorTwoLineTitle;
+
+  /// Explanation under the Two-Line Model Rows switch in mobile Model Selector settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the model name on top and capability badges below. Helpful for long relay model IDs and multimodal models.'**
+  String get displaySettingsPageModelSelectorTwoLineSubtitle;
+
+  /// Switch label in mobile Model Selector settings that replaces the bottom provider dock with a scrubbable right-edge index rail.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-Side Provider Index'**
+  String get displaySettingsPageModelSelectorRightRailTitle;
+
+  /// Gesture instructions below the Right-Side Provider Index switch in mobile Model Selector settings. Sliding navigates between groups; a stationary long press on a provider opens the Models tab of its details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide up or down to jump to a group. Hold a provider icon still to open its model list.'**
+  String get displaySettingsPageModelSelectorRightRailSubtitle;
+
+  /// Opt-in switch in mobile Model Selector settings. Only a confirmed tap on a right-side provider index entry temporarily expands that group. Dragging the index preserves folded groups.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand Groups on Tap'**
+  String get displaySettingsPageModelSelectorAutoExpandTitle;
+
+  /// Explanation beneath Expand Groups on Tap in mobile Model Selector settings. Distinguishes tapping a provider index entry from sliding across entries.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the right-side index to expand a group. Sliding keeps groups folded.'**
+  String get displaySettingsPageModelSelectorAutoExpandSubtitle;
+
+  /// Model count shown inside the floating preview bubble while scrubbing the right-side provider index rail in the mobile model selector. {count} is the number of models in that group.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 model} other{{count} models}}'**
+  String modelSelectSheetRailModelCount(int count);
+
+  /// Short status pill shown inside the floating preview bubble when jumping to a previously collapsed provider auto-expands it.
+  ///
+  /// In en, this message translates to:
+  /// **'Expanded'**
+  String get modelSelectSheetRailExpandedBadge;
+
+  /// Accessibility label for the vertical right-side provider quick-jump rail in the mobile model selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider quick index'**
+  String get modelSelectSheetRailSemanticsLabel;
+
+  /// Name of the per-assistant local tool that operates Kelivo itself.
+  ///
+  /// In en, this message translates to:
+  /// **'App control'**
+  String get appControlTitle;
+
+  /// Subtitle of the App control switch in assistant settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Let this assistant manage Kelivo settings and look up app capabilities.'**
+  String get appControlSubtitle;
+
+  /// Primary button in the first-use app control dialog or sheet. Enables app control for this assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get appControlEnableAction;
+
+  /// Title of the one-time explanation before enabling the local tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable app control'**
+  String get appControlEnableTitle;
+
+  /// Introduction in the app control opt-in sheet or dialog. The name is the assistant being configured.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will be able to view and change Kelivo settings.'**
+  String appControlEnableIntro(String name);
+
+  /// Heading for ordinary actions in the app control introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs directly'**
+  String get appControlDirectTitle;
+
+  /// Explains reads and reversible configuration changes in the app control introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Read logs and settings, add providers, and edit prompts or world books. Reversible changes have an Undo button.'**
+  String get appControlDirectBody;
+
+  /// Heading for actions that require approval under the default permission mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks first'**
+  String get appControlAskTitle;
+
+  /// Lists actions that normally ask for approval, including increases to shared subtask limits, in the app control introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.'**
+  String get appControlAskBody;
+
+  /// Heading for unavailable app control operations.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside its permissions'**
+  String get appControlLimitsTitle;
+
+  /// Explains restrictions in the app control introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading saved credentials, granting tool access, and backing up or restoring the app are unavailable.'**
+  String get appControlLimitsBody;
+
+  /// Contextual note when the assistant also has web search or browser access.
+  ///
+  /// In en, this message translates to:
+  /// **'This assistant can also read web content. A page could influence the changes it requests.'**
+  String get appControlWebNotice;
+
+  /// Title of adjacent read-only app control steps folded into a single timeline row.
+  ///
+  /// In en, this message translates to:
+  /// **'Lookups'**
+  String get appControlReadGroup;
+
+  /// Button on an added provider opening its settings to enter a missing API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter API key'**
+  String get appControlFillKey;
+
+  /// Snackbar when undo would overwrite newer settings.
+  ///
+  /// In en, this message translates to:
+  /// **'The object or its references have changed since this step.'**
+  String get appControlUndoChanged;
+
+  /// Snackbar for an unavailable, foreign-device or invalid undo receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'This step can no longer be undone here.'**
+  String get appControlUndoUnavailable;
+
+  /// Label above app-generated consequences on approval cards.
+  ///
+  /// In en, this message translates to:
+  /// **'Impact'**
+  String get appControlImpact;
+
+  /// Localized consequence of an app control operation. kind selects a specific effect or carries a reference name.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, credential{The previous credential will be lost.} endpoint{Saved credentials may be sent to the new endpoint.} localCommand{Connecting starts this process on your device.} schedule{This task can run and use model credits while you are away.} bulk{Multiple existing entries will be updated.} delete{Deletion cannot be undone.} overwrite{Existing file contents will be replaced.} currentConversation{This conversation is using the provider.} selected{The current selection will change.} other{{kind}}}'**
+  String appControlEffect(String kind);
+
+  /// Impact shown on the app control card before removing or disabling a provider or model. count is the number of conversations whose explicit model selection will be cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {One conversation will switch back to its assistant’s model.} other {{count} conversations will switch back to their assistants’ models.}}'**
+  String appControlConversationReferences(int count);
+
+  /// App control approval impact for a model selection. slot is its localized name.
+  ///
+  /// In en, this message translates to:
+  /// **'The {slot} model selection will be cleared.'**
+  String appControlModelReference(String slot);
+
+  /// Locally generated title of an app control timeline or approval step. action is a command verb, object is the localized resource, target is its name.
+  ///
+  /// In en, this message translates to:
+  /// **'{action, select, list{List} show{View} help{Look up} add{Add} set{Update} remove{Delete} enable{Enable} disable{Disable} fetch{Fetch} clear{Clear} open{Open} assign{Assign} choose{Select} import{Import} export{Export} other{View}} {object} {target}'**
+  String appControlAction(String action, String object, String target);
+
+  /// Status on a failed app control step.
+  ///
+  /// In en, this message translates to:
+  /// **'Not executed'**
+  String get appControlFailed;
+
+  /// Write-only credential status on an app control card. state is set or unset.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, set{Set} other{Not set}}'**
+  String appControlKeyState(String state);
+
+  /// Message shown when a settings editor would overwrite concurrent changes to the same object.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings changed while the editor was open. Reopen it to review the current values.'**
+  String get appControlEditConflict;
+
+  /// Snackbar when app settings were successfully reverted but recording that undo in the conversation failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The change was undone, but the chat could not save the updated step.'**
+  String get appControlUndoHistoryFailed;
+
+  /// Subtitle for full access in the tool approval and chat permissions menus. Switching also approves pending calls in the parent chat and all of its delegated subtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Approves pending requests for the parent chat and all its subtasks.'**
+  String get toolApprovalFullAccessScope;
+
+  /// Warning on the app control approval card when increasing the shared number of parallel subtasks or requests per subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Raising this limit affects all assistants and may increase usage costs.'**
+  String get appControlSubagentLimit;
+
+  /// Assistant settings tab for assigning independent tasks to subagents.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegation'**
+  String get subagentDelegation;
+
+  /// Assistant setting that enables the delegate tool in its chats.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate subtasks'**
+  String get subagentEnable;
+
+  /// Explanation below the delegation switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Send independent tasks to subagents and collect their conclusions.'**
+  String get subagentEnableHelp;
+
+  /// Assistant setting that lets other assistants assign work to this assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Available as a subagent'**
+  String get subagentEligible;
+
+  /// Heading for how this assistant is presented to other assistants when they delegate to it.
+  ///
+  /// In en, this message translates to:
+  /// **'As a subagent'**
+  String get subagentRole;
+
+  /// Explanation under the setting that makes this assistant eligible for delegation and @ mentions.
+  ///
+  /// In en, this message translates to:
+  /// **'Let other assistants assign tasks to it, or mention it with @.'**
+  String get subagentEligibleHelp;
+
+  /// Short help below the subagent description. Other assistants use the description when choosing whom to delegate to.
+  ///
+  /// In en, this message translates to:
+  /// **'Helps other assistants decide when to delegate.'**
+  String get subagentDescriptionHelp;
+
+  /// Settings heading above one list containing the built-in subagent and eligible user-created assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Available subagents'**
+  String get subagentRoster;
+
+  /// Built-in subagent name. It inherits the current chat model and tools.
+  ///
+  /// In en, this message translates to:
+  /// **'General subagent'**
+  String get subagentGeneral;
+
+  /// Settings and mention picker subtitle for the built-in general subagent.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the current model and tools'**
+  String get subagentGeneralHelp;
+
+  /// Field label for the short description that helps a parent choose a subagent.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get subagentDescription;
+
+  /// Placeholder inside the editable subagent description in assistant settings. The description helps the parent choose an assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'What tasks is this assistant suited for?'**
+  String get subagentDescriptionHint;
+
+  /// Section heading above the shared concurrency, request limit, model choices and desktop notification settings on the delegation tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Run settings for all assistants'**
+  String get subagentRunSettings;
+
+  /// Title of the delegation step while some subtasks are still running, queued or awaiting approval.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subtask} other{{count} subtasks}}'**
+  String subagentGroupWorking(int count);
+
+  /// Button to generate a short subagent description from its system prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate from instructions'**
+  String get subagentGenerate;
+
+  /// Global limit on simultaneously executing subagent tasks in delegation settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrent subtasks'**
+  String get subagentConcurrency;
+
+  /// Global request budget per delegated task before returning partial results.
+  ///
+  /// In en, this message translates to:
+  /// **'Model requests per subtask'**
+  String get subagentRounds;
+
+  /// Row label in Assistant settings > Delegation and heading of its multi-select model picker. These models can be explicitly requested for individual subtasks. The list applies to all assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Model overrides'**
+  String get subagentModelChoices;
+
+  /// Tooltip next to the title in the delegation model picker. Explain what the selection restricts and which defaults apply when no models are selected.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.'**
+  String get subagentModelChoicesHelp;
+
+  /// Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None} other{{count} selected}}'**
+  String subagentModelChoicesCount(int count);
+
+  /// Button in the multi-select chat model picker to uncheck all selected models, including those hidden by search or filters. The change is saved only on Done.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get modelSelectSheetClearSelection;
+
+  /// Filter in the multi-select chat model picker to show only the models currently checked. Followed by the selected count and limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get modelSelectSheetSelected;
+
+  /// Timeline header while the model streams delegate arguments.
+  ///
+  /// In en, this message translates to:
+  /// **'Splitting the task'**
+  String get subagentPlanning;
+
+  /// Delegation timeline header. Count is the number of children in the call.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Delegated 1 subtask} other{Delegated {count} subtasks}}'**
+  String subagentGroup(int count);
+
+  /// Status of a subtask waiting for available execution capacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get subagentQueued;
+
+  /// Status of a subtask actively generating a response.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get subagentRunning;
+
+  /// Subtask row status while a tool needs user approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting approval'**
+  String get subagentApproval;
+
+  /// Subtask row status after successful completion.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get subagentCompleted;
+
+  /// Subtask row status after an unsuccessful model request.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get subagentFailed;
+
+  /// Status at the right of the delegation timeline header when some subtasks failed. Count is the number of failed subtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 failed} other{{count} failed}}'**
+  String subagentFailedCount(int count);
+
+  /// Subtask row status after explicit cancellation.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get subagentStopped;
+
+  /// Subtask row status after the app closed before completion.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted'**
+  String get subagentInterrupted;
+
+  /// Subtask row status when its model request budget runs out.
+  ///
+  /// In en, this message translates to:
+  /// **'Request limit reached'**
+  String get subagentLimit;
+
+  /// Tooltip for stopping one subagent while its siblings continue.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop subtask'**
+  String get subagentStop;
+
+  /// Action to explicitly resume an interrupted subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue subtask'**
+  String get subagentContinue;
+
+  /// Composer placeholder in a finished subtask conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a follow-up'**
+  String get subagentFollowUp;
+
+  /// Composer placeholder while a subagent is working.
+  ///
+  /// In en, this message translates to:
+  /// **'Add instructions'**
+  String get subagentSteer;
+
+  /// Action to retain a subtask transcript in the ordinary conversation list.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as a separate chat'**
+  String get subagentPromote;
+
+  /// Status bar above the composer. Count is the number of unfinished background subtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 background subtask} other{{count} background subtasks}}'**
+  String subagentBackground(int count);
+
+  /// Label for a background completion delivered to the parent chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Subagent report'**
+  String get subagentReport;
+
+  /// Desktop system notification body when a batch of background subtasks finishes. Opening it takes the user back to the parent chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Your subagent results are ready.'**
+  String get subagentReportReady;
+
+  /// Subtitle for the global desktop completion notification switch in assistant delegation settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when background subtasks finish while you are away from their chat.'**
+  String get subagentNotificationHelp;
+
+  /// Heading of the expandable original task instructions at the top of a child transcript. The collapsed card shows a short preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Task brief'**
+  String get subagentBrief;
+
+  /// Heading for the chat composer at-mention picker for enabled subagents.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate to'**
+  String get subagentMention;
+
+  /// Placeholder in an open subtask tab after the conversation was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This subtask is no longer available.'**
+  String get subagentGone;
+
+  /// Instruction sent when the user explicitly resumes an interrupted task.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue the assigned task from the existing work and return your conclusion.'**
+  String get subagentContinuePrompt;
+
+  /// Usage statistics purpose for the model requests made by a delegated subagent.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtask'**
+  String get subagentUsagePurpose;
+
+  /// Subtask row while waiting for an execution slot. Count is the number of queued tasks ahead of it.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued · {count} ahead'**
+  String subagentQueueAhead(int count);
+
+  /// Send button in the subtask transcript for steering or following up.
+  ///
+  /// In en, this message translates to:
+  /// **'Send instructions'**
+  String get subagentSend;
 }
 
 class _AppLocalizationsDelegate

@@ -1,11 +1,13 @@
 package com.psyche.kelivo
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import com.psyche.kelivo.workspace.WorkspaceDocumentsProvider
 import io.flutter.plugin.common.BinaryMessenger
@@ -66,7 +68,9 @@ class IncomingShareHandler(
         }
     }
 
-    fun receive(intent: Intent?, fresh: Boolean = true): Boolean {
+    fun receive(
+        intent: Intent?, fresh: Boolean = true, liveSend: Boolean = false, callerPackage: String? = null,
+    ): Boolean {
         if (intent == null || intent.action !in supportedActions) return false
         // VIEW is only a local document opening action, never a web/OAuth link.
         if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme !in setOf("content", "file")) return false
@@ -74,11 +78,21 @@ class IncomingShareHandler(
         val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
         val generation = safeLaunch?.generation
         val deferred = if (fresh) safeLaunch?.deferShare(id) == true else safeLaunch?.recovering == true
+        // Capture both the keyboard and the focused draft before waiting
+        // behind any other file copies. Never rely on a referrer or URI prefix.
+        val keyboard = if (liveSend && !deferred && copy.action == Intent.ACTION_SEND) {
+            selectedKeyboardPackage(context)?.takeIf { callerPackage == null || it == callerPackage }
+        } else null
+        if (keyboard != null) channel.invokeMethod("shareStarted", id)
         executor.execute {
             val directory = File(root, id)
+            var published = false
             try {
                 directory.mkdirs()
                 val payload = copyShare(context, copy, directory, id,
+                    isKeyboardSource = { provider ->
+                        keyboard != null && keyboard == (callerPackage ?: provider)
+                    },
                     isCancelled = { cancelled.contains(id) },
                     onProgress = { progress ->
                         currentProgress = progress
@@ -90,6 +104,7 @@ class IncomingShareHandler(
                 if (!temporary.renameTo(File(directory, "share.json"))) {
                     throw IOException("Unable to save shared content")
                 }
+                published = true
                 if (!deferred) emit("changed", null) { safeLaunch?.generation == generation }
             } catch (_: CancellationException) {
                 directory.deleteRecursively()
@@ -97,6 +112,7 @@ class IncomingShareHandler(
                 directory.deleteRecursively()
                 emit("failed", null)
             } finally {
+                if (keyboard != null && !published) emit("shareAborted", id)
                 cancelled.remove(id)
                 currentProgress = null
                 emit("progress", null)
@@ -138,6 +154,11 @@ class IncomingShareHandler(
         private val cancelled = ConcurrentHashMap.newKeySet<String>()
         @Volatile private var currentProgress: Map<String, Any?>? = null
 
+        private fun selectedKeyboardPackage(context: Context): String? = runCatching {
+            val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            id?.let { ComponentName.unflattenFromString(it) }?.packageName
+        }.getOrNull()
+
         @Suppress("DEPRECATION")
         internal fun collectUris(intent: Intent): List<Uri> {
             val uris = linkedSetOf<Uri>()
@@ -154,6 +175,7 @@ class IncomingShareHandler(
 
         internal fun copyShare(
             context: Context, intent: Intent, directory: File, id: String,
+            isKeyboardSource: (String?) -> Boolean = { false },
             isCancelled: () -> Boolean = { false },
             onProgress: (Map<String, Any?>) -> Unit = {},
         ): JSONObject {
@@ -163,6 +185,7 @@ class IncomingShareHandler(
                 ?: ""
             val files = JSONArray()
             val uris = collectUris(intent)
+            var keyboardImage = false
             var failed = (uris.size - MAX_FILES).coerceAtLeast(0)
             for ((index, uri) in uris.take(MAX_FILES).withIndex()) {
                 var destination: File? = null
@@ -175,6 +198,7 @@ class IncomingShareHandler(
                             throw IOException("Private or unavailable file")
                         }
                     } else if (uri.scheme != "content") throw IOException("Unsupported URI")
+                    var providerPackage: String? = null
                     if (local == null) {
                         // Opening our own FileProvider URI would use Kelivo's
                         // privileges, even when the sender had no read grant.
@@ -183,6 +207,7 @@ class IncomingShareHandler(
                         val authority = uri.authority?.substringAfterLast('@')
                             ?: throw IOException("Missing content authority")
                         val provider = context.packageManager.resolveContentProvider(authority, 0)
+                        providerPackage = provider?.packageName
                         if (provider?.applicationInfo?.uid == context.applicationInfo.uid &&
                             provider.name != WorkspaceDocumentsProvider::class.java.name) {
                             throw IOException("Private content provider")
@@ -190,6 +215,8 @@ class IncomingShareHandler(
                     }
                     val mime = (if (local == null) runCatching { resolver.getType(uri) }.getOrNull() else null)
                         ?: intent.type ?: "application/octet-stream"
+                    keyboardImage = local == null && uris.size == 1 && text.isBlank() &&
+                        mime.startsWith("image/", ignoreCase = true) && isKeyboardSource(providerPackage)
                     var name: String? = local?.name
                     var size: Long? = local?.length()
                     if (local == null) runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -249,6 +276,7 @@ class IncomingShareHandler(
             }
             return JSONObject().put("id", id).put("text", text)
                 .put("files", files).put("failedFiles", failed)
+                .put("keyboardImage", keyboardImage && failed == 0)
         }
 
         private fun toMap(value: JSONObject): Map<String, Any?> = value.keys().asSequence().associateWith { key ->

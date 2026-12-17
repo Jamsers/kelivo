@@ -29,7 +29,8 @@ class OpenAiImagesAdapter implements MediaAdapter {
     '3:2': '1536x1024',
     '2:3': '1024x1536',
   };
-  static const _additionalRatioSizes = {
+  static const _ratioSizes = {
+    ..._standardSizes,
     '16:9': '1536x864',
     '9:16': '864x1536',
     '4:3': '1280x960',
@@ -41,7 +42,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
   // https://developers.openai.com/api/docs/guides/image-generation#size-and-quality-options
   // An explicit size with automatic aspect uses square 1K or widescreen 2K/4K.
   static const _sizePresets = {
-    '1K': {'auto': '1024x1024', ..._standardSizes, ..._additionalRatioSizes},
+    '1K': {'auto': '1024x1024', ..._ratioSizes},
     '2K': {
       'auto': '2048x1152',
       '1:1': '2048x2048',
@@ -61,11 +62,11 @@ class OpenAiImagesAdapter implements MediaAdapter {
     },
   };
 
-  static final _highResolutionChoices = {
+  static final _pixelChoices = {
     for (final entry in _standardSizes.entries)
       entry.value: {'auto': entry.value, entry.key: entry.value},
-    ..._sizePresets,
   };
+  static final _highResolutionChoices = {..._pixelChoices, ..._sizePresets};
 
   static bool _isGpt(String id) =>
       id.startsWith('gpt-image-') || id.startsWith('chatgpt-image-');
@@ -79,17 +80,24 @@ class OpenAiImagesAdapter implements MediaAdapter {
         : format;
   }
 
-  static String? customDimensions(Object? input, {bool gif = false}) {
+  static final _dimensions = RegExp(r'^(\d+)\s*[xX×]\s*(\d+)$');
+
+  static String? customDimensions(
+    Object? input, {
+    bool gif = false,
+    bool flexible = false,
+  }) {
     if (input is! String) return null;
-    final match = RegExp(
-      r'^(\d{1,4})\s*[xX×]\s*(\d{1,4})$',
-    ).firstMatch(input.trim());
+    final match = _dimensions.firstMatch(input.trim());
     if (match == null) return null;
-    final width = int.parse(match[1]!), height = int.parse(match[2]!);
+    final width = int.tryParse(match[1]!);
+    final height = int.tryParse(match[2]!);
+    if (width == null || height == null || width <= 0 || height <= 0) {
+      return null;
+    }
+    if (flexible) return '${width}x$height';
     final area = width * height;
-    if (width == 0 ||
-        height == 0 ||
-        width % 16 != 0 ||
+    if (width % 16 != 0 ||
         height % 16 != 0 ||
         width > 3840 ||
         height > 3840 ||
@@ -165,20 +173,18 @@ class OpenAiImagesAdapter implements MediaAdapter {
         id.startsWith('agnes-image-') ||
         id == 'sensenova-u1-fast';
     final highResolution = _highResolutionModel.hasMatch(id);
+    final customEndpoint =
+        !_isOfficial(provider) && !codex && !legacySquare && !legacyWide;
     final extendedQuality = highResolution && id.contains('gpt-image-2.');
     final creativeFormats = extendedQuality && id.contains('gpt-image-2.6-');
     final gpt = _isGpt(id) || highResolution;
-    final ratios = legacySquare
-        ? const ['1:1']
-        : [
-            'auto',
-            ..._standardSizes.keys,
-            if (highResolution) ..._additionalRatioSizes.keys,
-          ];
+    final ratioSizes = highResolution || customEndpoint
+        ? _ratioSizes
+        : _standardSizes;
     return MediaCapabilities(
-      aspectRatios: ratios,
-      customImageEndpoint:
-          !_isOfficial(provider) && !codex && !legacySquare && !legacyWide,
+      aspectRatios: legacySquare ? const ['1:1'] : ['auto', ...ratioSizes.keys],
+      customImageEndpoint: customEndpoint,
+      flexibleImageSize: customEndpoint && !highResolution,
       maxPerRequest: codex || legacyWide ? 1 : 10,
       maxReferenceImages: canOnlyGenerate
           ? 0
@@ -191,9 +197,13 @@ class OpenAiImagesAdapter implements MediaAdapter {
         'dall-e-2' => const ['256x256', '512x512', '1024x1024'],
         'dall-e-3' => const ['1024x1024', '1792x1024', '1024x1792'],
         _ when highResolution => [..._sizePresets.keys, 'custom'],
-        _ => _standardSizes.values.toList(),
+        _ => [..._standardSizes.values, if (customEndpoint) 'custom'],
       },
-      imageSizePresets: highResolution ? _highResolutionChoices : const {},
+      imageSizePresets: highResolution
+          ? _highResolutionChoices
+          : customEndpoint
+          ? _pixelChoices
+          : const {},
       qualities: gpt
           ? [
               'auto',
@@ -232,6 +242,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
     final legacyWide = model == 'dall-e-3';
     final ref = request.references;
     final editing = ref.isNotEmpty;
+    final caps = capabilities(context.provider, request.modelId);
     final highResolution = _highResolutionModel.hasMatch(model);
     final explicitSize = request.parameters['size'];
     final preset = highResolution ? _sizePresets[explicitSize] : null;
@@ -248,18 +259,12 @@ class OpenAiImagesAdapter implements MediaAdapter {
         switch (request.aspectRatio) {
           '3:2' when legacyWide => '1792x1024',
           '2:3' when legacyWide => '1024x1792',
-          _ =>
-            _standardSizes[request.aspectRatio] ??
-                (highResolution
-                    ? _additionalRatioSizes[request.aspectRatio]
-                    : null),
+          final ratio when caps.aspectRatios.contains(ratio) =>
+            _ratioSizes[ratio],
+          _ => null,
         };
     final official = _isOfficial(context.provider);
     final gpt = _isGpt(model.toLowerCase());
-    final fields = capabilities(
-      context.provider,
-      request.modelId,
-    ).platformOptions;
     final body = context.body(request, {
       'model': model,
       'prompt': request.prompt,
@@ -271,7 +276,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
       },
       if (request.parameters['quality'] case final String quality)
         'quality': quality,
-      for (final field in fields)
+      for (final field in caps.platformOptions)
         if (request.parameters[field.key] case final value?
             when value != 'auto')
           field.key: field.parseDraft(value),

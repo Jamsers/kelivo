@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -31,6 +32,7 @@ import java.util.Locale
 class MainActivity : FlutterActivity() {
     private val kelivo get() = application as KelivoApplication
     private var reusedEngine = false
+    private var resumedSinceStart = false
     private val highRefreshRate by lazy { HighRefreshRateController(window) }
     private var selectionMenu: AndroidSelectionMenu? = null
     private var flutterEditorInput: FlutterEditorInputPlugin? = null
@@ -48,6 +50,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        resumedSinceStart = true
         // A headless engine may have sent SystemChrome settings before its
         // Activity/PlatformPlugin existed. Apply the window policy on attach.
         applyEdgeToEdgeSystemBars(window)
@@ -60,6 +63,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        resumedSinceStart = false
         selectionMenu?.dismiss()
         highRefreshRate.stop()
         kelivo.backgroundRuntime.setForeground(false)
@@ -234,7 +238,15 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         kelivo.backgroundRuntime.receiveConversation(intent, kelivo.safeLaunch.recovering)
         setIntent(intent)
-        receivedShare = incomingShareHandler?.receive(intent) == true
+        // An in-place send briefly pauses the activity. A share returning
+        // from another app can arrive after onStart, before the first resume.
+        val liveSend = resumedSinceStart && intent.action == Intent.ACTION_SEND
+        val callerPackage = if (liveSend && Build.VERSION.SDK_INT >= 35) {
+            runCatching { currentCaller.getPackage() }.getOrNull()
+        } else null
+        receivedShare = incomingShareHandler?.receive(
+            intent, liveSend = liveSend, callerPackage = callerPackage,
+        ) == true
         val text = takeProcessText(intent) ?: return
         if (kelivo.safeLaunch.deferText(text)) return
         val ch = processTextChannel

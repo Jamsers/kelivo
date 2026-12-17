@@ -47,6 +47,7 @@ class IncomingShare {
     required this.text,
     required this.files,
     this.failedFiles = 0,
+    this.keyboardImage = false,
   });
 
   factory IncomingShare.fromMap(Map<dynamic, dynamic> map) => IncomingShare(
@@ -61,12 +62,14 @@ class IncomingShare {
         ),
     ],
     failedFiles: map['failedFiles'] as int? ?? 0,
+    keyboardImage: map['keyboardImage'] == true,
   );
 
   final String id;
   final String text;
   final List<DocumentAttachment> files;
   final int failedFiles;
+  final bool keyboardImage;
 }
 
 /// Native inboxes retain a share until the chat composer accepts its own copies.
@@ -112,8 +115,16 @@ class IncomingShareService {
   void listen({
     required void Function() onChanged,
     required void Function() onFailed,
+    required ValueChanged<String> onShareStarted,
+    required ValueChanged<String> onShareAborted,
   }) {
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'shareStarted') {
+        onShareStarted(call.arguments as String);
+      }
+      if (call.method == 'shareAborted') {
+        onShareAborted(call.arguments as String);
+      }
       if (call.method == 'progress' && !_preparing && !_disposed) {
         progress.value = call.arguments == null
             ? null

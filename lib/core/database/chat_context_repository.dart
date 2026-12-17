@@ -115,6 +115,25 @@ ORDER BY p.timestamp DESC, p.ordinal DESC
     String operationId,
   ) => _db.transaction(() async {
     await _convertContextBoundary(id);
+    // Details and edits must see the same recovered times, even if the
+    // original conversation was deleted since this snapshot was loaded.
+    final cached = _contextOperationCache;
+    if (cached != null && cached.id == id) {
+      final current = await _db
+          .customSelect(
+            'SELECT 1 FROM context_operation_state WHERE conversation_id=? AND revision=?',
+            variables: [
+              Variable<String>(id),
+              Variable<String>(cached.revision),
+            ],
+          )
+          .getSingleOrNull();
+      if (current != null) {
+        return cached.operations
+            .where((op) => op.id == operationId)
+            .firstOrNull;
+      }
+    }
     final row = await _db
         .customSelect(
           r'''SELECT j.value AS payload FROM extension_entity_rows e, json_each(e.payload) j
@@ -127,7 +146,11 @@ WHERE e.kind=? AND e.id=? AND json_extract(j.value,'$.id')=? LIMIT 1''',
         )
         .getSingleOrNull();
     if (row == null) return null;
-    return _decodeContextOperation(row.read<String>('payload'));
+    final operations = await _decodeContextOperations(
+      row.read<String>('payload'),
+      single: true,
+    );
+    return operations.single;
   });
 
   Future<({List<ChatMessage> messages, List<ContextOperation> operations})>
@@ -939,19 +962,72 @@ WHERE e.kind=? AND e.id=? AND json_extract(j.value,'$.id')=? LIMIT 1''',
           .toList(),
     );
   }
+
+  // Resolve old copies once on decode, before the operations enter the cache.
+  // This also covers copied chats whose original revisions live in another chat.
+  Future<List<ContextOperation>> _decodeContextOperations(
+    String payload, {
+    bool single = false,
+  }) async {
+    final (operations, missing) = await _parseContextOperations(
+      payload,
+      single,
+    );
+    if (missing.isEmpty) return operations;
+    final rows = await _db
+        .customSelect(
+          'SELECT id,role,timestamp FROM message_rows WHERE id IN (SELECT value FROM json_each(?))',
+          variables: [Variable<String>(jsonEncode(missing.keys.toList()))],
+        )
+        .get();
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      for (final (role, item) in missing[id]!) {
+        if (role == row.read<String>('role')) {
+          item['timestampMicros'] = row.read<int>('timestamp');
+        }
+      }
+    }
+    return operations;
+  }
 }
 
-Future<ContextOperation> _decodeContextOperation(String payload) => Isolate.run(
-  () => ContextOperation.fromJson(jsonDecode(payload) as Map<String, dynamic>),
-);
+// Collect references into the freshly decoded JSON on the worker. Avoid
+// decoding carried media or fetching any message bodies to recover times.
+typedef _MissingTimes = Map<String, List<(String, Map<String, dynamic>)>>;
 
-Future<List<ContextOperation>> _decodeContextOperations(String payload) =>
-    Isolate.run(
-      () => [
-        for (final value in jsonDecode(payload) as List)
-          ContextOperation.fromJson(Map<String, dynamic>.from(value as Map)),
-      ],
-    );
+Future<(List<ContextOperation>, _MissingTimes)> _parseContextOperations(
+  String payload,
+  bool single,
+) => Isolate.run(() {
+  final decoded = jsonDecode(payload);
+  final operations = [
+    for (final value in single ? [decoded] : decoded as List)
+      ContextOperation.fromJson(value as Map<String, dynamic>),
+  ];
+  final _MissingTimes missing = {};
+  for (final op in operations) {
+    if (op.revoked) continue;
+    if (op.compressionDetails['carried'] case {
+      'formatVersion': 1,
+      'items': final List items,
+    }) {
+      for (final item in items.whereType<Map<String, dynamic>>()) {
+        if (item['sourceMessageId'] case final String id
+            when item['timestampMicros'] == null) {
+          (missing[id] ??= []).add(('user', item));
+        }
+        final reply = item['reply'];
+        if (reply is Map<String, dynamic> && reply['timestampMicros'] == null) {
+          if (reply['messageIds'] case [final String id, ...]) {
+            (missing[id] ??= []).add(('assistant', reply));
+          }
+        }
+      }
+    }
+  }
+  return (operations, missing);
+});
 
 Future<String> _encodeContextOperations(List<ContextOperation> operations) =>
     Isolate.run(() => jsonEncode(operations.map((op) => op.toJson()).toList()));

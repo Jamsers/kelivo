@@ -605,6 +605,11 @@ class EffortSliderLabelPill extends StatelessWidget {
   final Widget? action;
   final TextStyle? titleStyle;
 
+  // A title can recur before its old fade ends. Leave the fade unkeyed so
+  // AnimatedSwitcher assigns a distinct key to each transition.
+  static Widget _fadeTitle(Widget child, Animation<double> animation) =>
+      FadeTransition(opacity: animation, child: child);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -641,6 +646,7 @@ class EffortSliderLabelPill extends StatelessWidget {
             child: Center(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
+                transitionBuilder: _fadeTitle,
                 child: Text(
                   title,
                   key: ValueKey(title),

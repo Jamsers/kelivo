@@ -9,6 +9,32 @@ class TokenUsage {
   int get cacheWriteTokens => _cacheWriteTokens ?? 0;
   int get totalTokens => _totalTokens ?? promptTokens + completionTokens;
 
+  bool get hasOnlyTotal =>
+      promptTokens == 0 && completionTokens == 0 && totalTokens > 0;
+
+  /// A two-request reply can be split exactly using its final request. Older
+  /// messages may not have saved any other request boundaries.
+  List<TokenUsage>? splitPair(TokenUsage? last) {
+    if (last == null || last.hasOnlyTotal || hasOnlyTotal) return null;
+    final first = TokenUsage(
+      promptTokens: promptTokens - last.promptTokens,
+      completionTokens: completionTokens - last.completionTokens,
+      cachedTokens: cachedTokens - last.cachedTokens,
+      cacheWriteTokens: cacheWriteTokens - last.cacheWriteTokens,
+      reasoningTokens: reasoningTokens - last.reasoningTokens,
+    );
+    if (first.promptTokens < 0 ||
+        first.completionTokens < 0 ||
+        first.cachedTokens < 0 ||
+        first.cacheWriteTokens < 0 ||
+        first.totalTokens <= 0 ||
+        last.totalTokens <= 0 ||
+        totalTokens > first.totalTokens + last.totalTokens) {
+      return null;
+    }
+    return [first, last];
+  }
+
   // Null means absent from a partial update; zero is a reported value.
   final int? _promptTokens;
   final int? _completionTokens;
@@ -141,4 +167,11 @@ class TokenUsage {
       totalTokens: read('totalTokens'),
     );
   }
+
+  static List<TokenUsage> decodeList(Object? raw) => raw is List
+      ? [
+          for (final item in raw)
+            if (item is Map<String, dynamic>) TokenUsage.fromJson(item),
+        ]
+      : const [];
 }

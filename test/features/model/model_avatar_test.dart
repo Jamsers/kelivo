@@ -35,7 +35,7 @@ ProviderConfig _config(String id) => ProviderConfig(
   name: id,
   apiKey: '',
   baseUrl: '',
-  models: const ['nemotron', 'alias'],
+  models: const ['nemotron', 'alias', 'neutral'],
   modelOverrides: const {
     'alias': {'apiModelId': 'nemotron', 'name': 'My model'},
   },
@@ -196,8 +196,8 @@ void main() {
           child: const MaterialApp(
             home: Row(
               children: [
-                CurrentModelIcon(providerKey: 'A', modelId: 'nemotron'),
-                CurrentModelIcon(providerKey: 'B', modelId: 'nemotron'),
+                CurrentModelIcon(providerKey: 'A', modelId: 'neutral'),
+                CurrentModelIcon(providerKey: 'B', modelId: 'neutral'),
               ],
             ),
           ),
@@ -205,7 +205,7 @@ void main() {
       );
       expect(find.text('🟢'), findsOneWidget);
       expect(find.text('N'), findsOneWidget);
-      final edit = _editor(sp);
+      final edit = _editor(sp, model: 'neutral');
       addTearDown(edit.dispose);
       edit.setAvatar(const AvatarConfig(type: AvatarType.emoji, value: '🌟'));
       expect(await edit.save(sp), isTrue);

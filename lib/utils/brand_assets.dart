@@ -1,5 +1,9 @@
 import 'model_brand.dart';
 
+// A known family without artwork uses initials. Only an unknown family
+// (no match) should fall through to a publisher or gateway icon.
+typedef _ModelIcon = ({String? asset});
+
 /// Centralized brand icon resolver.
 /// Returns an asset path like `assets/icons/openai.svg` for a given name/model.
 class BrandAssets {
@@ -12,7 +16,9 @@ class BrandAssets {
     if (key.isEmpty) return null;
     // Recompute if previously cached as null so newly added mappings take effect without restart.
     if (_cache.containsKey(key) && _cache[key] != null) return _cache[key];
-    String? result = assetForModel(key) ?? ModelBrand.match(key)?.asset;
+    final icon = _modelIcon(key);
+    if (icon != null) return icon.asset;
+    String? result = ModelBrand.match(key)?.asset;
     if (result == null) {
       for (final e in _mapping) {
         if (e.key.hasMatch(key)) {
@@ -27,22 +33,25 @@ class BrandAssets {
 
   /// Match model families independently from platform and search-service names.
   /// A gateway's namespace must not take precedence over a model's display name.
-  static String? assetForModel(String upstreamId, {String? displayName}) {
+  static String? assetForModel(String upstreamId, {String? displayName}) =>
+      _modelIcon(upstreamId, displayName)?.asset;
+
+  static _ModelIcon? _modelIcon(String upstreamId, [String? displayName]) {
     final family =
-        _modelAsset(upstreamId) ??
-        (displayName == null ? null : _modelAsset(displayName));
+        _familyIcon(upstreamId) ??
+        (displayName == null ? null : _familyIcon(displayName));
     if (family != null) return family;
     final slash = upstreamId.indexOf('/');
     if (slash < 1) return null;
     final publisher = upstreamId.substring(0, slash).trim().toLowerCase();
     // Infer a publisher only from an exact organization name. An arbitrary
     // gateway prefix (or a search service with a similar name) is not a model.
-    if (ModelBrand.isGroupName(publisher)) return _modelAsset(publisher);
+    if (ModelBrand.isGroupName(publisher)) return _familyIcon(publisher);
     final file = _publisherIcons[publisher];
-    return file == null ? null : 'assets/icons/$file';
+    return file == null ? null : (asset: 'assets/icons/$file');
   }
 
-  static String? _modelAsset(String name) {
+  static _ModelIcon? _familyIcon(String name) {
     final key = name.trim().toLowerCase();
     if (key.isEmpty) return null;
     // Catalog searches can expose thousands of ephemeral model names.
@@ -56,9 +65,11 @@ class BrandAssets {
       for (var i = parts.length - 1; i >= (parts.length > 1 ? 1 : 0); i--) {
         final part = parts[i];
         final brand = ModelBrand.match(part);
-        if (brand != null) return brand.asset;
+        if (brand != null) return (asset: brand.asset);
         for (final entry in _mediaModelAssets.entries) {
-          if (entry.key.hasMatch(part)) return 'assets/icons/${entry.value}';
+          if (entry.key.hasMatch(part)) {
+            return (asset: 'assets/icons/${entry.value}');
+          }
         }
       }
       return null;
@@ -77,6 +88,9 @@ class BrandAssets {
     'x-ai': 'xai.svg',
     'moonshotai': 'kimi-color.svg',
     'z-ai': 'zhipu-color.svg',
+    'liquid': 'liquid.svg',
+    'antdigital': 'antgroup-color.svg',
+    'particle-ai': 'particle.svg',
   };
 
   static final _mediaModelAssets = {
@@ -96,7 +110,7 @@ class BrandAssets {
   }
 
   static final Map<String, String?> _cache = {};
-  static final Map<String, String?> _modelCache = {};
+  static final Map<String, _ModelIcon?> _modelCache = {};
 
   // Keep order-specific matching using a list of entries.
   static final List<MapEntry<RegExp, String>> _mapping =
@@ -128,11 +142,11 @@ class BrandAssets {
         MapEntry(RegExp(r'juhenext'), 'juhenext.png'),
         MapEntry(RegExp(r'302'), '302ai-color.svg'),
         MapEntry(RegExp(r'kelivo'), 'kelivo.png'),
-        MapEntry(RegExp(r'tensdaq'), 'tensdaq-color.svg'),
         MapEntry(RegExp(r'marucode|muteki'), 'marucode.png'),
         MapEntry(RegExp(r'sta1n'), 'sta1n.png'),
         MapEntry(RegExp(r'10dian'), '10dian.png'),
         MapEntry(RegExp(r'^sean ai$'), 'sean-ai.png'),
+        MapEntry(RegExp(r'^layso ai$'), 'layso-ai.png'),
         MapEntry(RegExp(r'^x6\.ai$'), 'x6-ai.png'),
         MapEntry(RegExp(r'^mumu api$'), 'mumu-api.png'),
         MapEntry(RegExp(r'^芯云$'), 'xinyun.png'),
@@ -346,11 +360,6 @@ class BrandAssets {
       asset: 'assets/icons/kelivo.png',
     ),
     BrandIconOption(
-      id: 'tensdaq',
-      label: 'Tensdaq',
-      asset: 'assets/icons/tensdaq-color.svg',
-    ),
-    BrandIconOption(
       id: 'marucode',
       label: 'MaruCode',
       asset: 'assets/icons/marucode.png',
@@ -369,6 +378,11 @@ class BrandAssets {
       id: 'sean-ai',
       label: 'Sean AI',
       asset: 'assets/icons/sean-ai.png',
+    ),
+    BrandIconOption(
+      id: 'layso-ai',
+      label: 'LAYSO AI',
+      asset: 'assets/icons/layso-ai.png',
     ),
     BrandIconOption(
       id: 'x6-ai',
@@ -498,6 +512,36 @@ class BrandAssets {
       label: 'Pangu',
       asset: 'assets/icons/huawei-color.svg',
     ),
+    BrandIconOption(
+      id: 'nvidia',
+      label: 'NVIDIA',
+      asset: 'assets/icons/nvidia-color.svg',
+    ),
+    BrandIconOption(
+      id: 'liquid',
+      label: 'LiquidAI',
+      asset: 'assets/icons/liquid.svg',
+    ),
+    BrandIconOption(
+      id: 'recursive',
+      label: 'Recursive',
+      asset: 'assets/icons/recursive.svg',
+    ),
+    BrandIconOption(
+      id: 'antdigital',
+      label: 'Ant Digital',
+      asset: 'assets/icons/antgroup-color.svg',
+    ),
+    BrandIconOption(
+      id: 'particle-ai',
+      label: 'Particle AI',
+      asset: 'assets/icons/particle.svg',
+    ),
+    BrandIconOption(
+      id: 'respan',
+      label: 'Respan',
+      asset: 'assets/icons/respan.svg',
+    ),
   ];
 
   static String? selectableAssetOrNull(String asset) {
@@ -523,6 +567,7 @@ class BrandAssets {
     'xai.svg',
     'kimi-color.svg',
     'openrouter.svg',
+    'layso-ai.png',
     'vercel.svg',
     'ollama.svg',
     'github.svg',
@@ -534,6 +579,9 @@ class BrandAssets {
     'fish-audio.svg',
     'anysearch.svg',
     'parallel.svg',
+    'liquid.svg',
+    'recursive.svg',
+    'particle.svg',
   };
 
   // Build the LobeHub static SVG CDN URL from an icon name (e.g. 'openai').

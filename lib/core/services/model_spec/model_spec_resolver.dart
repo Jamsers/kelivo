@@ -17,6 +17,41 @@ import 'model_list_metadata_cache.dart';
 import 'ollama_model_service.dart';
 import 'vendor_defaults.dart';
 
+/// Responses media support depends on both the upstream model and the
+/// connection. In particular, Codex accepts audio but rejects video_read.
+enum ResponsesMediaSupport {
+  none,
+  audio,
+  audioAndVideo;
+
+  static final _astra = RegExp(r'^gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?$');
+
+  static bool isAstra(String upstreamId) => _astra.hasMatch(upstreamId);
+
+  static ResponsesMediaSupport resolve(
+    ProviderConfig config,
+    String upstreamId,
+  ) {
+    if (config.useResponseApi != true || !isAstra(upstreamId)) {
+      return none;
+    }
+    if (config.oauthProvider == OAuthProvider.chatgpt) return audio;
+    final uri = Uri.tryParse(config.baseUrl);
+    if (!config.isOAuth &&
+        uri != null &&
+        uri.scheme == 'https' &&
+        uri.host == 'api.openai.com' &&
+        uri.port == 443 &&
+        uri.userInfo.isEmpty &&
+        !uri.hasQuery &&
+        !uri.hasFragment &&
+        (uri.path == '/v1' || uri.path == '/v1/')) {
+      return audioAndVideo;
+    }
+    return none;
+  }
+}
+
 enum SpecSource {
   override,
   catalog,
@@ -534,12 +569,21 @@ class ModelSpecResolver {
       cfg.id,
       explicitType: cfg.providerType,
     );
+    if (kind == ProviderKind.openai && cfg.useResponseApi == true) {
+      final support = ResponsesMediaSupport.resolve(cfg, modelId);
+      return [
+        for (final modality in input)
+          if (modality != Modality.audio && modality != Modality.video)
+            modality,
+        if (support != ResponsesMediaSupport.none) Modality.audio,
+        if (support == ResponsesMediaSupport.audioAndVideo) Modality.video,
+      ];
+    }
     final pdfOnly =
         kind == ProviderKind.claude ||
         (kind == ProviderKind.google &&
             cfg.vertexAI == true &&
-            modelId.toLowerCase().startsWith('claude-')) ||
-        (kind == ProviderKind.openai && cfg.useResponseApi == true);
+            modelId.toLowerCase().startsWith('claude-'));
     final officialOpenAi =
         kind == ProviderKind.openai &&
         Uri.tryParse(cfg.baseUrl)?.host.toLowerCase() == 'api.openai.com';
@@ -996,6 +1040,7 @@ class ModelSpecResolver {
       output: model.costOutput,
       cacheRead: model.costCacheRead,
       cacheWrite: model.costCacheWrite,
+      tiers: model.costTiers,
     );
   }
 

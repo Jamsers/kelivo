@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import '../support/business_test_harness.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +154,53 @@ void main() {
     );
     expect(find.byType(EffortSlider), findsOneWidget);
   });
+
+  testWidgets('rapidly revisiting a reasoning level allows a clean dismissal', (
+    tester,
+  ) async {
+    final settings = SettingsProvider(createBusinessTestPreferences());
+    addTearDown(settings.dispose);
+    await settings.loaded;
+    final config = _effortConfig();
+    await settings.setProviderConfig(config.id, config);
+    await _pumpPopover(
+      tester,
+      settings: settings,
+      config: config,
+      modelId: config.models.single,
+      anchorKey: GlobalKey(),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-reasoning-popover')));
+    await tester.pumpAndSettle();
+
+    Offset stop(String level) =>
+        tester.getCenter(find.byKey(ValueKey('reasoning-stop-$level')));
+    final drag = await tester.startGesture(
+      stop('medium'),
+      kind: PointerDeviceKind.mouse,
+    );
+    // Leave Medium twice before its first fade finishes.
+    for (final level in ['low', 'medium', 'high']) {
+      await drag.moveTo(stop(level));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(
+      settings.reasoningChoiceFor(config.id, config.models.single),
+      const ReasoningRequest(ReasoningLevel.high),
+    );
+
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(EffortSlider), findsNothing);
+    expect(
+      find.byKey(const ValueKey('open-reasoning-popover')),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('budget dialect popover shows a custom row and off before auto', (
     tester,

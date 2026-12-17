@@ -87,6 +87,12 @@ class TransportClientException extends http.ClientException {
 
 enum HttpLogMode { standard, media, disabled }
 
+/// For large file transfers. The adapter owns demand for the file stream,
+/// and the logger never consumes or decodes the multipart payload.
+class StreamingMultipartRequest extends http.MultipartRequest {
+  StreamingMultipartRequest(super.method, super.url);
+}
+
 class DioHttpClient extends http.BaseClient {
   DioHttpClient({
     this._proxy,
@@ -206,8 +212,17 @@ class DioHttpClient extends http.BaseClient {
     // A body that cannot be read (a file upload whose file went away) must
     // fail as such, not go out empty and come back as the server's 400.
     final Uint8List bodyBytes;
+    Stream<Uint8List>? upload;
     try {
-      bodyBytes = await request.finalize().toBytes();
+      final body = request.finalize();
+      if (request is StreamingMultipartRequest) {
+        upload = body.map(
+          (chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
+        );
+        bodyBytes = Uint8List(0);
+      } else {
+        bodyBytes = await body.toBytes();
+      }
     } catch (error) {
       if (logged) {
         RequestLogger.logLine(
@@ -226,7 +241,11 @@ class DioHttpClient extends http.BaseClient {
       if (reqHeaders.isNotEmpty) {
         RequestLogger.logLine('[REQ $reqId] headers=${headerText(reqHeaders)}');
       }
-      if (media && bodyBytes.isNotEmpty) {
+      if (upload != null) {
+        RequestLogger.logLine(
+          '[REQ $reqId] body=<${request.contentLength} bytes, streamed>',
+        );
+      } else if (media && bodyBytes.isNotEmpty) {
         final description = MediaHttpLog.requestBody(
           request,
           bodyBytes,
@@ -256,8 +275,9 @@ class DioHttpClient extends http.BaseClient {
 
     try {
       if (_cancelToken.isCancelled) throw _cancelToken.cancelError!;
-      if (bodyBytes.isNotEmpty) {
-        reqHeaders[Headers.contentLengthHeader] = bodyBytes.length.toString();
+      final length = upload == null ? bodyBytes.length : request.contentLength!;
+      if (length > 0) {
+        reqHeaders[Headers.contentLengthHeader] = length.toString();
       }
       final options = Options(
         method: method,
@@ -275,7 +295,8 @@ class DioHttpClient extends http.BaseClient {
       final resp = await _awaitResponseOrCancel(
         _adapter.fetch(
           options,
-          bodyBytes.isEmpty ? null : Stream<Uint8List>.value(bodyBytes),
+          upload ??
+              (bodyBytes.isEmpty ? null : Stream<Uint8List>.value(bodyBytes)),
           _cancelToken.whenCancel,
         ),
         _cancelToken,

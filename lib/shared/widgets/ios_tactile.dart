@@ -156,7 +156,9 @@ class _IosIconButtonState extends State<IosIconButton> {
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
-                child: AnimatedContainer(
+                // Only the fill animates. A button can switch between an
+                // exact glyph target and a minimum hit target in one frame.
+                child: Container(
                   constraints:
                       widget.visualSize == null && widget.minSize != null
                       ? BoxConstraints(
@@ -166,23 +168,25 @@ class _IosIconButtonState extends State<IosIconButton> {
                       : null,
                   width: widget.visualSize,
                   height: widget.visualSize,
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  decoration: BoxDecoration(
-                    color: bgTarget,
-                    shape: widget.shape,
-                    borderRadius: widget.shape == BoxShape.rectangle
-                        ? BorderRadius.circular(widget.borderRadius)
-                        : null,
-                  ),
-                  child: Padding(
-                    padding: widget.padding,
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: child,
+                  child: AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      color: bgTarget,
+                      shape: widget.shape,
+                      borderRadius: widget.shape == BoxShape.rectangle
+                          ? BorderRadius.circular(widget.borderRadius)
+                          : null,
+                    ),
+                    child: Padding(
+                      padding: widget.padding,
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: child,
+                      ),
                     ),
                   ),
                 ),
@@ -243,6 +247,7 @@ class IosCardPress extends StatefulWidget {
     this.baseColor,
     this.pressedBlendStrength,
     this.padding,
+    this.hitTestPadding,
     this.pressedScale,
     this.duration,
     this.haptics = true,
@@ -262,6 +267,9 @@ class IosCardPress extends StatefulWidget {
   // 0..1; how much to blend towards surface tint on press
   final double? pressedBlendStrength;
   final EdgeInsetsGeometry? padding;
+
+  /// Extends the tap target outside the painted card.
+  final EdgeInsetsGeometry? hitTestPadding;
   // Optional subtle scale when pressed (e.g., 0.98). Defaults to 1.0 (no scale).
   final double? pressedScale;
   // Optional custom animation duration for color/scale tween.
@@ -431,6 +439,9 @@ class _IosCardPressState extends State<IosCardPress> {
       );
     }
 
+    if (widget.hitTestPadding case final insets?) {
+      painted = Padding(padding: insets, child: painted);
+    }
     final interactiveContent = MouseRegion(
       cursor: _interactive ? widget.mouseCursor : MouseCursor.defer,
       onEnter: (_) {

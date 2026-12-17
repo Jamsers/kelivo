@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:Kelivo/core/providers/model_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
@@ -453,6 +454,53 @@ void main() {
           'kling-effects',
           'ateve-jev-v1',
         });
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+
+    testWidgets(
+      'free model groups keep separate icons and batch actions on $platform',
+      (tester) async {
+        final settings = await _settings();
+        addTearDown(settings.dispose);
+        const free = 'nvidia/nemotron-3.5-lightning:free';
+        const other = 'meta/custom:free';
+        await _pump(
+          tester,
+          settings,
+          desktop,
+          fetch: (_) async => [
+            for (final id in [free, 'nvidia/nemotron-3.5-super-vl', other])
+              ModelSpec(id: id, displayName: id),
+          ],
+        );
+        final l = AppLocalizations.of(tester.element(_chip('all')))!;
+        await tester.enterText(find.byType(EditableText), 'free');
+        await tester.pumpAndSettle();
+        Finder group(String name) => find.byKey(ValueKey(('group', name)));
+        expect(
+          find.descendant(
+            of: group(l.providerDetailPageOtherModelsGroupTitle),
+            matching: find.byIcon(LucideIcons.boxes),
+          ),
+          findsOneWidget,
+        );
+        final avatar = tester.widget<ConfigurableAvatar>(
+          find.descendant(
+            of: _model(other),
+            matching: find.byType(ConfigurableAvatar),
+          ),
+        );
+        expect(avatar.fallbackAsset, 'assets/icons/meta-color.svg');
+        final before = _ids(settings).toSet();
+        await tester.tap(
+          find.descendant(
+            of: group('NVIDIA'),
+            matching: find.text(l.providerDetailPageAddGroupTooltip),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_ids(settings).toSet(), {...before, free});
       },
       variant: TargetPlatformVariant.only(platform),
     );

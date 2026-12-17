@@ -3686,6 +3686,15 @@ class AppLocalizationsKo extends AppLocalizations {
       '기본적으로 현재 채팅 모델을 사용하거나 선택한 모델로 대화 제목을 요약합니다. 창작 주제 자동 이름 지정에도 사용됩니다.';
 
   @override
+  String get titleModelAutoTiming => '제목 생성 시점';
+
+  @override
+  String get titleModelAfterFirstMessage => '첫 메시지 전송 후';
+
+  @override
+  String get titleModelAfterFirstReply => '첫 답변 완료 후';
+
+  @override
   String get titleModelThinkingTitle => '사고 활성화';
 
   @override
@@ -4338,7 +4347,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get modelSpecFormMaxOutput => '최대 출력';
 
   @override
-  String get modelSpecFormPricingSection => '가격 / 1M';
+  String get modelSpecFormPricingSection => '가격 책정';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      '모델 요청마다 동일한 비용이 부과됩니다. 도구를 사용하는 응답은 여러 번의 요청이 필요할 수 있습니다.';
 
   @override
   String get modelSpecFormPricingInput => '입력';
@@ -4351,6 +4364,29 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get modelSpecFormPricingCacheWrite => '캐시 쓰기';
+
+  @override
+  String get modelSpecFormAddPriceTier => '가격 구간 추가';
+
+  @override
+  String get modelSpecFormRemovePriceTier => '가격 구간 제거';
+
+  @override
+  String get modelSpecFormTierThreshold => '입력 초과 (토큰)';
+
+  @override
+  String get modelSpecFormTierHint =>
+      '각 요청은 초과한 가장 높은 임계값의 가격을 적용받습니다. 입력에는 캐시 읽기와 쓰기가 포함됩니다. 캐시 가격을 비워 두면 해당 구간의 입력 가격으로 추정합니다.';
+
+  @override
+  String get modelSpecFormInvalidPriceTier =>
+      '각 임계값에는 서로 다른 양의 정수를 사용하세요. 기본 가격을 포함한 모든 구간에 음수가 아닌 입력 및 출력 가격을 입력하세요.';
+
+  @override
+  String get tokenUsagePriceTier => '가격 구간';
+
+  @override
+  String get tokenUsageBaseTier => '기본';
 
   @override
   String get modelSpecFormCurrency => '통화';
@@ -4446,6 +4482,119 @@ class AppLocalizationsKo extends AppLocalizations {
   String get providerDetailPageModelsTab => '모델';
 
   @override
+  String get providerDetailWebsite => '웹사이트';
+
+  @override
+  String get providerDetailBuy => '구매';
+
+  @override
+  String get providerDetailEditName => '이름 편집';
+
+  @override
+  String get providerDetailChangeAvatar => '아이콘 변경';
+
+  @override
+  String get providerDetailEnabled => '사용 중';
+
+  @override
+  String get providerDetailDisabled => '사용 안 함';
+
+  @override
+  String get providerDetailBalanceOff => '꺼짐';
+
+  @override
+  String get providerDetailBalanceFailed => '조회 실패';
+
+  @override
+  String get providerDetailConnection => '연결';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint => '/responses로 요청 전송';
+
+  @override
+  String get providerDetailCacheKeyHint => '지원되는 경우 prompt_cache_key 포함';
+
+  @override
+  String get providerDetailVertexHint => '리전, 프로젝트 ID 및 서비스 계정 JSON 사용';
+
+  @override
+  String get providerDetailClaudeCacheHint => 'Claude 요청에 cache_control 포함';
+
+  @override
+  String get providerDetailMultiKeyHint => '로드 밸런싱 전략으로 키 순환';
+
+  @override
+  String get providerDetailMoreHint => '컨텍스트 창, 요청 예산, 프록시, 사용자 지정 요청 및 가격';
+
+  @override
+  String get providerDetailTestHeading => '연결 테스트';
+
+  @override
+  String get providerDetailUntested => '아직 테스트하지 않음';
+
+  @override
+  String get providerDetailTestHint => '최소 요청을 보내 키와 URL 확인';
+
+  @override
+  String get providerDetailAwaiting => '공급자 응답 대기 중';
+
+  @override
+  String get providerDetailTestFailed => '테스트 실패';
+
+  @override
+  String get providerDetailModified => '구성 변경됨';
+
+  @override
+  String get providerDetailRetestHint => '변경 사항은 아직 테스트되지 않았습니다';
+
+  @override
+  String get providerDetailTestModel => '테스트 모델';
+
+  @override
+  String get providerDetailRequestDetails => '요청 세부 정보';
+
+  @override
+  String get providerDetailResponse => '응답';
+
+  @override
+  String get providerDetailSearch => '모델 검색';
+
+  @override
+  String providerDetailMatches(int count) {
+    return '$count개 일치';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return '“$query”이(가) 포함된 모델 ID가 없습니다';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return '$provider에서 사용 가능한 모델을 가져오거나 모델 ID를 직접 입력하세요.';
+  }
+
+  @override
+  String get providerDetailManualAdd => '직접 추가';
+
+  @override
+  String get providerDetailStream => '스트리밍';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return '$model 제거됨';
+  }
+
+  @override
+  String get providerDetailRestored => '복원됨';
+
+  @override
   String get providerDetailPageMore => '더 보기';
 
   @override
@@ -4473,6 +4622,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       '가입이나 API 키 없이 20회 무료 체험으로 바로 채팅을 시작하세요. 공식 웹사이트의 월간 요금제는 크레딧을 따지지 않고 무제한 채팅을 제공합니다. 가입하고 매일 출석하면 무료 크레딧을 받을 수 있습니다. 입몽(入梦), DeepSeek, Gemini, Claude 등 인기 모델을 통해 대화 동반, 창작 글쓰기, 일상 채팅을 즐길 수 있습니다.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Claude, GPT, Gemini, DeepSeek, Grok, Codex 등 다양한 모델을 하나의 API 키로 사용하세요. LAYSO AI는 OpenAI API와 완전히 호환되며 스마트 라우팅으로 Kelivo 및 기타 AI 클라이언트에 연결됩니다. 구독 없이 사용한 만큼만 지불하세요. 일부 모델은 공식 가격의 10% 미만입니다. 가입하면 1🍪를 받습니다. 친구가 초대 링크로 가입하면 두 사람 모두 1🍪를 받고, 친구가 충전할 때마다 커미션을 받습니다.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6372,6 +6525,30 @@ class AppLocalizationsKo extends AppLocalizations {
     });
     return '$_temp0';
   }
+
+  @override
+  String get ttsServicesVolcengineApiKeyLabel => 'Doubao 음성 API 키';
+
+  @override
+  String ttsServicesVolcengineVoice(String voice) {
+    String _temp0 = intl.Intl.selectLogic(voice, {
+      'tuanzi': '투안쯔',
+      'xiaotian': '샤오티안',
+      'yunzhou': '윈저우',
+      'marcus': 'Marcus',
+      'vivi': 'Vivi',
+      'xiaohe': '샤오허',
+      'other': '사용자 지정',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get ttsServicesBaseUrlInvalid =>
+      '사용자 인증 정보나 # 프래그먼트가 없는 HTTP 또는 HTTPS 기본 URL을 입력하세요.';
+
+  @override
+  String get ttsServicesVoiceIdInvalid => '선택한 모델에 유효한 음성 ID를 입력하세요.';
 
   @override
   String get ttsServicesFieldVoiceIdLabel => '음성 ID';
@@ -13989,6 +14166,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get browserCopyLink => '링크 복사';
 
   @override
+  String get browserCopyImageAddress => '이미지 주소 복사';
+
+  @override
   String get browserLinkCopied => '링크를 복사했습니다';
 
   @override
@@ -15115,7 +15295,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get toolPermissionFullAccessDesc =>
-      '이 대화가 매번 묻지 않고 이 기기의 파일에 접근하고, 명령을 실행하며, 활성화된 온라인 도구를 사용할 수 있도록 허용합니다.';
+      '이 대화가 매번 묻지 않고 기기 파일에 접근하고, 명령을 실행하고, 활성화된 온라인 도구를 사용하고, 활성화된 앱 제어를 통해 설정을 변경할 수 있도록 허용합니다.';
 
   @override
   String get compressStaleSnack =>
@@ -15156,7 +15336,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get toolPermissionFullAccessDescMobile =>
-      '이 대화가 매번 묻지 않고 샌드박스와 승인된 폴더 내에서 도구를 자동으로 실행할 수 있도록 허용합니다.';
+      '이 대화가 매번 묻지 않고 샌드박스 및 승인된 폴더의 도구를 사용하고, 활성화된 앱 제어를 통해 설정을 변경할 수 있도록 허용합니다.';
 
   @override
   String get compressTaskAdjustRetry => '옵션 조정 후 재시도';
@@ -18389,6 +18569,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '각 변은 16의 배수여야 하며 최대 3840px, 총 픽셀 수는 최대 8,294,400픽셀입니다. 가로세로 비율은 1:3에서 3:1 사이여야 합니다. 정지 이미지는 최소 655,360픽셀이 필요합니다.';
 
   @override
+  String get creationInvalidImageDimensions =>
+      '너비와 높이에 양의 정수를 입력하세요. 예: 1536×864.';
+
+  @override
   String get creationExtraHighQuality => '매우 높음';
 
   @override
@@ -18463,6 +18647,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get creationMaxPerRequestHelp =>
       '이 수를 초과하면 여러 요청으로 나뉘며 결과는 같은 그룹에 표시됩니다.';
+
+  @override
+  String get creationGeminiCountHelp =>
+      'Gemini는 요청한 수와 다른 수의 이미지를 반환할 수 있습니다. 생성에서 총 개수를 선택하세요. Kelivo는 한 번에 하나의 이미지를 요청하고 결과를 그룹화합니다.';
 
   @override
   String get creationReferenceLimit => '참조 이미지';
@@ -19495,6 +19683,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get appUpdateWhatsNew => '변경 사항 보기';
 
   @override
+  String get appUpdateNotesAction => '새로운 기능';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Kelivo $version의 새로운 기능';
   }
@@ -19593,6 +19784,15 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get tokenUsageConversationCost => '대화 누적 비용';
+
+  @override
+  String get tokenUsagePricedConversationCost => '대화 누적 비용(가격 산정된 항목만)';
+
+  @override
+  String get tokenUsageShowConversationCost => '사용량 세부 정보에 대화 누적 비용 표시';
+
+  @override
   String tokenUsageCacheSavings(String amount) {
     return '캐시 절감 $amount';
   }
@@ -19624,6 +19824,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get tokenUsageRequestsHint => '요청 횟수는 한 번의 답변에 여러 요청이 있을 때만 표시됩니다.';
+
+  @override
+  String get tokenUsageEnglishFooter => '토큰 사용량 줄에 영어 사용';
+
+  @override
+  String get tokenUsageEnglishFooterHint =>
+      '각 답변 아래의 사용량 줄만 변경됩니다. 세부 정보는 여전히 앱 언어를 사용합니다.';
 
   @override
   String get tokenUsageMultiRequest => '여러 요청이 있는 답변';
@@ -19666,7 +19873,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mediaPricingMegapixel => '메가픽셀당';
 
   @override
-  String get mediaPricingTokens => '1M 토큰당';
+  String get mediaPricingTokens => '100만 토큰당';
 
   @override
   String get mediaPricingRefresh => '참조 가격 새로고침';
@@ -19880,4 +20087,373 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get compressionBackgroundAndTools => '배경 및 도구';
+
+  @override
+  String get displaySettingsPageModelSelectorTitle => '모델 선택기';
+
+  @override
+  String get displaySettingsPageModelSelectorTwoLineTitle => '두 줄 모델 행';
+
+  @override
+  String get displaySettingsPageModelSelectorTwoLineSubtitle =>
+      '모델 이름을 위에, 기능 배지를 아래에 표시합니다. 긴 릴레이 모델 ID와 멀티모달 모델에 유용합니다.';
+
+  @override
+  String get displaySettingsPageModelSelectorRightRailTitle => '오른쪽 공급자 인덱스';
+
+  @override
+  String get displaySettingsPageModelSelectorRightRailSubtitle =>
+      '위아래로 밀어 그룹으로 이동합니다. 공급자 아이콘을 길게 누르고 있으면 해당 공급자의 모델 목록이 열립니다.';
+
+  @override
+  String get displaySettingsPageModelSelectorAutoExpandTitle => '탭하여 그룹 펼치기';
+
+  @override
+  String get displaySettingsPageModelSelectorAutoExpandSubtitle =>
+      '오른쪽 색인을 탭하면 해당 그룹이 펼쳐집니다. 슬라이드할 때는 그룹이 접힌 상태로 유지됩니다.';
+
+  @override
+  String modelSelectSheetRailModelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 모델',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get modelSelectSheetRailExpandedBadge => '펼쳐짐';
+
+  @override
+  String get modelSelectSheetRailSemanticsLabel => '공급자 빠른 인덱스';
+
+  @override
+  String get appControlTitle => '앱 제어';
+
+  @override
+  String get appControlSubtitle =>
+      '이 어시스턴트가 Kelivo 설정을 관리하고 앱 기능을 조회할 수 있도록 허용합니다.';
+
+  @override
+  String get appControlEnableAction => '활성화';
+
+  @override
+  String get appControlEnableTitle => '앱 제어 활성화';
+
+  @override
+  String appControlEnableIntro(String name) {
+    return '$name이(가) Kelivo 설정을 보고 변경할 수 있게 됩니다.';
+  }
+
+  @override
+  String get appControlDirectTitle => '직접 실행';
+
+  @override
+  String get appControlDirectBody =>
+      '로그와 설정을 읽고, 공급자를 추가하고, 프롬프트나 월드 북을 편집합니다. 되돌릴 수 있는 변경에는 실행 취소 버튼이 표시됩니다.';
+
+  @override
+  String get appControlAskTitle => '먼저 확인';
+
+  @override
+  String get appControlAskBody =>
+      '삭제, 자격 증명 교체, 엔드포인트 변경, 로컬 MCP 명령, 예약 작업, 더 높은 하위 작업 한도, 일괄 편집은 승인을 요청합니다.';
+
+  @override
+  String get appControlLimitsTitle => '권한 범위 밖';
+
+  @override
+  String get appControlLimitsBody =>
+      '저장된 자격 증명 읽기, 도구 접근 권한 부여, 앱 백업 또는 복원은 사용할 수 없습니다.';
+
+  @override
+  String get appControlWebNotice =>
+      '이 어시스턴트는 웹 콘텐츠도 읽을 수 있습니다. 웹 페이지가 요청하는 변경에 영향을 줄 수 있습니다.';
+
+  @override
+  String get appControlReadGroup => '조회';
+
+  @override
+  String get appControlFillKey => 'API 키 입력';
+
+  @override
+  String get appControlUndoChanged => '이 단계 이후 객체 또는 해당 참조가 변경되었습니다.';
+
+  @override
+  String get appControlUndoUnavailable => '이 단계는 더 이상 여기에서 실행 취소할 수 없습니다.';
+
+  @override
+  String get appControlImpact => '영향';
+
+  @override
+  String appControlEffect(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'credential': '이전 자격 증명은 유지되지 않습니다.',
+      'endpoint': '저장된 자격 증명이 새 엔드포인트로 전송될 수 있습니다.',
+      'localCommand': '연결하면 기기에서 이 프로세스가 시작됩니다.',
+      'schedule': '이 작업은 자리를 비운 동안 실행되어 모델 크레딧을 사용할 수 있습니다.',
+      'bulk': '여러 기존 항목이 수정됩니다.',
+      'delete': '삭제는 되돌릴 수 없습니다.',
+      'overwrite': '기존 파일 내용이 대체됩니다.',
+      'currentConversation': '이 대화에서 해당 공급자를 사용 중입니다.',
+      'selected': '현재 선택이 변경됩니다.',
+      'other': '$kind',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String appControlConversationReferences(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개의 대화가 각자의 어시스턴트 모델로 다시 전환됩니다.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appControlModelReference(String slot) {
+    return '$slot 모델 선택이 지워집니다.';
+  }
+
+  @override
+  String appControlAction(String action, String object, String target) {
+    String _temp0 = intl.Intl.selectLogic(action, {
+      'list': '목록',
+      'show': '보기',
+      'help': '조회',
+      'add': '추가',
+      'set': '수정',
+      'remove': '삭제',
+      'enable': '활성화',
+      'disable': '비활성화',
+      'fetch': '가져오기',
+      'clear': '지우기',
+      'open': '열기',
+      'assign': '할당',
+      'choose': '선택',
+      'import': '가져오기',
+      'export': '내보내기',
+      'other': '보기',
+    });
+    return '$_temp0 $object $target';
+  }
+
+  @override
+  String get appControlFailed => '실행되지 않음';
+
+  @override
+  String appControlKeyState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'set': '설정됨',
+      'other': '설정 안 됨',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get appControlEditConflict =>
+      '편집기가 열려 있는 동안 설정이 변경되었습니다. 현재 값을 확인하려면 다시 열어 주세요.';
+
+  @override
+  String get appControlUndoHistoryFailed =>
+      '변경 사항은 실행 취소되었지만, 채팅에서 업데이트된 단계를 저장하지 못했습니다.';
+
+  @override
+  String get toolApprovalFullAccessScope => '상위 대화와 모든 하위 작업의 대기 중인 요청을 승인합니다.';
+
+  @override
+  String get appControlSubagentLimit =>
+      '이 한도를 높이면 모든 어시스턴트에 영향을 미치며 사용 비용이 증가할 수 있습니다.';
+
+  @override
+  String get subagentDelegation => '위임';
+
+  @override
+  String get subagentEnable => '하위 작업 위임';
+
+  @override
+  String get subagentEnableHelp => '독립적인 작업을 하위 에이전트에게 맡기고 결론을 받아옵니다.';
+
+  @override
+  String get subagentEligible => '하위 에이전트로 사용 가능';
+
+  @override
+  String get subagentRole => '하위 에이전트로서';
+
+  @override
+  String get subagentEligibleHelp => '다른 어시스턴트가 작업을 맡기거나 @로 호출할 수 있도록 허용합니다.';
+
+  @override
+  String get subagentDescriptionHelp => '다른 어시스턴트가 위임 시점을 결정하는 데 도움을 줍니다.';
+
+  @override
+  String get subagentRoster => '사용 가능한 하위 에이전트';
+
+  @override
+  String get subagentGeneral => '범용 하위 에이전트';
+
+  @override
+  String get subagentGeneralHelp => '현재 모델과 도구를 사용합니다';
+
+  @override
+  String get subagentDescription => '설명';
+
+  @override
+  String get subagentDescriptionHint => '이 어시스턴트는 어떤 작업에 적합한가요?';
+
+  @override
+  String get subagentRunSettings => '모든 어시스턴트의 실행 설정';
+
+  @override
+  String subagentGroupWorking(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개의 하위 작업',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subagentGenerate => '지시문에서 생성';
+
+  @override
+  String get subagentConcurrency => '동시 하위 작업';
+
+  @override
+  String get subagentRounds => '하위 작업당 모델 요청 수';
+
+  @override
+  String get subagentModelChoices => '모델 재정의';
+
+  @override
+  String get subagentModelChoicesHelp =>
+      '상위 어시스턴트는 여기서 선택한 모델만 지정할 수 있습니다. 비워 두면 일반 하위 에이전트는 현재 대화 모델을 사용하고 다른 어시스턴트는 각자의 기본 모델을 사용합니다.';
+
+  @override
+  String subagentModelChoicesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 선택됨',
+      zero: '없음',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get modelSelectSheetClearSelection => '지우기';
+
+  @override
+  String get modelSelectSheetSelected => '선택됨';
+
+  @override
+  String get subagentPlanning => '작업 분할 중';
+
+  @override
+  String subagentGroup(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '하위 작업 $count개 위임됨',
+      one: '하위 작업 1개 위임됨',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subagentQueued => '대기 중';
+
+  @override
+  String get subagentRunning => '처리 중';
+
+  @override
+  String get subagentApproval => '승인 대기 중';
+
+  @override
+  String get subagentCompleted => '완료됨';
+
+  @override
+  String get subagentFailed => '실패함';
+
+  @override
+  String subagentFailedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count개 실패',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subagentStopped => '중지됨';
+
+  @override
+  String get subagentInterrupted => '중단됨';
+
+  @override
+  String get subagentLimit => '요청 한도 도달';
+
+  @override
+  String get subagentStop => '하위 작업 중지';
+
+  @override
+  String get subagentContinue => '하위 작업 계속';
+
+  @override
+  String get subagentFollowUp => '추가 질문하기';
+
+  @override
+  String get subagentSteer => '지시 추가';
+
+  @override
+  String get subagentPromote => '별도 대화로 유지';
+
+  @override
+  String subagentBackground(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '백그라운드 하위 작업 $count개',
+      one: '백그라운드 하위 작업 1개',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subagentReport => '하위 에이전트 보고서';
+
+  @override
+  String get subagentReportReady => '하위 에이전트 결과가 준비되었습니다.';
+
+  @override
+  String get subagentNotificationHelp =>
+      '대화를 벗어나 있는 동안 백그라운드 하위 작업이 완료되면 알림을 받습니다.';
+
+  @override
+  String get subagentBrief => '작업 설명';
+
+  @override
+  String get subagentMention => '위임 대상';
+
+  @override
+  String get subagentGone => '이 하위 작업은 더 이상 사용할 수 없습니다.';
+
+  @override
+  String get subagentContinuePrompt => '기존 진행 상황에서 맡은 작업을 계속 수행하고 결론을 반환하세요.';
+
+  @override
+  String get subagentUsagePurpose => '하위 작업';
+
+  @override
+  String subagentQueueAhead(int count) {
+    return '대기 중 · 앞에 $count개';
+  }
+
+  @override
+  String get subagentSend => '지시 보내기';
 }

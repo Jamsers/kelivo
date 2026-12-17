@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/database/usage_ledger_repository.dart';
+import '../../../core/models/token_usage.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/usage/usage_recorder.dart';
+import '../../../core/utils/model_cost.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/sliding_segmented_tabs.dart';
@@ -12,9 +17,14 @@ import '../../../theme/app_semantic_colors.dart';
 import '../models/message_token_usage.dart';
 
 class TokenDetailPopup extends StatefulWidget {
-  const TokenDetailPopup({super.key, required this.data});
+  const TokenDetailPopup({
+    super.key,
+    required this.data,
+    this.history = const [],
+  });
 
   final MessageTokenUsage data;
+  final List<TokenUsage> history;
 
   @override
   State<TokenDetailPopup> createState() => _TokenDetailPopupState();
@@ -33,6 +43,10 @@ class _TokenDetailPopupState extends State<TokenDetailPopup> {
     final defaultScope = context.select<SettingsProvider, bool>(
       (s) => s.showTotalTokens,
     );
+    final conversationId = data.conversationId;
+    final currency = context.select<SettingsProvider, UsageCurrency?>(
+      (s) => s.showConversationCost ? s.usageCurrency : null,
+    );
     final wholeTurn = _selectedScope ?? defaultScope;
     final u = data.forScope(wholeTurn);
     final number = NumberFormat.decimalPattern(l.localeName);
@@ -49,7 +63,7 @@ class _TokenDetailPopupState extends State<TokenDetailPopup> {
         count: u.cachedTokens,
         color: cs.primary,
         percent: u.promptTokens > 0
-            ? tokenPercent(u.cachedTokens, u.promptTokens)
+            ? formatCacheHitRate(u.cachedTokens / u.promptTokens)
             : null,
       ),
       (
@@ -102,8 +116,14 @@ class _TokenDetailPopupState extends State<TokenDetailPopup> {
     ];
     final last = data.last ?? (data.requests == 1 ? data.turn : null);
     final contextTokens = last?.totalTokens ?? 0;
-    final cost = tokenCost(u, model.price);
-    final total = number.format(u.totalTokens);
+    final cost = data.costForScope(
+      wholeTurn,
+      model.price,
+      history: widget.history,
+    );
+    final total = number.format(
+      u.totalTokens + (wholeTurn ? data.subtaskTokens : 0),
+    );
     final totalLabel = l.tokenDetailTotalTokens(total);
     final unit = totalLabel.split(total);
     final divider = Padding(
@@ -248,21 +268,100 @@ class _TokenDetailPopupState extends State<TokenDetailPopup> {
                   divider,
                   _UsageRow(
                     label: l.statsPageCostColumn,
-                    value: cost,
+                    value: cost.amount,
                     heading: true,
                   ),
-                  if (tokenCacheSavings(u, model.price) case final savings?)
+                  if (cost.thresholds.isNotEmpty)
+                    _UsageRow(
+                      label: l.tokenUsagePriceTier,
+                      value: [
+                        for (final threshold
+                            in cost.thresholds.toList()..sort())
+                          threshold == 0
+                              ? l.tokenUsageBaseTier
+                              : '> ${number.format(threshold)}',
+                      ].join(' · '),
+                    ),
+                  if (cost.savings case final savings?)
                     Text(
                       l.tokenUsageCacheSavings(savings),
                       textAlign: TextAlign.end,
                       style: small,
                     ),
                 ],
+                if (conversationId != null &&
+                    currency != null &&
+                    !context.read<ChatService>().isTemporaryConversation(
+                      conversationId,
+                    )) ...[
+                  if (cost == null) divider,
+                  _ConversationCostRow(
+                    key: ValueKey((conversationId, currency)),
+                    conversationId: conversationId,
+                    currency: currency,
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ConversationCostRow extends StatefulWidget {
+  const _ConversationCostRow({
+    required super.key,
+    required this.conversationId,
+    required this.currency,
+  });
+
+  final String conversationId;
+  final UsageCurrency currency;
+
+  @override
+  State<_ConversationCostRow> createState() => _ConversationCostRowState();
+}
+
+class _ConversationCostRowState extends State<_ConversationCostRow> {
+  late final _cost = _loadCost();
+
+  Future<ConversationUsageCost> _loadCost() async {
+    final chat = context.read<ChatService>();
+    final settings = context.read<SettingsProvider>();
+    final id = widget.conversationId;
+    final currency = widget.currency;
+    // A reply can finish just before its batch is written to the ledger.
+    final recorder = UsageRecorder.instance;
+    if (recorder.isAttached) await recorder.flush();
+    final ledger = await chat.usageLedger();
+    await ledger.priceBackfillOnce(settings.usagePriceFor);
+    return ledger.conversationCost(id, currency);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return FutureBuilder<ConversationUsageCost>(
+      future: _cost,
+      builder: (context, snapshot) {
+        final result = snapshot.data;
+        final micros = result?.micros;
+        return _UsageRow(
+          label: micros != null && result!.partial
+              ? l.tokenUsagePricedConversationCost
+              : l.tokenUsageConversationCost,
+          value: micros == null
+              ? '—'
+              : formatModelCost(
+                  ModelCost(
+                    amount: micros / 1000000,
+                    currency: widget.currency.display,
+                  ),
+                ),
+        );
+      },
     );
   }
 }

@@ -7,7 +7,9 @@ import 'package:Kelivo/core/database/business_preferences.dart';
 import 'package:Kelivo/core/database/business_repository.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
 import 'package:Kelivo/core/models/assistant.dart';
+import 'package:Kelivo/core/models/carried_original.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
+import 'package:Kelivo/core/models/context_operation.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
@@ -1053,6 +1055,115 @@ void main() {
       );
     }
   }
+
+  test(
+    'replay keeps frozen tags and media and only restores reliable times on edits',
+    () async {
+      final conversation = await seedConversation('copied');
+      final anchor = ChatMessage(
+        id: 'anchor',
+        role: 'user',
+        conversationId: conversation.id,
+        content: 'summary',
+      );
+      final sent = DateTime(2026, 9, 2, 14, 30, 5);
+      final frozen = 'before\n\n${MemoryPrompts.formatCurrentTimeTag(sent)}';
+      const image = {
+        'type': 'input_image',
+        'image_url': 'https://example.test/photo',
+      };
+      CarriedOriginal copy(String id, String text, {String? edit}) =>
+          CarriedOriginal(
+            sourceMessageId: id,
+            sourceGroupId: id,
+            sourceVersion: 0,
+            contentHash: '',
+            text: text,
+            editedText: edit,
+            wire: {
+              'role': 'user',
+              'content': [
+                {'type': 'input_text', 'text': text},
+                image,
+              ],
+            },
+          );
+      final op = ContextOperation.forCopiedSummary(anchor, keepUserMessages: 0)
+          .withCarried(
+            CarriedOriginals(
+              origin: 'auto',
+              setting: const CarrySetting(),
+              items: [
+                copy('one', frozen),
+                copy('two', frozen, edit: 'edited'),
+                copy(
+                  'three',
+                  'quoted\n\n<current_time>Tue 2026-02-31 12:00:00</current_time>',
+                  edit: 'unknown',
+                ),
+                copy('four', 'untagged').copyWith(timestamp: sent),
+                copy('append', frozen, edit: '$frozen\nmore'),
+                // A weekday tag recorded in another timezone has no offset.
+                copy(
+                  'travel',
+                  frozen,
+                  edit: '$frozen\ntravel',
+                ).copyWith(timestamp: sent.subtract(const Duration(hours: 8))),
+                copy(
+                  'five',
+                  frozen,
+                  edit: 'edited\n\n${MemoryPrompts.formatCurrentTimeTag(sent)}',
+                ),
+                copy(
+                  'six',
+                  'before\n\n<current_time>2026-09-02T14:30:05+08:00</current_time>',
+                  edit: 'iso',
+                ),
+              ],
+            ),
+          );
+      final history = ContextHistory.resolve([anchor], [op]);
+      final service = buildService();
+      final api = service.buildApiMessages(
+        messages: history,
+        versionSelections: {},
+        currentConversation: conversation,
+      );
+      await service.processUserMessagesForApi(
+        api,
+        settings,
+        assistant.copyWith(
+          appendCurrentTimeToUserMessage: true,
+          useIso8601TimeFormat: true,
+          messageTemplate: 'do not apply {{ message }}',
+        ),
+        conversation: conversation,
+        sourceMessages: history,
+        previewOnly: true,
+      );
+      expect(history[1].timestamp, sent);
+      expect(history[2].timestamp, unknownCarriedTimestamp);
+      final recovered = DateTime.parse('2026-09-02T06:30:05Z');
+      expect(history[7].timestamp.isAtSameMomentAs(recovered), isTrue);
+      final expected = [
+        frozen,
+        'edited\n\n${MemoryPrompts.formatCurrentTimeTag(sent, useIso8601: true)}',
+        'unknown',
+        'untagged',
+        '$frozen\nmore',
+        '$frozen\ntravel',
+        'edited\n\n${MemoryPrompts.formatCurrentTimeTag(sent)}',
+        'iso\n\n${MemoryPrompts.formatCurrentTimeTag(recovered, useIso8601: true)}',
+      ];
+      expect(api.take(expected.length).map((m) => m['content']), expected);
+      for (final (i, message) in api.take(expected.length).indexed) {
+        expect(carriedWireText(message[carriedWireKey]), expected[i]);
+        expect(message[carriedWireKey]['content'].last, image);
+      }
+      expect(history[1].content, 'edited');
+      expect(api.last['content'], 'summary');
+    },
+  );
 
   group('§18.4 item 29 — promptContent immutability', () {
     for (final iso8601 in [false, true]) {

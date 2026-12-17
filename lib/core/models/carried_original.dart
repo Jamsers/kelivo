@@ -1,10 +1,24 @@
 import 'dart:convert';
 
+import '../services/memory/memory_prompts.dart';
+
 enum CarryMode { unset, off, count, all }
+
+// Only synthetic history needs a placeholder for ChatMessage's non-null
+// timestamp. Never format it as a send time or persist it on a carried copy.
+final unknownCarriedTimestamp = DateTime.utc(0);
+
+DateTime? _readTimestamp(Map json) {
+  final micros = json['timestampMicros'];
+  const limit = 100000000 * Duration.microsecondsPerDay;
+  if (micros is! int || micros < -limit || micros > limit) return null;
+  return DateTime.fromMicrosecondsSinceEpoch(micros);
+}
 
 const carriedWireKey = '_kelivo_carried_wire';
 const carriedArtifactKind = 'carried_wire';
 const carriedModelInputKey = 'carried_model_input';
+const carriedFrozenInputKey = 'carried_frozen_input';
 const carriedTextOnlyArtifactKind = 'carried_text_only';
 const carriedImageHandlesKey = '_kelivo_carried_image_handles';
 const carriedTextOnlyKey = '_kelivo_carried_text_only';
@@ -40,30 +54,41 @@ class CarrySetting {
 class CarriedReply {
   const CarriedReply({
     required this.messageIds,
+    this.timestamp,
     required this.text,
     this.editedText,
     required this.estimatedTokens,
   });
   final List<String> messageIds;
+
+  /// The start of the reply, even when several assistant turns are combined.
+  final DateTime? timestamp;
   final String text;
   final String? editedText;
   final int estimatedTokens;
   String get effectiveText => editedText ?? text;
-  CarriedReply copyWith({List<String>? messageIds, String? editedText}) =>
-      CarriedReply(
-        messageIds: messageIds ?? this.messageIds,
-        text: text,
-        editedText: editedText ?? this.editedText,
-        estimatedTokens: estimatedTokens,
-      );
+  CarriedReply copyWith({
+    List<String>? messageIds,
+    String? editedText,
+    DateTime? timestamp,
+    int? estimatedTokens,
+  }) => CarriedReply(
+    messageIds: messageIds ?? this.messageIds,
+    timestamp: timestamp ?? this.timestamp,
+    text: text,
+    editedText: editedText ?? this.editedText,
+    estimatedTokens: estimatedTokens ?? this.estimatedTokens,
+  );
   Map<String, dynamic> toJson() => {
     'messageIds': messageIds,
+    if (timestamp != null) 'timestampMicros': timestamp!.microsecondsSinceEpoch,
     'text': text,
     'editedText': editedText,
     'estimatedTokens': estimatedTokens,
   };
   factory CarriedReply.fromJson(Map json) => CarriedReply(
     messageIds: List<String>.from(json['messageIds'] as List),
+    timestamp: _readTimestamp(json),
     text: json['text'] as String,
     editedText: json['editedText'] as String?,
     estimatedTokens: json['estimatedTokens'] as int,
@@ -73,6 +98,7 @@ class CarriedReply {
 class CarriedOriginal {
   const CarriedOriginal({
     required this.sourceMessageId,
+    this.timestamp,
     required this.sourceGroupId,
     required this.sourceVersion,
     required this.contentHash,
@@ -90,6 +116,7 @@ class CarriedOriginal {
     this.inheritedEdit = false,
   });
   final String sourceMessageId;
+  final DateTime? timestamp;
   final String sourceGroupId;
   final int sourceVersion;
   final String contentHash;
@@ -108,6 +135,17 @@ class CarriedOriginal {
   String get effectiveText => editedText ?? text;
   bool get isEdited => editedText != null || inheritedEdit;
 
+  /// Read the original frozen input before applying any edits. Plain explicit
+  /// copies may contain user-authored time examples and have no frozen prompt.
+  DateTime? resolveTimestamp(DateTime? source) {
+    if (timestamp != null || source != null) return timestamp ?? source;
+    if (wire == null && fromOperationId == null) return null;
+    return MemoryPrompts.trailingTime(text) ??
+        (wire == null
+            ? null
+            : MemoryPrompts.trailingTime(carriedWireText(wire!)));
+  }
+
   Map<String, dynamic> get wireItem {
     if (wire == null) {
       return textWire('user', effectiveText, images: imageHandles);
@@ -118,6 +156,7 @@ class CarriedOriginal {
 
   CarriedOriginal copyWith({
     String? sourceMessageId,
+    DateTime? timestamp,
     String? sourceGroupId,
     String? contentHash,
     String? text,
@@ -137,6 +176,7 @@ class CarriedOriginal {
     bool? inheritedEdit,
   }) => CarriedOriginal(
     sourceMessageId: sourceMessageId ?? this.sourceMessageId,
+    timestamp: timestamp ?? this.timestamp,
     sourceGroupId: sourceGroupId ?? this.sourceGroupId,
     sourceVersion: sourceVersion,
     contentHash: contentHash ?? this.contentHash,
@@ -164,6 +204,7 @@ class CarriedOriginal {
   );
   Map<String, dynamic> toJson() => {
     'sourceMessageId': sourceMessageId,
+    if (timestamp != null) 'timestampMicros': timestamp!.microsecondsSinceEpoch,
     'sourceGroupId': sourceGroupId,
     'sourceVersion': sourceVersion,
     'contentHash': contentHash,
@@ -183,6 +224,7 @@ class CarriedOriginal {
   };
   factory CarriedOriginal.fromJson(Map json) => CarriedOriginal(
     sourceMessageId: json['sourceMessageId'] as String,
+    timestamp: _readTimestamp(json),
     sourceGroupId: json['sourceGroupId'] as String,
     sourceVersion: json['sourceVersion'] as int,
     contentHash: json['contentHash'] as String,
@@ -275,6 +317,27 @@ String carriedWireText(Map wire) {
             .map((p) => p['text'])
             .join('\n')
       : '';
+}
+
+/// Retain provider fields, part boundaries and media without copying media data.
+Map<String, dynamic> appendCarriedWireSuffix(
+  Map<String, dynamic> wire,
+  String suffix,
+) {
+  final content = wire['content'];
+  if (content is String) return {...wire, 'content': '$content$suffix'};
+  if (content is! List) return wire;
+  final parts = List.of(content);
+  final index = parts.lastIndexWhere(
+    (p) => p is Map && p['type'] == 'input_text' && p['text'] is String,
+  );
+  if (index < 0) {
+    parts.add({'type': 'input_text', 'text': suffix});
+  } else {
+    final part = parts[index] as Map;
+    parts[index] = {...part, 'text': "${part['text']}$suffix"};
+  }
+  return {...wire, 'content': parts};
 }
 
 /// Explicit carry replays text and images only. Native file and audio bytes

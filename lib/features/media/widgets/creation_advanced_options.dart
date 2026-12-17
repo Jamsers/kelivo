@@ -124,7 +124,9 @@ class CreationAdvancedOptions extends StatelessWidget {
                 if (options['customSize'] != null &&
                     state.customImageSizeFor(topicId) == null)
                   Text(
-                    l10n.creationInvalidImageSize,
+                    caps.flexibleImageSize
+                        ? l10n.creationInvalidImageDimensions
+                        : l10n.creationInvalidImageSize,
                     style: TextStyle(fontSize: 12, color: colors.error),
                   ),
               ],

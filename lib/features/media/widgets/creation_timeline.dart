@@ -645,6 +645,7 @@ class _BatchGroupState extends State<_BatchGroup> {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final media = context.read<MediaCreationController>();
+    final modelName = media.batchModelName(batch);
     final p = _parameters(batch);
     final frameLabel =
         _refs.any((ref) => ref.role == MediaReferenceRole.lastFrame)
@@ -678,7 +679,7 @@ class _BatchGroupState extends State<_BatchGroup> {
                           if (!_expanded) widget.onPromptCollapsed();
                         },
                         child: Text(
-                          batch.prompt.isEmpty ? batch.modelId : batch.prompt,
+                          batch.prompt.isEmpty ? modelName : batch.prompt,
                           maxLines: _expanded ? null : 2,
                           overflow: _expanded ? null : TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 14.5, height: 1.55),
@@ -700,7 +701,7 @@ class _BatchGroupState extends State<_BatchGroup> {
                             ),
                           ),
                           _Tag(
-                            batch.modelId,
+                            modelName,
                             leading: CurrentModelIcon(
                               providerKey: batch.providerId,
                               modelId: batch.modelId,

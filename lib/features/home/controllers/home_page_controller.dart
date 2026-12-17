@@ -774,6 +774,7 @@ class HomePageController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    if (_composerDisposed) return;
     if (_chatControllerReady) {
       _chatController.invalidateCache();
     }
@@ -836,12 +837,15 @@ class HomePageController extends ChangeNotifier {
     _chatService = _context.read<ChatService>();
     _chatController = ChatController(chatService: _chatService);
     _chatControllerReady = true;
+    final settings = _context.read<SettingsProvider>();
     _streamController = stream_ctrl.StreamController(
       onStateChanged: () => notifyListeners(),
-      getSettingsProvider: () => _context.read<SettingsProvider>(),
+      getSettingsProvider: () => settings,
       getCurrentConversationId: () => currentConversation?.id,
       onStreamTick: _handleStreamTick,
-      onMessagePresented: (id) => onFindTextChanged?.call(id),
+      onMessagePresented: (id) {
+        if (!_composerDisposed) onFindTextChanged?.call(id);
+      },
     );
   }
 
@@ -851,6 +855,7 @@ class HomePageController extends ChangeNotifier {
   final Stopwatch _generateHapticClock = Stopwatch();
 
   void _handleStreamTick() {
+    if (_composerDisposed) return;
     _scrollCtrl.autoScrollToBottomIfNeeded();
     if (!_context.read<SettingsProvider>().hapticsOnGenerate) return;
     if (_generateHapticClock.isRunning &&
@@ -1222,7 +1227,10 @@ class HomePageController extends ChangeNotifier {
   }
 
   String? _visibleBackgroundConversation() =>
-      _context.mounted && _homeRouteVisible && !_safeLaunchMenuOpen
+      _context.mounted &&
+          _homeRouteVisible &&
+          _homePresentationVisible &&
+          !_safeLaunchMenuOpen
       ? currentConversation?.id
       : null;
 
@@ -4075,6 +4083,15 @@ class HomePageController extends ChangeNotifier {
         postSwitchDelay: _postSwitchScrollDelay,
       );
 
+  /// Keep the window stable while a source link or returning bookmark is
+  /// aligning its row, even when that row is right at a pagination boundary.
+  bool canPageOnScroll() {
+    final scroll = _scrollController;
+    return !_messageJumpInProgress &&
+        !(scroll is scroll_ctrl.ChatAutoFollowScrollController &&
+            scroll.isRestoringReadingPosition);
+  }
+
   Future<bool> loadMoreBefore() {
     _warmupSerial++;
     return _viewModel.loadMoreBefore();
@@ -4645,8 +4662,17 @@ class HomePageController extends ChangeNotifier {
       _notificationTapSub?.cancel();
     } catch (_) {}
     _viewModel.dispose();
-    _chatController.dispose();
-    _streamController.dispose();
+    void disposeGenerationControllers() {
+      _chatController.dispose();
+      _streamController.dispose();
+    }
+
+    final shutdown = _viewModel.pendingGenerationShutdown;
+    if (shutdown == null) {
+      disposeGenerationControllers();
+    } else {
+      unawaited(shutdown.whenComplete(disposeGenerationControllers));
+    }
     super.dispose();
   }
 }

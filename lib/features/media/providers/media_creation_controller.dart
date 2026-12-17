@@ -18,7 +18,9 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/chat_api_helpers.dart'
     show apiModelId, customBody;
+import '../../../core/services/custom_request_merger.dart';
 import '../../../core/services/media/adapters/fal_media.dart';
+import '../../../core/services/media/adapters/gemini_images.dart';
 import '../../../core/services/media/adapters/openai_images.dart';
 import '../../../core/services/media/fal_model_discovery.dart';
 import '../../../core/services/media/media_adapter_resolver.dart';
@@ -452,9 +454,15 @@ class MediaCreationController extends ChangeNotifier {
 
   String ratioFor(String? topicId) {
     final ratios = ratiosFor(topicId);
-    return ratios.contains(_currentOptions.ratio)
-        ? _currentOptions.ratio
-        : ratios.firstOrNull ?? 'auto';
+    final ratio = _currentOptions.ratio;
+    if (ratios.contains(ratio)) return ratio;
+    // Exact pixels determine the shape even if Auto is hidden in the editor.
+    if (ratio == 'auto' &&
+        parameters['size'] == 'custom' &&
+        model?.capabilities.sizes.contains('custom') == true) {
+      return 'auto';
+    }
+    return ratios.firstOrNull ?? 'auto';
   }
 
   List<String> imageSizesFor(MediaModelChoice choice, String ratio) {
@@ -488,13 +496,41 @@ class MediaCreationController extends ChangeNotifier {
     required Map<String, dynamic>? extra,
   }) {
     final caps = choice.capabilities;
-    // These two scalar fields follow the same precedence as the outgoing request.
+    // Match the precedence of the outgoing request, including nested Gemini overrides.
+    final body = customBody(choice.provider, choice.spec.id);
+    final overrides = MediaAdapterResolver.overrides(
+      choice.provider,
+      choice.spec.id,
+    );
     final settings = {
       if (caps.supportsTransparent) 'background': draft['background'],
-      ...customBody(choice.provider, choice.spec.id),
-      ...MediaAdapterResolver.overrides(choice.provider, choice.spec.id).extra,
+      ...body,
+      ...overrides.extra,
       ...?extra,
     };
+    if (caps.formats.isNotEmpty &&
+        settings.containsKey('generationConfig') &&
+        const MediaAdapterResolver().resolve(
+              choice.provider,
+              MediaMode.image,
+              modelId: choice.spec.id,
+            )
+            is GeminiImagesAdapter) {
+      final merged = <String, dynamic>{
+        if (caps.supportsTransparent)
+          'generationConfig': {
+            'imageConfig': {'background': draft['background']},
+          },
+      };
+      CustomRequestMerger.applyBody(merged, body);
+      CustomRequestMerger.applyBody(
+        merged,
+        overrides.requestExtra(extra ?? const {}),
+      );
+      settings['background'] = GeminiImagesAdapter.imageBackground(
+        merged['generationConfig'],
+      );
+    }
     final choices = caps.formatsFor(
       editing: caps.usesReferenceImages && hasReferences,
       transparent: settings['background'] == 'transparent',
@@ -511,11 +547,14 @@ class MediaCreationController extends ChangeNotifier {
     );
   }
 
-  String? customImageSizeFor(String? topicId) =>
-      OpenAiImagesAdapter.customDimensions(
-        parameters['customSize'],
-        gif: _formatsFor(topicId).output == 'gif',
-      );
+  String? customImageSizeFor(String? topicId) {
+    final flexible = model?.capabilities.flexibleImageSize == true;
+    return OpenAiImagesAdapter.customDimensions(
+      parameters['customSize'],
+      flexible: flexible,
+      gif: !flexible && _formatsFor(topicId).output == 'gif',
+    );
+  }
 
   bool canFetchFalSettings(MediaModelChoice choice) =>
       choice.provider.usesOfficialFalQueue &&
@@ -657,8 +696,16 @@ class MediaCreationController extends ChangeNotifier {
   void selectDuration(int value) => _updateOptions(duration: value);
   void selectResolution(String value) => _updateOptions(resolution: value);
 
-  Map<String, dynamic> get parameters =>
-      _currentOptions.parameters[model?.key] ?? const {};
+  Map<String, dynamic> get parameters {
+    final saved = _currentOptions;
+    final draft = saved.parameters[model?.key] ?? const <String, dynamic>{};
+    // Startup and automatic model switches can bypass selectModel. Keep the
+    // typed dimensions, but don't apply them over a newer explicit ratio.
+    if (saved.ratio != 'auto' && draft['size'] == 'custom') {
+      return {...draft}..remove('size');
+    }
+    return draft;
+  }
 
   void setParameter(String field, Object? value) {
     final selected = model;
@@ -1097,6 +1144,7 @@ class MediaCreationController extends ChangeNotifier {
     final customSize = sizes.contains('custom') && !sizes.contains(size)
         ? OpenAiImagesAdapter.customDimensions(
             size,
+            flexible: caps.flexibleImageSize,
             gif: formats.output == 'gif',
           )
         : null;
@@ -1489,6 +1537,10 @@ class MediaCreationController extends ChangeNotifier {
   }
 
   GenerationBatchRow? batch(String id) => _batchesById[id];
+
+  String batchModelName(GenerationBatchRow batch) => ModelSpecResolver.instance
+      .spec(settings.getProviderConfig(batch.providerId), batch.modelId)
+      .displayName;
 
   void _settingsChanged() {
     _choices.clear();

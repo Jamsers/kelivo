@@ -1,10 +1,12 @@
 import '../widgets/settings_search_target.dart';
 import '../widgets/text_attachment_limit_row.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show DeviceGestureSettings, kTouchSlop;
 import 'mobile_background_settings_page.dart';
 import 'sidebar_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import '../../../icons/lucide_adapter.dart';
 import 'package:syncfusion_flutter_sliders/sliders.dart';
@@ -20,6 +22,7 @@ import '../../../theme/palettes.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/app_language.dart';
 import '../../../shared/widgets/ios_switch.dart';
+import '../../../shared/widgets/ios_tactile.dart';
 import '../../../shared/widgets/option_sheet.dart';
 import '../../../shared/widgets/tip_icon.dart';
 import '../../../core/services/haptics.dart';
@@ -199,6 +202,17 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
                 ),
                 _iosDivider(context),
               ],
+              _iosNavRow(
+                context,
+                icon: Lucide.SlidersHorizontal,
+                label: l10n.displaySettingsPageModelSelectorTitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const ModelSelectorSettingsPage(),
+                  ),
+                ),
+              ),
+              _iosDivider(context),
               _iosNavRow(
                 context,
                 icon: Lucide.Type,
@@ -463,134 +477,215 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
   }
 
   Future<void> _showChatFontSizeSheet(BuildContext context) async {
-    final l10n = AppLocalizations.of(context)!;
-    await showModalBottomSheet(
+    // SfSlider checks only horizontal displacement. At the fine drag threshold,
+    // a little sideways drift while swiping the sheet can reach it first.
+    const dragSlop = 2.0;
+    final scrollSlop =
+        MediaQuery.gestureSettingsOf(context).touchSlop ?? kTouchSlop;
+    Offset? dragStart;
+    bool verticalDrag = false;
+    void endDrag(PointerEvent _) {
+      dragStart = null;
+      verticalDrag = false;
+    }
+
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: context.overlaySurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      isScrollControlled: false,
-      builder: (ctx) {
+      builder: (context) {
+        final l10n = AppLocalizations.of(context)!;
+        final theme = Theme.of(context);
+        final cs = theme.colorScheme;
+        final isDark = theme.brightness == Brightness.dark;
+        final settings = context.watch<SettingsProvider>();
+        final percent = (settings.chatFontScale * 100).round();
+        final title = l10n.displaySettingsPageChatFontSizeTitle;
+
+        void setPercent(int value) => settings.setChatFontScale(value / 100);
+        String formatPercent(dynamic value) => '${(value as num).round()}%';
+
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
+            reverse: true,
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-            child: Builder(
-              builder: (context) {
-                final theme = Theme.of(context);
-                final cs = theme.colorScheme;
-                final isDark = theme.brightness == Brightness.dark;
-                final scale = context.watch<SettingsProvider>().chatFontScale;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Keep the controls anchored when the preview wraps.
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surfaceFill,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    l10n.displaySettingsPageChatFontSampleText,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16 * settings.chatFontScale),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          '50%',
-                          style: TextStyle(
-                            color: cs.onSurface.withValues(alpha: 0.7),
-                            fontSize: 12,
-                          ),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: AppFontWeights.semibold,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SfSliderTheme(
-                            data: SfSliderThemeData(
-                              activeTrackHeight: 8,
-                              inactiveTrackHeight: 8,
-                              overlayRadius: 14,
-                              activeTrackColor: cs.primary,
-                              inactiveTrackColor: cs.onSurface.withValues(
-                                alpha: isDark ? 0.25 : 0.20,
-                              ),
-                              tooltipBackgroundColor: cs.primary,
-                              tooltipTextStyle: TextStyle(
-                                color: cs.onPrimary,
-                                fontWeight: AppFontWeights.semibold,
-                              ),
-                              activeTickColor: cs.onSurface.withValues(
-                                alpha: isDark ? 0.45 : 0.35,
-                              ),
-                              inactiveTickColor: cs.onSurface.withValues(
-                                alpha: isDark ? 0.30 : 0.25,
-                              ),
-                              activeMinorTickColor: cs.onSurface.withValues(
-                                alpha: isDark ? 0.34 : 0.28,
-                              ),
-                              inactiveMinorTickColor: cs.onSurface.withValues(
-                                alpha: isDark ? 0.24 : 0.20,
-                              ),
-                            ),
-                            child: SfSlider(
-                              value: scale,
-                              min: 0.5,
-                              max: 1.50001,
-                              stepSize: 0.05,
-                              showTicks: true,
-                              showLabels: true,
-                              interval: 0.1,
-                              minorTicksPerInterval: 1,
-                              enableTooltip: true,
-                              shouldAlwaysShowTooltip: false,
-                              tooltipShape: const SfPaddleTooltipShape(),
-                              labelFormatterCallback: (value, text) =>
-                                  (value as double).toStringAsFixed(1),
-                              thumbIcon: Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: cs.primary,
-                                  shape: BoxShape.circle,
-                                  boxShadow: isDark
-                                      ? []
-                                      : [
-                                          BoxShadow(
-                                            color: cs.shadow.withValues(
-                                              alpha: 0.08,
-                                            ),
-                                            blurRadius: 8,
-                                            offset: Offset(0, 2),
-                                          ),
-                                        ],
-                                ),
-                              ),
-                              onChanged: (v) => context
-                                  .read<SettingsProvider>()
-                                  .setChatFontScale(
-                                    (v as double).clamp(0.5, 1.5),
-                                  ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${(scale * 100).round()}%',
-                          style: TextStyle(color: cs.onSurface, fontSize: 12),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
+                    const SizedBox(width: 12),
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         color: context.appColors.surfaceFill,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        l10n.displaySettingsPageChatFontSampleText,
-                        style: TextStyle(
-                          fontSize:
-                              16 *
-                              context.watch<SettingsProvider>().chatFontScale,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IosIconButton(
+                            icon: LucideIcons.minus,
+                            size: 18,
+                            minSize: 44,
+                            enabled: percent > 50,
+                            tooltip: l10n.genuiDecrease(title),
+                            onTap: () => setPercent(percent - 1),
+                          ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 56),
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: AppFontWeights.medium,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                              // Reserve the width of three digits at the user's
+                              // text scale so crossing 100% never moves a button.
+                              child: IndexedStack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Text('$percent%'),
+                                  const Text('100%'),
+                                ],
+                              ),
+                            ),
+                          ),
+                          IosIconButton(
+                            icon: LucideIcons.plus,
+                            size: 18,
+                            minSize: 44,
+                            enabled: percent < 150,
+                            tooltip: l10n.genuiIncrease(title),
+                            onTap: () => setPercent(percent + 1),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                );
-              },
+                ),
+                const SizedBox(height: 8),
+                // A 1% step spans about 3 logical pixels on a phone. The
+                // default drag threshold can skip several steps on first move.
+                Listener(
+                  onPointerDown: (event) => dragStart = event.position,
+                  onPointerMove: (event) {
+                    final start = dragStart;
+                    if (start == null) return;
+                    final delta = event.position - start;
+                    final dx = delta.dx.abs();
+                    final dy = delta.dy.abs();
+                    // Leave taps alone until either drag threshold is crossed.
+                    if (dx <= dragSlop && dy <= scrollSlop) return;
+                    verticalDrag = dy > dx;
+                    // A vertical wobble can still turn into a horizontal drag.
+                    if (!verticalDrag || dy > scrollSlop) dragStart = null;
+                  },
+                  onPointerUp: endDrag,
+                  onPointerCancel: endDrag,
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      gestureSettings: const DeviceGestureSettings(
+                        touchSlop: dragSlop,
+                      ),
+                    ),
+                    child: SfSliderTheme(
+                      data: SfSliderThemeData(
+                        activeTrackHeight: 8,
+                        inactiveTrackHeight: 8,
+                        overlayRadius: 14,
+                        activeTrackColor: cs.primary,
+                        inactiveTrackColor: cs.onSurface.withValues(
+                          alpha: isDark ? 0.25 : 0.20,
+                        ),
+                        tooltipBackgroundColor: cs.primary,
+                        tooltipTextStyle: TextStyle(
+                          color: cs.onPrimary,
+                          fontWeight: AppFontWeights.semibold,
+                        ),
+                        activeTickColor: cs.onSurface.withValues(
+                          alpha: isDark ? 0.45 : 0.35,
+                        ),
+                        inactiveTickColor: cs.onSurface.withValues(
+                          alpha: isDark ? 0.30 : 0.25,
+                        ),
+                        activeMinorTickColor: cs.onSurface.withValues(
+                          alpha: isDark ? 0.34 : 0.28,
+                        ),
+                        inactiveMinorTickColor: cs.onSurface.withValues(
+                          alpha: isDark ? 0.24 : 0.20,
+                        ),
+                      ),
+                      child: SfSlider(
+                        value: percent.toDouble(),
+                        min: 50.0,
+                        max: 150.0,
+                        stepSize: 1,
+                        showTicks: true,
+                        showLabels: true,
+                        interval: 50,
+                        minorTicksPerInterval: 4,
+                        enableTooltip: true,
+                        tooltipShape: const SfPaddleTooltipShape(),
+                        labelFormatterCallback: (value, _) =>
+                            formatPercent(value),
+                        tooltipTextFormatterCallback: (value, _) =>
+                            formatPercent(value),
+                        semanticFormatterCallback: formatPercent,
+                        thumbIcon: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: cs.primary,
+                            shape: BoxShape.circle,
+                            boxShadow: isDark
+                                ? []
+                                : [
+                                    BoxShadow(
+                                      color: cs.shadow.withValues(alpha: 0.08),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                          ),
+                        ),
+                        onChanged: (value) {
+                          if (!verticalDrag) setPercent((value as num).round());
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -1301,6 +1396,72 @@ Future<void> _showMobileMessageNavModeSheet(BuildContext context) async {
 }
 
 // --- Subpages ---
+
+class ModelSelectorSettingsPage extends StatelessWidget {
+  const ModelSelectorSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final sp = context.watch<SettingsProvider>();
+    return Scaffold(
+      appBar: AppBar(
+        leading: Tooltip(
+          message: l10n.settingsPageBackButton,
+          child: _TactileIconButton(
+            icon: Lucide.ArrowLeft,
+            color: cs.onSurface,
+            size: 22,
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+        title: Text(l10n.displaySettingsPageModelSelectorTitle),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        children: [
+          SectionCard(
+            children: [
+              _iosSwitchRow(
+                context,
+                icon: LucideIcons.rows2,
+                label: l10n.displaySettingsPageModelSelectorTwoLineTitle,
+                subtitle: l10n.displaySettingsPageModelSelectorTwoLineSubtitle,
+                value: sp.mobileModelSelectorTwoLine,
+                onChanged: (v) => context
+                    .read<SettingsProvider>()
+                    .setMobileModelSelectorTwoLine(v),
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: LucideIcons.panelRight,
+                label: l10n.displaySettingsPageModelSelectorRightRailTitle,
+                subtitle:
+                    l10n.displaySettingsPageModelSelectorRightRailSubtitle,
+                value: sp.mobileModelSelectorRightRail,
+                onChanged: (v) => context
+                    .read<SettingsProvider>()
+                    .setMobileModelSelectorRightRail(v),
+              ),
+              _iosDivider(context),
+              _iosSwitchRow(
+                context,
+                icon: LucideIcons.chevronsUpDown,
+                label: l10n.displaySettingsPageModelSelectorAutoExpandTitle,
+                subtitle:
+                    l10n.displaySettingsPageModelSelectorAutoExpandSubtitle,
+                value: sp.mobileModelSelectorAutoExpand,
+                onChanged: sp.setMobileModelSelectorAutoExpand,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class ChatItemDisplaySettingsPage extends StatelessWidget {
   const ChatItemDisplaySettingsPage({super.key});

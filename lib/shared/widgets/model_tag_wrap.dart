@@ -44,18 +44,26 @@ class ModelCapsulesRow extends StatelessWidget {
     this.itemSpacing = 4,
     this.alignment = WrapAlignment.start,
   }) : _mobilePicker = null,
-       _providerList = false;
+       _providerList = false,
+       _wrap = false,
+       selected = false,
+       trailing = null;
 
-  /// Single-line, borderless badges for the model picker.
+  /// Borderless badges for the model picker (single-line by default, or wrapping
+  /// onto a clean second row with an optional trailing widget).
   const ModelCapsulesRow.picker({
     Key? key,
     required ModelSpec model,
     required bool mobile,
+    bool wrap = false,
+    Widget? trailing,
   }) : this._compact(
          key: key,
          model: model,
          mobile: mobile,
          providerList: false,
+         wrap: wrap,
+         trailing: trailing,
        );
 
   /// Provider settings use the same badges, with wrapping at their natural size.
@@ -63,11 +71,13 @@ class ModelCapsulesRow extends StatelessWidget {
     Key? key,
     required ModelSpec model,
     required bool mobile,
+    bool selected = false,
   }) : this._compact(
          key: key,
          model: model,
          mobile: mobile,
          providerList: true,
+         selected: selected,
        );
 
   const ModelCapsulesRow._compact({
@@ -75,19 +85,26 @@ class ModelCapsulesRow extends StatelessWidget {
     required this.model,
     required bool mobile,
     required bool providerList,
+    this.selected = false,
+    bool wrap = false,
+    this.trailing,
   }) : iconSize = 12,
        pillPadding = EdgeInsets.zero,
        bgOpacityDark = .15,
        bgOpacityLight = .12,
        borderOpacity = 0,
        itemSpacing = mobile ? 3 : 4,
-       alignment = mobile && providerList
+       alignment = (mobile && providerList) || wrap
            ? WrapAlignment.start
            : WrapAlignment.end,
        _mobilePicker = mobile,
-       _providerList = providerList;
+       _providerList = providerList,
+       _wrap = wrap;
 
+  final bool selected;
   final bool _providerList;
+  final bool _wrap;
+  final Widget? trailing;
   final bool? _mobilePicker;
   final ModelSpec model;
   final double iconSize;
@@ -117,13 +134,31 @@ class ModelCapsulesRow extends StatelessWidget {
             ability == ModelAbility.tool || ability == ModelAbility.reasoning,
       ),
   };
-  double get _pickerIconWidth => _mobilePicker! ? 19 : 22;
-  double get _pickerContextPadding => _mobilePicker! ? 5 : 6;
+  double get _pickerIconWidth => _mobilePicker! && !_providerList ? 19 : 22;
+  double get _pickerContextPadding => _mobilePicker! && !_providerList ? 5 : 6;
   String? get _contextCount {
     final tokens = model.contextWindow;
     if (tokens == null || model.type.isMedia) return null;
     final count = formatTokenCount(tokens);
     return _mobilePicker == null ? count : count.toUpperCase();
+  }
+
+  /// Whether any picker badge will be rendered for this model.
+  bool get hasPickerBadges =>
+      _inputIcons.isNotEmpty ||
+      _outputIcons.isNotEmpty ||
+      _abilityIcons.isNotEmpty ||
+      _contextCount != null;
+
+  /// Width of each individual picker badge, used for exact wrap measurement.
+  List<double> pickerItemWidths(double Function(String) measureCount) {
+    final icons =
+        _inputIcons.length + _outputIcons.length + _abilityIcons.length;
+    final count = _contextCount;
+    return [
+      for (var i = 0; i < icons; i++) _pickerIconWidth,
+      if (count != null) measureCount(count) + 2 * _pickerContextPadding,
+    ];
   }
 
   /// Natural width of the picker badges before the row scales them to fit.
@@ -160,14 +195,16 @@ class ModelCapsulesRow extends StatelessWidget {
     Widget pillCapsule(Widget icon, Color color, {required bool contextBadge}) {
       if (_mobilePicker case final mobile?) {
         final textColor = cs.onSurface.withValues(alpha: isDark ? .68 : .64);
-        final bg = contextBadge
+        final bg = _mobileProviderList && selected
+            ? cs.surface
+            : contextBadge
             ? cs.onSurface.withValues(alpha: isDark ? .07 : .055)
             : color.withValues(
                 alpha: color == cs.primary
                     ? (isDark ? .14 : .10)
                     : (isDark ? .15 : .12),
               );
-        final height = mobile ? 19.0 : 20.0;
+        final height = mobile && !_providerList ? 19.0 : 20.0;
         return Container(
           constraints: contextBadge && _providerList
               ? BoxConstraints(minHeight: height)
@@ -398,9 +435,13 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
+    if (trailing != null) {
+      caps.add(trailing!);
+    }
+
     if (caps.isEmpty) return const SizedBox.shrink();
 
-    if (_mobilePicker != null && !_providerList) {
+    if (_mobilePicker != null && !_providerList && !_wrap) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         spacing: itemSpacing,

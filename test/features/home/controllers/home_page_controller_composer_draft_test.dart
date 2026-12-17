@@ -5,6 +5,7 @@ import 'package:Kelivo/features/intelligent_ui/widgets/genui_context_chip.dart';
 import 'package:Kelivo/shared/text_input/message_editing_controller.dart';
 import '../../../support/native_message_input_harness.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:Kelivo/core/database/app_database.dart';
@@ -16,6 +17,7 @@ import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
+import 'package:Kelivo/core/services/incoming_share_service.dart';
 import 'package:Kelivo/features/home/controllers/home_page_controller.dart';
 import 'package:Kelivo/features/home/controllers/scroll_controller.dart';
 import 'package:Kelivo/features/home/widgets/chat_input_bar.dart';
@@ -731,6 +733,97 @@ void main() {
     expect(state.text.text, 'B');
     await unmount(tester);
   });
+
+  testWidgets(
+    'a keyboard share appends to the focused draft without replacing input',
+    (tester) async {
+      final state = await pump(tester);
+      await go(tester, state, 'a');
+      expect(state.media.canInsertKeyboardImage, isFalse);
+      state.focus.requestFocus();
+      await tester.pump();
+      final note = File('${root.path}/note.txt')..writeAsStringSync('keep');
+      state.media.addFiles([
+        DocumentAttachment(
+          path: note.path,
+          fileName: 'note.txt',
+          mime: 'text/plain',
+        ),
+      ]);
+      final target = state.media.capture();
+      expect(target.canInsertKeyboardImage, isTrue);
+      final source = File('${root.path}/sticker.png')
+        ..writeAsBytesSync(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          ),
+        );
+      final inbox = IncomingShareService();
+      addTearDown(inbox.dispose);
+      final input = await tester.runAsync(
+        () async => inbox.prepare([
+          IncomingShare(
+            id: 'sticker',
+            keyboardImage: true,
+            text: '',
+            files: [
+              DocumentAttachment(
+                path: source.path,
+                fileName: 'sticker.png',
+                mime: 'image/png',
+              ),
+            ],
+          ),
+        ], uploadDirectory: await target.uploadDirectory()),
+      );
+      const latest = TextEditingValue(
+        text: 'still typing',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      state.text.value = latest;
+      await finish(
+        tester,
+        target.insertKeyboardImages(input!.imagePaths, ['sticker']),
+      );
+      source.deleteSync();
+      expect(state.controller.currentConversation!.id, 'a');
+      expect(state.text.value, latest);
+      expect(state.focus.hasFocus, isTrue);
+      expect(state.media.sharedDraftAction.value, isNull);
+      expect(state.controller.messages, isEmpty);
+      expect(
+        await tester.runAsync(() => store.hasShareReceipt('sticker')),
+        isTrue,
+      );
+      final draft = store.peek('a')!.active;
+      expect(draft.text, latest.text);
+      expect(draft.selectionBase, 3);
+      expect(draft.documents.single.fileName, 'note.txt');
+      expect(File(draft.images.single.path).existsSync(), isTrue);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'a pending keyboard share cannot follow focus to a different draft',
+    (tester) async {
+      final state = await pump(tester);
+      await go(tester, state, 'a');
+      state.focus.requestFocus();
+      await tester.pump();
+      final target = state.media.capture();
+      expect(target.canInsertKeyboardImage, isTrue);
+      await go(tester, state, 'b');
+      state.focus.requestFocus();
+      await tester.pump();
+      expect(state.media.canInsertKeyboardImage, isTrue);
+      expect(target.canInsertKeyboardImage, isFalse);
+      final replaced = state.media.capture();
+      store.invalidateInputOperations('b', editMessageId: null);
+      expect(replaced.canInsertKeyboardImage, isFalse);
+      await unmount(tester);
+    },
+  );
 
   testWidgets('late attachment result belongs to its captured conversation', (
     tester,

@@ -115,6 +115,7 @@ class GenerationController {
     String providerKey,
     String modelId,
     bool hasBuiltInSearch, {
+    Iterable<String>? delegationModels,
     McpToolRouteSnapshot? mcpRouteSnapshot,
     WorkspaceToolContext? workspaceContext,
     String? conversationId,
@@ -126,6 +127,7 @@ class GenerationController {
       modelId,
       hasBuiltInSearch,
       isToolModel: isToolModel,
+      delegationModels: delegationModels,
       mcpRouteSnapshot: mcpRouteSnapshot,
       workspaceContext: workspaceContext,
       conversationId: conversationId,
@@ -142,6 +144,9 @@ class GenerationController {
     String? conversationId,
     McpToolRouteSnapshot? mcpRouteSnapshot,
     WorkspaceToolContext? workspaceContext,
+    String? requestProvider,
+    String? requestModel,
+    bool unattended = false,
   }) {
     return toolHandlerService.buildToolCallHandler(
       settings,
@@ -151,6 +156,9 @@ class GenerationController {
       conversationId: conversationId,
       mcpRouteSnapshot: mcpRouteSnapshot,
       workspaceContext: workspaceContext,
+      requestProvider: requestProvider,
+      requestModel: requestModel,
+      unattended: unattended,
     );
   }
 

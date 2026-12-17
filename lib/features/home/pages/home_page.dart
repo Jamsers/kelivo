@@ -192,6 +192,7 @@ class _HomePageState extends State<HomePage>
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   HomeSurface _surface = HomeSurface.chat;
+  MessageListReadingPosition? _creationReadingPosition;
   StreamSubscription<ChatNavigationAction>? _navigationSub;
   OpenCreationArtwork? _artworkRequest;
   int _chatNavigationSerial = 0;
@@ -212,6 +213,9 @@ class _HomePageState extends State<HomePage>
   double _lastViewInsetBottom = 0;
   StreamSubscription<String>? _processTextSub;
   IncomingShareService? _incomingShares;
+  // Only live Android sends have a target. Restored inbox items must never
+  // attach to whichever editor happens to be focused after a restart.
+  final _shareTargets = <String, ChatInputBarController>{};
   late Future<void> _chatReady;
   bool _readingIncomingShares = false;
   bool _readWholeShareInbox = false;
@@ -649,7 +653,11 @@ class _HomePageState extends State<HomePage>
     final nextInset = View.of(context).viewInsets.bottom;
     final keyboardOpening = nextInset > _lastViewInsetBottom + 0.5;
     _lastViewInsetBottom = nextInset;
-    if (!keyboardOpening || !PlatformUtils.isMobileTarget) return;
+    if (!keyboardOpening ||
+        _surface != HomeSurface.chat ||
+        !PlatformUtils.isMobileTarget) {
+      return;
+    }
     _controller.scrollCtrl.pinBottomDuringViewportResizeIfNeeded();
   }
 
@@ -858,6 +866,7 @@ class _HomePageState extends State<HomePage>
       _quoteInteractions.refreshSources();
     }
     if (conversationId != null && conversationId != _scrollConversationId) {
+      _creationReadingPosition = null;
       _scrollConversationId = conversationId;
       final previous = _scrollController;
       final replacement = scroll_ctrl.ChatAutoFollowScrollController();
@@ -905,6 +914,7 @@ class _HomePageState extends State<HomePage>
     _shareRecoveryGeneration++;
     _readWholeShareInbox = false;
     _recoveryShares.clear();
+    _shareTargets.clear();
     _waitingForSafeDraft = PlatformUtils.isAndroid;
     _chatNavigationSerial++;
     _controller.setSafeLaunchMenuOpen(true);
@@ -956,10 +966,30 @@ class _HomePageState extends State<HomePage>
     }
   }
 
+  // The drawer keeps its last value after a switch to the wide layout.
+  bool get _chatDrawerClosed =>
+      MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet ||
+      _drawerController.isClosed;
+
+  bool get _editingChat =>
+      mounted &&
+      !_safeMenuOpen &&
+      !_waitingForSafeDraft &&
+      _surface == HomeSurface.chat &&
+      _homeRoute?.isCurrent == true &&
+      _chatDrawerClosed &&
+      _mediaController.draftOwnerId != null &&
+      _mediaController.draftOwnerId == _controller.currentConversation?.id &&
+      _mediaController.canInsertKeyboardImage;
+
   void _initIncomingShares() {
     if (!PlatformUtils.isMobile) return;
     _incomingShares = IncomingShareService()
       ..listen(
+        onShareStarted: (id) {
+          if (_editingChat) _shareTargets[id] = _mediaController.capture();
+        },
+        onShareAborted: _shareTargets.remove,
         onChanged: _readIncomingShares,
         onFailed: _showIncomingShareFailure,
       );
@@ -990,6 +1020,30 @@ class _HomePageState extends State<HomePage>
     unawaited(_drainIncomingShares());
   }
 
+  // One inbox read may also include older, unrelated deliveries. Keep those
+  // in the inbox while we attach the focused draft's stickers.
+  ChatInputBarController? _takeKeyboardTarget(List<IncomingShare> shares) {
+    final editing = _editingChat;
+    final images = <IncomingShare>[];
+    ChatInputBarController? target;
+    for (final share in shares) {
+      final captured = _shareTargets.remove(share.id);
+      if (editing &&
+          share.keyboardImage &&
+          captured?.canInsertKeyboardImage == true) {
+        images.add(share);
+        target = captured;
+      }
+    }
+    if (target != null && images.length < shares.length) {
+      shares
+        ..clear()
+        ..addAll(images);
+      _readWholeShareInbox = true;
+    }
+    return target;
+  }
+
   Future<void> _drainIncomingShares() async {
     final service = _incomingShares;
     if (service == null || !mounted || _safeMenuOpen || _waitingForSafeDraft) {
@@ -1016,6 +1070,7 @@ class _HomePageState extends State<HomePage>
         final shares = <IncomingShare>[];
         for (final share in pendingShares) {
           if (await drafts?.hasShareReceipt(share.id) == true) {
+            _shareTargets.remove(share.id);
             await service.acknowledge([share]);
             await drafts?.acknowledgeShares([share.id]);
           } else {
@@ -1023,11 +1078,14 @@ class _HomePageState extends State<HomePage>
           }
         }
         if (!mounted || !current() || shares.isEmpty) continue;
+        final keyboard = recovery == null && _shareTargets.isNotEmpty
+            ? _takeKeyboardTarget(shares)
+            : null;
         final hasContent = shares.any(
           (share) => share.text.trim().isNotEmpty || share.files.isNotEmpty,
         );
         if (hasContent) {
-          if (recovery == null) {
+          if (recovery == null && keyboard == null) {
             final homeRoute = _homeRoute;
             Navigator.of(
               context,
@@ -1040,7 +1098,9 @@ class _HomePageState extends State<HomePage>
           try {
             input = await service.prepare(
               shares,
-              uploadDirectory: await drafts?.directoryFor('share-import'),
+              uploadDirectory:
+                  await (keyboard?.uploadDirectory() ??
+                      drafts?.directoryFor('share-import')),
             );
           } on ShareImportCancelled {
             await service.acknowledge(shares);
@@ -1050,28 +1110,42 @@ class _HomePageState extends State<HomePage>
             await service.discardPrepared(input);
             continue;
           }
-          var accepted = false;
-          var completed = false;
-          try {
-            // Check the current draft at delivery time: preparing a large
-            // attachment may take long enough for the user to keep typing.
-            accepted = await _controller.acceptIncomingShareDraft(
-              input,
-              shareIds: shares.map((share) => share.id),
-              destination: recovery?.target,
-            );
-            completed = true;
-          } finally {
-            // The durable store owns a separate copy; native delivery remains
-            // unacknowledged if persistence failed.
-            if ((completed && drafts != null) ||
-                (drafts == null && !accepted)) {
+          if (keyboard != null) {
+            if (!_editingChat || !keyboard.canInsertKeyboardImage) {
+              // The original files are still in the inbox. Retry through the
+              // ordinary share flow instead of inserting into another chat.
+              _readWholeShareInbox = true;
               await service.discardPrepared(input);
+              continue;
             }
+            await keyboard.insertKeyboardImages(
+              input.imagePaths,
+              shares.map((share) => share.id),
+            );
+          } else {
+            var accepted = false;
+            var completed = false;
+            try {
+              // Check the current draft at delivery time: preparing a large
+              // attachment may take long enough for the user to keep typing.
+              accepted = await _controller.acceptIncomingShareDraft(
+                input,
+                shareIds: shares.map((share) => share.id),
+                destination: recovery?.target,
+              );
+              completed = true;
+            } finally {
+              // The durable store owns a separate copy; native delivery remains
+              // unacknowledged if persistence failed.
+              if ((completed && drafts != null) ||
+                  (drafts == null && !accepted)) {
+                await service.discardPrepared(input);
+              }
+            }
+            // Recovery can dismiss the ordinary draft conflict dialog. Its
+            // null result did not reject the share on behalf of the user.
+            if (!accepted && (!mounted || !current())) continue;
           }
-          // Recovery can dismiss the ordinary draft conflict dialog. Its
-          // null result did not reject the share on behalf of the user.
-          if (!accepted && (!mounted || !current())) continue;
         }
         if (shares.any((share) => share.failedFiles > 0)) {
           _showIncomingShareFailure();
@@ -1131,10 +1205,7 @@ class _HomePageState extends State<HomePage>
     final page = SelectionBackScope(
       selecting: _controller.selecting,
       onCancel: () {
-        // Only the mobile drawer takes this back first. Its controller keeps
-        // its last value after switching to the wide layout without a drawer.
-        if (MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet ||
-            _drawerController.isClosed) {
+        if (_chatDrawerClosed) {
           _controller.cancelSelection();
         }
       },
@@ -1170,19 +1241,31 @@ class _HomePageState extends State<HomePage>
   void _openCreation({bool closeDrawer = true}) {
     if (closeDrawer) unawaited(_drawerController.close());
     if (_surface == HomeSurface.creation) return;
+    _creationReadingPosition = MessageListReadingPosition.capture(
+      _scrollController,
+    );
     FocusManager.instance.primaryFocus?.unfocus();
     _controller.cancelSelection();
     unawaited(context.read<SettingsProvider>().markMediaEntrySeen());
     setState(() => _surface = HomeSurface.creation);
   }
 
-  void _openChatSurface() {
-    if (_surface != HomeSurface.chat) {
-      setState(() {
-        _surface = HomeSurface.chat;
-        _artworkRequest = null;
-      });
+  void _openChatSurface({bool resumeReading = false}) {
+    if (_surface == HomeSurface.chat) return;
+    final bookmark = _creationReadingPosition;
+    _creationReadingPosition = null;
+    if (resumeReading && !_scrollController.hasClients) {
+      unawaited(
+        _controller.scrollCtrl.resumeReadingPosition(
+          initialPixels: bookmark?.pixels,
+          align: bookmark == null || bookmark.atLatest ? null : bookmark.align,
+        ),
+      );
     }
+    setState(() {
+      _surface = HomeSurface.chat;
+      _artworkRequest = null;
+    });
   }
 
   Future<void> _handleChatNavigation(ChatNavigationAction action) async {
@@ -1207,7 +1290,7 @@ class _HomePageState extends State<HomePage>
         ).popUntil((candidate) => identical(candidate, route));
       }
       unawaited(_drawerController.close());
-      _openChatSurface();
+      _openChatSurface(resumeReading: action is PrefillChatImage);
     }
     try {
       await _chatReady;
@@ -1304,7 +1387,7 @@ class _HomePageState extends State<HomePage>
       canPop: !creation,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && creation && _drawerController.isClosed) {
-          _openChatSurface();
+          _openChatSurface(resumeReading: true);
         }
       },
       child: HomeMobileScaffold(
@@ -1322,7 +1405,9 @@ class _HomePageState extends State<HomePage>
         onToggleDrawer: () => _drawerController.toggle(),
         onDismissKeyboard: _controller.dismissKeyboard,
         onSelectConversation: (id) {
-          _openChatSurface();
+          _openChatSurface(
+            resumeReading: id == _controller.currentConversation?.id,
+          );
           _controller.switchConversationAnimated(id);
         },
         onNewConversation: () async {
@@ -1348,7 +1433,10 @@ class _HomePageState extends State<HomePage>
         onSelectModel: () =>
             showModelSelectSheet(context, controller: _controller),
         onOpenSearchResult: (convId, msgId, surfaceKey) async {
-          _openChatSurface();
+          _openChatSurface(
+            resumeReading:
+                msgId.isEmpty && convId == _controller.currentConversation?.id,
+          );
           await _controller.openSearchResult(
             conversationId: convId,
             messageId: msgId,
@@ -1799,6 +1887,7 @@ class _HomePageState extends State<HomePage>
       removingSlotIds: _controller.removingSlotIds,
       hasMoreBefore: _controller.chatController.hasMoreBefore,
       isLoadingWindow: _controller.isLoadingWindow,
+      canPageOnScroll: _controller.canPageOnScroll,
       onLoadMoreBefore: _controller.loadMoreBefore,
       hasMoreAfter: _controller.chatController.hasMoreAfter,
       onLoadMoreAfter: _controller.loadMoreAfter,
@@ -1830,9 +1919,10 @@ class _HomePageState extends State<HomePage>
       showTokenStats: settings.showTokenStats,
       tokenFooterSettings: settings.showTokenStats
           ? (
-              settings.tokenFooterPlacement,
-              settings.tokenFooterItems,
-              settings.showTotalTokens,
+              placement: settings.tokenFooterPlacement,
+              items: settings.tokenFooterItems,
+              wholeTurn: settings.showTotalTokens,
+              useEnglish: settings.useEnglishTokenFooter,
             )
           : null,
       assistant: assistant,

@@ -72,7 +72,38 @@ void main() {
         'codellama/CodeLlama-7b-Instruct-hf',
         'tinyllama:1.1b',
       ],
-      ('Muse', 'meta-color.svg'): ['muse-spark-1', 'meta/muse-spark-1.2'],
+      ('Muse', 'meta-color.svg'): [
+        'muse-spark-1',
+        'meta/muse-spark-1.2',
+        'meta/muse-image-1.0',
+        'meta/muse-ember-1.1:free',
+        'muse-glimmer-30b',
+        'meta/muse-wonder',
+      ],
+      ('NVIDIA', 'nvidia-color.svg'): [
+        'nvidia/nemotron-3.5-super-vl:free',
+        'nvidia/nemotron-3.5-lightning',
+        'nvidia/nemotron-3-ultra-550b-a55b:free',
+        'perplexity/nemotron-3.5-super-120b-a12b',
+        'Nemotron3-Nano',
+        'nvidia/switchyard',
+      ],
+      ('LiquidAI', 'liquid.svg'): [
+        'liquid/lfm-3-1.7b:free',
+        'LFM2.5-24B-A2B',
+        'liquid/d1',
+      ],
+      ('Recursive', 'recursive.svg'): [
+        '~recursive/flint-latest:free',
+        'recursive/flint-v1.1',
+        'flint-40b-free',
+      ],
+      ('Ant Digital', 'antgroup-color.svg'): [
+        'antdigital/lingdt-decision-fast-1.0:free',
+        'LingDT-Decision-1.1-4B',
+      ],
+      ('Particle AI', 'particle.svg'): ['particle-ai/particle-1:free'],
+      ('Respan', 'respan.svg'): ['respan/span-01-lite:free', 'span-01-lite'],
       ('Gemma', 'gemma-color.svg'): [
         'google/gemma-4-27b',
         'gemma3:27b',
@@ -133,11 +164,28 @@ void main() {
           expect(groupFor(id), entry.key.$1);
           final asset = BrandAssets.assetForName(id);
           expect(asset, 'assets/icons/${entry.key.$2}');
+          expect(BrandAssets.assetForModel(id), asset);
           expect(File(asset!).existsSync(), isTrue);
           expect(BrandAssets.selectableAssetOrNull(asset), asset);
         });
       }
     }
+
+    test('groups models even without a bundled brand icon', () {
+      for (final entry in {
+        'scaledown/toolcall:free': 'ScaleDown',
+        'scaledown/extract': 'ScaleDown',
+        'openrouter/scaledown/toolcall:free': 'ScaleDown',
+        'dots3-note-prev': 'Dots',
+        'nvidia/dots3-note-prev': 'Dots',
+        'rednote-hilab/dots.llm1.base': 'Dots',
+        'dots.ocr': 'Dots',
+      }.entries) {
+        expect(groupFor(entry.key), entry.value, reason: entry.key);
+        expect(BrandAssets.assetForModel(entry.key), isNull, reason: entry.key);
+        expect(BrandAssets.assetForName(entry.key), isNull, reason: entry.key);
+      }
+    });
 
     test('short aliases do not match inside unrelated names', () {
       for (final id in [
@@ -156,6 +204,15 @@ void main() {
         'ringbuffer',
         'swe-20',
         'openpangux',
+        'multi-qa-mpnet-base-dot-v1',
+        'dots-and-lines',
+        'studio/toolcall:free',
+        'recursive-relay/custom',
+        'particle-filter',
+        'liquid-glass',
+        'flintstone',
+        'span-custom',
+        'lfmodel',
         'custom-model',
       ]) {
         expect(groupFor(id), '其他模型', reason: id);
@@ -183,6 +240,12 @@ void main() {
     );
 
     test('model names take precedence over hosting providers', () {
+      expect(groupFor('nvidia/llama-3.3'), 'Llama');
+      expect(groupFor('antdigital/ling-mini-2.0'), 'InclusionAI');
+      expect(
+        BrandAssets.assetForModel('nvidia/llama-3.3'),
+        'assets/icons/meta-color.svg',
+      );
       expect(
         BrandAssets.assetForName('openai/gemma-4'),
         'assets/icons/gemma-color.svg',
@@ -204,6 +267,7 @@ void main() {
 
     test('embedding grouping takes precedence over the brand', () {
       for (final id in [
+        'nvidia/nemotron-embedding',
         'qwen3-embedding-8b',
         'mistral-embed',
         'jina-embeddings-v3',

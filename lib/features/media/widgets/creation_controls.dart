@@ -2,7 +2,6 @@ import '../../../l10n/app_localizations.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 
 import '../../../icons/lucide_adapter.dart';
@@ -46,12 +45,7 @@ class CreationSurface extends StatelessWidget {
         ),
         child: IconTheme(
           data: IconThemeData(color: cs.onSurface, size: 18),
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: theme.brightness == Brightness.dark
-                ? SystemUiOverlayStyle.light
-                : SystemUiOverlayStyle.dark,
-            child: ColoredBox(color: cs.surface, child: child),
-          ),
+          child: ColoredBox(color: cs.surface, child: child),
         ),
       ),
     );
@@ -276,6 +270,9 @@ class CreationAction extends StatelessWidget {
     this.foreground,
     this.fill,
     this.minHeight,
+    this.borderRadius,
+    this.horizontalPadding,
+    this.hitTestPadding,
   });
   final VoidCallback? onPressed;
   final Widget child;
@@ -283,7 +280,8 @@ class CreationAction extends StatelessWidget {
   final CreationActionTone tone;
   final bool small, pill;
   final Color? foreground, fill;
-  final double? minHeight;
+  final double? minHeight, borderRadius, horizontalPadding;
+  final EdgeInsetsGeometry? hitTestPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -315,17 +313,19 @@ class CreationAction extends StatelessWidget {
           focusable: true,
           onTap: onPressed,
           baseColor: background,
+          hitTestPadding: hitTestPadding,
           pressedScale: .98,
           duration: handoffDuration(context, 140),
           borderRadius: BorderRadius.circular(
-            pill
-                ? 99
-                : small
-                ? 9
-                : 11,
+            borderRadius ??
+                (pill
+                    ? 99
+                    : small
+                    ? 9
+                    : 11),
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: small ? 10 : 12,
+            horizontal: horizontalPadding ?? (small ? 10 : 12),
             vertical: pill
                 ? 8
                 : small
